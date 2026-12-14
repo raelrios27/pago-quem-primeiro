@@ -107,3 +107,13 @@ describe('cascata de caixa por cenário (Dona Maria, limite R$ 3.000)', () => {
     expect(id('enel').prazoDuro).not.toBeNull();
   });
 });
+
+describe('prazo máximo por taxa (política, hipótese)', () => {
+  it('taxa alta limita o prazo; taxa baixa deixa mais folga', async () => {
+    const { prazoMaximoPorTaxa } = await import('../src/core/cenarios');
+    expect(prazoMaximoPorTaxa(0.14)).toBe(6);
+    expect(prazoMaximoPorTaxa(0.05)).toBe(6);
+    expect(prazoMaximoPorTaxa(0.03)).toBe(12);
+    expect(prazoMaximoPorTaxa(0.0184)).toBe(24);
+  });
+});

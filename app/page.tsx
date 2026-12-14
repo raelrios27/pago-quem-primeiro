@@ -1,11 +1,14 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import type { PlanoVisivel } from '../src/agent/estado';
+import type { Acordo, PlanoVisivel, PropostaVisivel } from '../src/agent/estado';
 import type { Evento } from '../src/agent/trilha';
 
 type Msg = { de: 'dono' | 'agente'; texto: string; opcoes?: string[]; tom?: 'erro' | 'seguro' };
 type Item = Evento | { tipo: 'turno'; n: number; texto: string };
+type CenarioId = 'prazo_primeiro' | 'menor_custo' | 'menos_credores';
+type Caso = { onda: number; propostas: PropostaVisivel[] | null; acordos: Acordo[] };
+const CASO_VAZIO: Caso = { onda: 1, propostas: null, acordos: [] };
 
 const EXEMPLO =
   'Oi, sou a Maria e tenho uma confeitaria. Estou com contas atrasadas: a luz da Enel, R$ 1.200, com juros de 3% ao mês, e eles avisaram que cortam a energia dia 28/12/2026. O cheque especial do banco, R$ 4.000, a 14% ao mês. E o fiado com o Sr. João do mercadinho, R$ 800. Não sei por onde começar.';
@@ -14,11 +17,26 @@ const brl = (centavos: number) => (centavos / 100).toLocaleString('pt-BR', { sty
 const NOME_CENARIO = { prazo_primeiro: 'Prazo primeiro', menor_custo: 'Menor custo', menos_credores: 'Menos credores' } as const;
 const NOME_ORIGEM = { real: 'API real', salva: 'taxa salva', simulada: 'simulado', codigo: 'código', modelo: 'modelo' } as const;
 const maiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
-// Negrito simples (**texto**) que os modelos costumam escrever. Nada além disso é interpretado, e nada vira HTML.
-function Rico({ texto }: { texto: string }) {
+// Markdown mínimo que os modelos costumam escrever: **negrito**, títulos com # e listas com * ou -. Nada vira HTML.
+function Linha({ texto }: { texto: string }) {
   return (
     <>
       {texto.split(/\*\*(.+?)\*\*/g).map((parte, i) => (i % 2 === 1 ? <strong key={i}>{parte}</strong> : parte))}
+    </>
+  );
+}
+function Rico({ texto }: { texto: string }) {
+  return (
+    <>
+      {texto.split('\n').map((l, i) => {
+        const t = l.match(/^#{1,6}\s+(.*)$/);
+        const li = l.match(/^\s*[*-]\s+(.*)$/);
+        return (
+          <div key={i}>
+            {t ? <strong><Linha texto={t[1]} /></strong> : li ? <>• <Linha texto={li[1]} /></> : <Linha texto={l} />}
+          </div>
+        );
+      })}
     </>
   );
 }
@@ -34,7 +52,8 @@ export default function Pagina() {
   const [status, setStatus] = useState('');
   const [plano, setPlano] = useState<PlanoVisivel | null>(null);
   const [trilha, setTrilha] = useState<Item[]>([]);
-  const [aba, setAba] = useState<'plano' | 'trilha'>('plano');
+  const [aba, setAba] = useState<'plano' | 'propostas' | 'trilha'>('plano');
+  const [caso, setCaso] = useState<Caso>(CASO_VAZIO);
   const estado = useRef<unknown>({});
   const turno = useRef(0);
   const fim = useRef<HTMLDivElement>(null);
@@ -45,6 +64,8 @@ export default function Pagina() {
     estado.current = {};
     turno.current = 0;
     setMsgs([]);
+    setCaso(CASO_VAZIO);
+    setAba('plano');
     setPlano(null);
     setTrilha([]);
     setStatus('');
@@ -54,7 +75,8 @@ export default function Pagina() {
   function aoEvento(e: Record<string, any>) {
     if (e.tipo === 'resultado') {
       estado.current = e.estado;
-      if (e.plano) setPlano(e.plano);
+      setCaso({ onda: e.estado.onda ?? 1, propostas: e.estado.negociacao?.propostas ?? null, acordos: e.estado.acordos ?? [] });
+      setPlano(e.plano ?? null);
       setMsgs((m) => [...m, { de: 'agente', texto: e.resposta, opcoes: e.pergunta?.opcoes, tom: e.modoSeguro ? 'seguro' : undefined }]);
       return;
     }
@@ -69,21 +91,12 @@ export default function Pagina() {
     setTrilha((t) => [...t, e as Evento]);
   }
 
-  async function enviar(conteudo: string) {
-    const t = conteudo.trim();
-    if (!t || carregando) return;
-    turno.current += 1;
-    setMsgs((m) => [...m.map((x) => ({ ...x, opcoes: undefined })), { de: 'dono', texto: t }]);
-    setTrilha((x) => [...x, { tipo: 'turno', n: turno.current, texto: curto(t, 80) }]);
-    setTexto('');
-    setCarregando(true);
-    setStatus('Enviando…');
-    rolar();
+  async function transmitir(url: string, corpo: unknown) {
     try {
-      const res = await fetch('/api/turn', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ estado: estado.current, mensagem: t }) });
+      const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) });
       if (!res.ok || !res.body) {
-        const corpo = await res.json().catch(() => ({ erro: 'Não consegui falar com o servidor.' }));
-        setMsgs((m) => [...m, { de: 'agente', texto: corpo.erro ?? 'Não consegui falar com o servidor.', tom: 'erro' }]);
+        const r = await res.json().catch(() => ({ erro: 'Não consegui falar com o servidor.' }));
+        setMsgs((m) => [...m, { de: 'agente', texto: r.erro ?? 'Não consegui falar com o servidor.', tom: 'erro' }]);
         return;
       }
       const leitor = res.body.getReader();
@@ -101,13 +114,34 @@ export default function Pagina() {
         }
       }
     } catch {
-      setMsgs((m) => [...m, { de: 'agente', texto: 'A conexão caiu no meio do turno. Nada foi enviado a ninguém. Tente de novo.', tom: 'erro' }]);
-    } finally {
-      setCarregando(false);
-      setStatus('');
-      rolar();
+      setMsgs((m) => [...m, { de: 'agente', texto: 'A conexão caiu no meio do caminho. Nada foi enviado a ninguém. Tente de novo.', tom: 'erro' }]);
     }
   }
+
+  async function iniciar(rotuloDono: string, url: string, corpo: unknown, aoTerminar?: () => void) {
+    if (carregando) return;
+    turno.current += 1;
+    setMsgs((m) => [...m.map((x) => ({ ...x, opcoes: undefined })), { de: 'dono', texto: rotuloDono }]);
+    setTrilha((x) => [...x, { tipo: 'turno', n: turno.current, texto: curto(rotuloDono, 80) }]);
+    setCarregando(true);
+    setStatus('Trabalhando…');
+    rolar();
+    await transmitir(url, corpo);
+    setCarregando(false);
+    setStatus('');
+    aoTerminar?.();
+    rolar();
+  }
+
+  const enviar = (conteudo: string) => {
+    const t = conteudo.trim();
+    if (!t) return;
+    setTexto('');
+    return iniciar(t, '/api/turn', { estado: estado.current, mensagem: t });
+  };
+
+  const agir = (rotulo: string, acao: Record<string, string>, abaDepois: 'plano' | 'propostas') =>
+    iniciar(rotulo, '/api/acao', { estado: estado.current, acao }, () => setAba(abaDepois));
 
   return (
     <>
@@ -183,22 +217,45 @@ export default function Pagina() {
               <button className="aba" role="tab" aria-selected={aba === 'plano'} onClick={() => setAba('plano')}>
                 Plano
               </button>
+              <button className="aba" role="tab" aria-selected={aba === 'propostas'} onClick={() => setAba('propostas')}>
+                Propostas{caso.propostas ? ` (${caso.propostas.length})` : ''}
+              </button>
               <button className="aba" role="tab" aria-selected={aba === 'trilha'} onClick={() => setAba('trilha')}>
                 Trilha ({trilha.length})
               </button>
             </div>
           </header>
-          <div className="rolagem">{aba === 'plano' ? <PainelPlano plano={plano} /> : <PainelTrilha itens={trilha} />}</div>
+          <div className="rolagem">
+            {aba === 'plano' && (
+              <PainelPlano
+                plano={plano}
+                caso={caso}
+                ocupado={carregando}
+                aprovar={(id, nome) => agir(`Aprovo o cenário "${nome}"`, { tipo: 'aprovar', cenario: id }, 'propostas')}
+              />
+            )}
+            {aba === 'propostas' && (
+              <PainelPropostas
+                caso={caso}
+                ocupado={carregando}
+                decidir={(p, decisao) => agir(decisao === 'aceitar' ? `Aceito a contraproposta de ${p.credor}` : `Recuso a contraproposta de ${p.credor}`, { tipo: 'contraproposta', dividaId: p.dividaId, decisao }, 'propostas')}
+                fechar={() => agir('Fecho a onda e quero ver o mês seguinte', { tipo: 'proxima_onda' }, 'plano')}
+                voltar={() => agir('Cancelo e volto ao plano', { tipo: 'voltar_ao_plano' }, 'plano')}
+              />
+            )}
+            {aba === 'trilha' && <PainelTrilha itens={trilha} />}
+          </div>
         </section>
       </div>
     </>
   );
 }
 
-function PainelPlano({ plano }: { plano: PlanoVisivel | null }) {
+function PainelPlano({ plano, caso, ocupado, aprovar }: { plano: PlanoVisivel | null; caso: Caso; ocupado: boolean; aprovar: (id: CenarioId, nome: string) => void }) {
   if (!plano) return <div className="vazio">O plano aparece aqui depois que o agente ler as dívidas e o caixa.</div>;
   return (
     <>
+      {caso.onda > 1 && <p className="nota">Onda {caso.onda}: mês seguinte, já descontando as parcelas dos acordos fechados.</p>}
       <div className="resumo-caixa">
         <div>
           <small>Caixa livre do mês</small>
@@ -227,6 +284,17 @@ function PainelPlano({ plano }: { plano: PlanoVisivel | null }) {
           {c.esperam.length > 0 && <p className="nota">Ficam para a próxima onda: {c.esperam.map(maiuscula).join(', ')}. Custo de esperar: {brl(c.custoEsperarMes)} por mês.</p>}
           {c.faltam > 0 && <p className="nota">Faltam {brl(c.faltam)} para caber.</p>}
           <p className="nota">Juros do mês seguinte sobre o que continua em aberto: {brl(c.jurosDoMes)}.</p>
+          {c.entram.length > 0 && (
+            <button className="opcao" disabled={ocupado || caso.propostas !== null} onClick={() => aprovar(c.id, NOME_CENARIO[c.id])}>
+              Aprovar este cenário e enviar propostas (simulado)
+            </button>
+          )}
+          <p className="nota">Juros do mês seguinte sobre o que continua em aberto: {brl(c.jurosDoMes)}.</p>
+          {c.entram.length > 0 && (
+            <button className="opcao" disabled={ocupado || caso.propostas !== null} onClick={() => aprovar(c.id, NOME_CENARIO[c.id])}>
+              Aprovar este cenário e enviar propostas (simulado)
+            </button>
+          )}
         </div>
       ))}
       <p className="just">{plano.justificativa}</p>
@@ -236,7 +304,70 @@ function PainelPlano({ plano }: { plano: PlanoVisivel | null }) {
           <p>{plano.preferencias}</p>
         </details>
       )}
+      {plano.preferencias && (
+        <details className="nota">
+          <summary>O que o Estrategista (modelo) priorizou, antes da conta do código</summary>
+          <p>{plano.preferencias}</p>
+        </details>
+      )}
       <p className="nota">Ofertas de exemplo, calculadas pelo código. O credor pode aceitar, recusar ou contrapor. Nada foi enviado.</p>
+    </>
+  );
+}
+
+const ROTULO_ESTADO = { aceita: 'Aceita', contraproposta: 'Contraproposta', recusada: 'Recusada' } as const;
+
+function PainelPropostas({ caso, ocupado, decidir, fechar, voltar }: { caso: Caso; ocupado: boolean; decidir: (p: PropostaVisivel, d: 'aceitar' | 'recusar') => void; fechar: () => void; voltar: () => void }) {
+  const props = caso.propostas;
+  return (
+    <>
+      {caso.acordos.length > 0 && (
+        <div className="cenario">
+          <h3>Acordos fechados</h3>
+          <ul>
+            {caso.acordos.map((a, i) => (
+              <li key={i}>
+                <strong>{maiuscula(a.credor)}</strong> (onda {a.onda}): {a.parcelas === 0 ? `${brl(a.entrada)} à vista` : `${a.entrada > 0 ? `entrada de ${brl(a.entrada)} e ` : ''}${a.parcelas} parcelas de ${brl(a.valorParcela)}`}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {!props && <div className="vazio">Depois que você aprovar um cenário no Plano, as propostas e as respostas dos credores aparecem aqui. Tudo é simulado.</div>}
+      {props?.map((p) => (
+        <div key={p.dividaId} className={`cenario ${p.estado === 'aceita' ? 'rec' : ''}`}>
+          <h3>
+            {maiuscula(p.credor)}
+            <span className={`etiqueta ${p.estado === 'recusada' ? 'alerta' : p.estado === 'contraproposta' ? 'aviso' : ''}`}>{ROTULO_ESTADO[p.estado]}</span>
+          </h3>
+          <p className="nota">Oferta: {p.oferta.oferta}</p>
+          <details>
+            <summary>Mensagem enviada ao credor ({p.idioma})</summary>
+            <p className="carta">{p.mensagem}</p>
+          </details>
+          <details open={p.estado === 'contraproposta'}>
+            <summary>Resposta do credor (simulada)</summary>
+            <p className="carta">{p.resposta.texto}</p>
+          </details>
+          {p.estado === 'contraproposta' && p.resposta.contra && (
+            <>
+              <p className="nota">Contraproposta: {p.resposta.contra.oferta}. Só entra se couber no limite do mês.</p>
+              <div className="opcoes">
+                <button className="opcao" disabled={ocupado} onClick={() => decidir(p, 'aceitar')}>Aceitar contraproposta</button>
+                <button className="opcao" disabled={ocupado} onClick={() => decidir(p, 'recusar')}>Recusar</button>
+              </div>
+            </>
+          )}
+        </div>
+      ))}
+      {props && (
+        <div className="opcoes">
+          <button className="primario" disabled={ocupado || props.some((p) => p.estado === 'contraproposta') || !props.some((p) => p.estado === 'aceita')} onClick={fechar}>
+            Fechar a onda e planejar o mês seguinte
+          </button>
+          <button className="opcao" disabled={ocupado} onClick={voltar}>Cancelar e voltar ao plano</button>
+        </div>
+      )}
     </>
   );
 }

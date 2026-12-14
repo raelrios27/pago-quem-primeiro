@@ -12,7 +12,11 @@ export interface BaseOferta {
 }
 
 export const TETO_ENTRADA = 0.9; // sempre sobra algo para parcelar
-export const PRAZO_PADRAO = 4; // HIPÓTESE: prazo usado quando o modelo não definiu parcelas
+export const PRAZO_PADRAO = 4;
+
+// HIPÓTESE (política, como os 80% do caixa): prazo máximo que a oferta de exemplo pode ter, pela taxa da dívida.
+// Taxa alta com prazo longo vira bola de neve. O modelo escolhe o prazo; o código limita.
+export const prazoMaximoPorTaxa = (taxaMes: number): number => (taxaMes >= 0.05 ? 6 : taxaMes >= 0.02 ? 12 : 24); // HIPÓTESE: prazo usado quando o modelo não definiu parcelas
 
 const aVista = (d: Divida): Oferta => ({ dividaId: d.id, entrada: d.principal, parcelas: 0, valorParcela: 0, mesInicio: 1 });
 

@@ -306,6 +306,22 @@ describe('Maestro', () => {
     expect(pl.recomendado).toBe(cumprem.reduce((a, b) => (b.jurosDoMes < a.jurosDoMes ? b : a)).id);
   });
 
+  it('G9: o modelo pede 12 parcelas no banco a 14% ao mês, o código reduz para 6 e avisa na trilha', async () => {
+    const roteiro = roteiroCompleto(() => RESPOSTA_BOA);
+    const llm = new LLMFalso((p) => {
+      if (p.agente === 'estrategista') {
+        const ent = JSON.parse(texto(p)) as { dividas: { id: string; tipo: string }[] };
+        return JSON.stringify({ parametros: ent.dividas.map((d) => ({ dividaId: d.id, entradaPct: d.tipo === 'banco' ? 0.45 : 0, parcelas: d.tipo === 'banco' ? 12 : 0 })), justificativa: 'Prazo longo no banco.' });
+      }
+      return roteiro(p);
+    });
+    const r = await executarTurno({ estado: {}, mensagem: TEXTO_DONA }, { llm, deps: deps() });
+    const g9 = r.eventos.filter((e) => e.tipo === 'guard' && e.regra === 'G9');
+    expect(g9).toHaveLength(1);
+    const banco = r.plano!.cenarios.find((c) => c.id === 'prazo_primeiro')!.entram.find((o) => o.credor === 'Banco')!;
+    expect(banco.parcelas).toBe(6);
+  });
+
   it('as ferramentas reais da trilha trazem a origem (real, salva, simulada, código)', async () => {
     const r = await executarTurno({ estado: {}, mensagem: TEXTO_DONA }, { llm: new LLMFalso(roteiroCompleto(() => RESPOSTA_BOA)), deps: deps() });
     const origens = Object.fromEntries(r.eventos.filter((e) => e.tipo === 'tool_result').map((e) => [(e as { ferramenta: string }).ferramenta, (e as { origem: string }).origem]));

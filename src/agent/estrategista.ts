@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { caixaLivre, limite } from '../core/cash';
 import { validarSaida } from '../core/guardian';
-import { jurosDoMes, ofertasDoCenario, type BaseOferta } from '../core/cenarios';
+import { jurosDoMes, ofertasDoCenario, prazoMaximoPorTaxa, type BaseOferta } from '../core/cenarios';
+import { caixaDaOnda } from '../core/negociacao';
 import { custoDeEsperar } from '../core/interest';
 import { paraReais, type Cents } from '../core/money';
 import type { Cenario } from '../core/order';
@@ -72,9 +73,11 @@ export interface ResultadoPlano {
   limite: Cents;
 }
 
-export async function planejar(ctx: CtxAgente, estado: EstadoCaso): Promise<ResultadoPlano> {
+// usarModelo: false monta o plano só com código (ondas seguintes, sem chamar o Estrategista).
+export async function planejar(ctx: CtxAgente, estado: EstadoCaso, opcoes: { usarModelo?: boolean } = {}): Promise<ResultadoPlano> {
   if (!estado.caixa) throw new Error('planejar exige o caixa');
-  const cx = caixaLivre(estado.caixa);
+  const usarModelo = opcoes.usarModelo ?? true;
+  const cx = caixaLivre(caixaDaOnda(estado.caixa, estado.acordos, estado.onda));
   const lim = limite(cx);
 
   // Dívida sem taxa informada usa a taxa de mercado de capital de giro como estimativa (HIPÓTESE, sinalizada).
@@ -99,14 +102,22 @@ export async function planejar(ctx: CtxAgente, estado: EstadoCaso): Promise<Resu
       critica: d.critica,
     })),
   });
-  const saida = await rodarSubagente(ctx, ESTRATEGISTA, entrada);
+  const saida = usarModelo ? await rodarSubagente(ctx, ESTRATEGISTA, entrada) : { parametros: [], justificativa: '' };
 
   // Parâmetros do modelo -> base por dívida. Dívida que o modelo esqueceu usa o padrão do código, sinalizado.
   const base = new Map<string, BaseOferta>();
   for (const p of saida.parametros) if (!base.has(p.dividaId)) base.set(p.dividaId, { entradaPct: p.entradaPct, parcelas: p.parcelas });
   for (const d of estado.dividas) {
-    if (base.has(d.id)) continue;
-    ctx.trilha.emitir({ tipo: 'guard', regra: 'G8', motivo: `o Estrategista não definiu a preferência de "${d.credorNome}"; o código usou o padrão`, acao: 'alerta' });
+    const b = base.get(d.id);
+    if (b) {
+      const max = prazoMaximoPorTaxa(taxaDe(d));
+      if (b.parcelas > max) {
+        ctx.trilha.emitir({ tipo: 'guard', regra: 'G9', motivo: `prazo de ${b.parcelas} parcelas em "${d.credorNome}" reduzido para ${max}: a taxa é alta e o prazo longo aumenta o custo`, acao: 'reformulou' });
+        base.set(d.id, { ...b, parcelas: max });
+      }
+      continue;
+    }
+    if (usarModelo) ctx.trilha.emitir({ tipo: 'guard', regra: 'G8', motivo: `o Estrategista não definiu a preferência de "${d.credorNome}"; o código usou o padrão`, acao: 'alerta' });
   }
 
   // Cada cenário gasta o limite de um jeito (cascata no código). A soma nunca passa do limite em nenhum mês.

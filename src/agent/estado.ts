@@ -37,6 +37,32 @@ export const PlanoVisivelSchema = z.object({
   preferencias: z.string().default(''), // o que o Estrategista (modelo) disse priorizar, antes da conta do código
 });
 
+export const PropostaVisivelSchema = z.object({
+  dividaId: z.string(),
+  credor: z.string(),
+  idioma: IdiomaSchema,
+  oferta: OfertaVisivelSchema, // o que o dono propôs; depois de aceitar uma contraproposta, o que foi acordado
+  mensagem: z.string().max(1500), // texto que o dono enviaria ao credor (Redator)
+  resposta: z.object({
+    tipo: z.enum(['aceita', 'contrapoe', 'recusa']),
+    texto: z.string().max(1000), // resposta do credor SIMULADO (a decisão vem do código; o modelo só escreve o texto)
+    contra: OfertaVisivelSchema.nullable(),
+  }),
+  estado: z.enum(['aceita', 'contraproposta', 'recusada']),
+});
+export type PropostaVisivel = z.infer<typeof PropostaVisivelSchema>;
+
+// Acordo fechado em uma onda anterior. Suas parcelas contam como parcelas em curso nas ondas seguintes.
+export const AcordoSchema = z.object({
+  dividaId: z.string(),
+  credor: z.string(),
+  entrada: centavos,
+  parcelas: z.number().int().min(0).max(24),
+  valorParcela: centavos,
+  onda: z.number().int().min(1).max(12),
+});
+export type Acordo = z.infer<typeof AcordoSchema>;
+
 export const EstadoCasoSchema = z.object({
   idioma: IdiomaSchema.default('pt'),
   dividas: z.array(DividaSchema).max(30).default([]),
@@ -49,6 +75,9 @@ export const EstadoCasoSchema = z.object({
     .nullable()
     .default(null),
   plano: PlanoVisivelSchema.nullable().default(null),
+  onda: z.number().int().min(1).max(12).default(1), // cada onda é um mês
+  negociacao: z.object({ cenario: CenarioIdSchema, propostas: z.array(PropostaVisivelSchema).max(30) }).nullable().default(null),
+  acordos: z.array(AcordoSchema).max(60).default([]),
   historico: z
     .array(z.object({ papel: z.enum(['dono', 'agente']), texto: z.string().max(4000) }))
     .max(40)

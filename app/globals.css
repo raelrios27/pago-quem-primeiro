@@ -10,11 +10,12 @@ button { font: inherit; cursor: pointer; }
 @media (max-width: 900px) { .grade { grid-template-columns: 1fr; } }
 .cartao { background: var(--papel); border: 1px solid var(--linha); border-radius: 12px; display: flex; flex-direction: column; min-height: 520px; max-height: calc(100vh - 120px); }
 .cartao > header { padding: 10px 14px; border-bottom: 1px solid var(--linha); display: flex; gap: 8px; align-items: center; justify-content: space-between; }
-.abas { display: flex; gap: 4px; }
+.abas { display: flex; gap: 2px; flex-wrap: wrap; }
 .aba { border: 0; background: transparent; padding: 6px 12px; border-radius: 8px; color: var(--suave); font-weight: 600; }
 .aba[aria-selected='true'] { background: var(--acento-claro); color: var(--acento); }
 .rolagem { overflow-y: auto; padding: 14px; flex: 1; display: flex; flex-direction: column; gap: 10px; }
-.msg { max-width: 88%; padding: 9px 12px; border-radius: 12px; white-space: pre-wrap; }
+.msg { max-width: 88%; padding: 9px 12px; border-radius: 12px; }
+.msg > div:empty { min-height: 0.6em; }
 .msg.dono { align-self: flex-end; background: var(--acento); color: #fff; border-bottom-right-radius: 4px; }
 .msg.agente { align-self: flex-start; background: #f0efe9; border-bottom-left-radius: 4px; }
 .msg.erro { background: var(--alerta-claro); color: var(--alerta); }
@@ -52,3 +53,7 @@ button { font: inherit; cursor: pointer; }
 .chip.real { background: var(--acento); color: #fff; }
 .chip.salva { background: var(--aviso-claro); color: var(--aviso); }
 .chip.simulada { background: #e5e8fb; color: #3b46a8; }
+.etiqueta.aviso { background: var(--aviso-claro); color: var(--aviso); }
+.carta { margin: 4px 0 8px; padding: 8px 10px; background: #f6f5f2; border-radius: 8px; font-size: 13px; white-space: pre-wrap; }
+.cenario summary { cursor: pointer; color: var(--suave); font-size: 13px; }
+.primario { padding: 8px 18px; }
