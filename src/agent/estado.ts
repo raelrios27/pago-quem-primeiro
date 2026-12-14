@@ -33,7 +33,8 @@ export const PlanoVisivelSchema = z.object({
   caixaLivre: z.number().int(),
   recomendado: CenarioIdSchema,
   cenarios: z.array(CenarioVisivelSchema).length(3),
-  justificativa: z.string(),
+  justificativa: z.string(), // escrita pelo código, a partir dos números dos cenários
+  preferencias: z.string().default(''), // o que o Estrategista (modelo) disse priorizar, antes da conta do código
 });
 
 export const EstadoCasoSchema = z.object({

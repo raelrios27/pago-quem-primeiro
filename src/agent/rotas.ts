@@ -15,10 +15,11 @@ export const TABELA_PADRAO: Tabela = {
     { provedor: 'gemini', modelo: 'gemini-3.5-flash-lite' },
     { provedor: 'groq', modelo: 'openai/gpt-oss-120b' },
   ],
-  // Uma chamada por plano e a que mais pede julgamento: modelo maior, com cota pequena e reserva Lite.
+  // Uma chamada por plano. Medido no app publicado: o Flash maior levou 25 s e 77 s por plano e tem 20 pedidos por dia.
+  // Como o código monta os valores e o modelo só escolhe prazo e piso de entrada, o Lite rápido vai primeiro e o maior fica de reserva.
   estrategista: [
-    { provedor: 'gemini', modelo: 'gemini-3.8-flash' },
     { provedor: 'gemini', modelo: 'gemini-3.5-flash-lite' },
+    { provedor: 'gemini', modelo: 'gemini-3.8-flash' },
     { provedor: 'groq', modelo: 'openai/gpt-oss-120b' },
   ],
   // Tarefas curtas de leitura e texto, em outro modelo Lite para não dividir a cota do Maestro.

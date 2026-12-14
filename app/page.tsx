@@ -230,6 +230,12 @@ function PainelPlano({ plano }: { plano: PlanoVisivel | null }) {
         </div>
       ))}
       <p className="just">{plano.justificativa}</p>
+      {plano.preferencias && (
+        <details className="nota">
+          <summary>O que o Estrategista (modelo) priorizou, antes da conta do código</summary>
+          <p>{plano.preferencias}</p>
+        </details>
+      )}
       <p className="nota">Ofertas de exemplo, calculadas pelo código. O credor pode aceitar, recusar ou contrapor. Nada foi enviado.</p>
     </>
   );

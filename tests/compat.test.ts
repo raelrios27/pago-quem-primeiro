@@ -270,7 +270,7 @@ describe('construirRotas', () => {
   it('com os dois provedores, cada agente tem Gemini primeiro e Groq por último', () => {
     const r = construirRotas([gemini, groq]);
     expect(Object.keys(r).sort()).toEqual(['estrategista', 'leitor', 'maestro', 'redator']);
-    expect(r.estrategista.map((e) => `${e.provedor.nome}/${e.modelo}`)).toEqual(['gemini/gemini-3.8-flash', 'gemini/gemini-3.5-flash-lite', 'groq/openai/gpt-oss-120b']);
+    expect(r.estrategista.map((e) => `${e.provedor.nome}/${e.modelo}`)).toEqual(['gemini/gemini-3.5-flash-lite', 'gemini/gemini-3.8-flash', 'groq/openai/gpt-oss-120b']);
     expect(r.leitor.at(-1)?.provedor.nome).toBe('groq');
   });
 

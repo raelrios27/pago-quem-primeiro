@@ -290,6 +290,22 @@ describe('Maestro', () => {
     expect(r.resumo.chamadasLLM).toBe(llm.pedidos.length);
   });
 
+  it('o porquê do plano é escrito pelo código; o texto do modelo vai separado, como preferência', async () => {
+    const r = await executarTurno({ estado: {}, mensagem: TEXTO_DONA }, { llm: new LLMFalso(roteiroCompleto(() => RESPOSTA_BOA)), deps: deps() });
+    const pl = r.plano!;
+    expect(pl.justificativa).toContain('Prazo primeiro cumpre o prazo duro de Enel');
+    expect(pl.justificativa).toContain('Menor custo deixa de cumprir um prazo duro');
+    expect(pl.justificativa).toContain('Ficam para a próxima onda: Mercadinho do Sr. João');
+    expect(pl.preferencias).toContain('O banco é parcelado porque cobra a taxa mais alta');
+    // os três cenários saem diferentes
+    const assinatura = pl.cenarios.map((c) => JSON.stringify(c.entram.map((o) => [o.dividaId, o.entrada, o.parcelas])));
+    expect(new Set(assinatura).size).toBe(3);
+    expect(pl.cenarios.find((c) => c.id === 'menor_custo')!.violaPrazoDuro).toBe(true);
+    // o recomendado é o que cumpre o prazo duro e deixa menos juros no mês seguinte
+    const cumprem = pl.cenarios.filter((c) => !c.violaPrazoDuro && !c.impossivel);
+    expect(pl.recomendado).toBe(cumprem.reduce((a, b) => (b.jurosDoMes < a.jurosDoMes ? b : a)).id);
+  });
+
   it('as ferramentas reais da trilha trazem a origem (real, salva, simulada, código)', async () => {
     const r = await executarTurno({ estado: {}, mensagem: TEXTO_DONA }, { llm: new LLMFalso(roteiroCompleto(() => RESPOSTA_BOA)), deps: deps() });
     const origens = Object.fromEntries(r.eventos.filter((e) => e.tipo === 'tool_result').map((e) => [(e as { ferramenta: string }).ferramenta, (e as { origem: string }).origem]));

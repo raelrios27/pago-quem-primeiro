@@ -44,6 +44,26 @@ export const ESTRATEGISTA: DefSubagente<typeof SaidaEstrategista> = {
   maxPassos: 5,
 };
 
+const NOME_CENARIO: Record<Cenario, string> = { prazo_primeiro: 'Prazo primeiro', menor_custo: 'Menor custo', menos_credores: 'Menos credores' };
+
+// Texto do porquê, só com o que o código calculou (sem número novo: os valores aparecem nos cartões do plano).
+function explicarRecomendacao(cenarios: PlanoVisivel['cenarios'], recomendado: Cenario, dividas: Divida[]): string {
+  const rec = cenarios.find((c) => c.id === recomendado)!;
+  const prazos = dividas.filter((d) => d.prazoDuro !== null || d.critica).map((d) => d.credorNome);
+  const partes: string[] = [];
+  if (rec.violaPrazoDuro || rec.impossivel) {
+    partes.push(`${NOME_CENARIO[recomendado]} é o que mais se aproxima de cumprir os prazos duros, mas eles não cabem no limite do mês.`);
+  } else if (prazos.length > 0) {
+    partes.push(`${NOME_CENARIO[recomendado]} cumpre o prazo duro de ${prazos.join(', ')} e deixa o menor juros correndo no mês seguinte entre os cenários que cumprem.`);
+  } else {
+    partes.push(`${NOME_CENARIO[recomendado]} deixa o menor juros correndo no mês seguinte.`);
+  }
+  const perde = cenarios.filter((c) => c.id !== recomendado && (c.violaPrazoDuro || c.impossivel)).map((c) => NOME_CENARIO[c.id]);
+  if (perde.length > 0) partes.push(`${perde.join(' e ')} ${perde.length > 1 ? 'deixam' : 'deixa'} de cumprir um prazo duro.`);
+  if (rec.esperam.length > 0) partes.push(`Ficam para a próxima onda: ${rec.esperam.join(', ')}.`);
+  return partes.join(' ');
+}
+
 export const CENARIOS: Cenario[] = ['prazo_primeiro', 'menor_custo', 'menos_credores'];
 
 export interface ResultadoPlano {
@@ -124,15 +144,17 @@ export async function planejar(ctx: CtxAgente, estado: EstadoCaso): Promise<Resu
   const candidatos = respeitam.length > 0 ? respeitam : cenarios.filter((c) => c.id === 'prazo_primeiro');
   const recomendado = candidatos.reduce((a, b) => (b.jurosDoMes < a.jurosDoMes ? b : a)).id;
 
-  // O Guardião confere a justificativa antes de ela seguir adiante.
-  let justificativa = saida.justificativa;
-  const v = validarSaida(justificativa, ctx.prov);
+  // O texto do modelo diz o que ele priorizou ANTES da conta do código e pode destoar do resultado.
+  // Por isso o "porquê" do plano é escrito pelo código, e o texto do modelo vai separado, como preferência.
+  let preferencias = saida.justificativa;
+  const v = validarSaida(preferencias, ctx.prov);
   if (!v.ok) {
-    ctx.trilha.emitir({ tipo: 'guard', regra: 'G3/G4', motivo: `justificativa do Estrategista barrada: ${v.motivos.join('; ')}`, acao: 'bloqueou' });
-    justificativa = '';
+    ctx.trilha.emitir({ tipo: 'guard', regra: 'G3/G4', motivo: `texto do Estrategista barrado: ${v.motivos.join('; ')}`, acao: 'bloqueou' });
+    preferencias = '';
   }
+  const justificativa = explicarRecomendacao(cenarios, recomendado, estado.dividas);
 
-  const visivel = PlanoVisivelSchema.parse({ limite: lim, caixaLivre: cx, recomendado, cenarios, justificativa });
+  const visivel = PlanoVisivelSchema.parse({ limite: lim, caixaLivre: cx, recomendado, cenarios, justificativa, preferencias });
   return { visivel, centrais, limite: lim };
 }
 
@@ -142,7 +164,8 @@ export function planoEmReais(p: PlanoVisivel) {
     limiteReais: paraReais(p.limite),
     caixaLivreReais: paraReais(p.caixaLivre),
     recomendado: p.recomendado,
-    justificativa: p.justificativa,
+    porQueDessaRecomendacao: p.justificativa,
+    preferenciasDoEstrategista: p.preferencias,
     cenarios: p.cenarios.map((c) => ({
       id: c.id,
       entram: c.entram.map((o) => ({
