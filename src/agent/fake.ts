@@ -21,7 +21,7 @@ export class LLMFalso implements ClienteLLM {
     const n = this.pedidos.push(structuredClone(pedido)) - 1;
     const r = this.roteiro(pedido, n);
     const base: Partial<RespostaLLM> = typeof r === 'string' ? { texto: r } : r;
-    return { texto: base.texto ?? '', chamadas: base.chamadas ?? [], uso: base.uso ?? { entrada: 100, saida: 50 } };
+    return { texto: base.texto ?? '', chamadas: base.chamadas ?? [], uso: base.uso ?? { entrada: 100, saida: 50 }, provedor: base.provedor, modelo: base.modelo, falhas: base.falhas };
   }
 
   quantos(agente: string): number {

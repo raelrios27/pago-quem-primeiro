@@ -87,6 +87,15 @@ export async function executarLoop(ctx: CtxAgente, p: ParamsLoop): Promise<Resul
       json: p.json,
     });
     ctx.trilha.somarUso(r.uso, p.agente);
+    if (r.provedor) {
+      ctx.trilha.emitir({
+        tipo: 'llm',
+        agente: p.agente,
+        provedor: r.provedor,
+        modelo: r.modelo ?? '',
+        trocou: (r.falhas ?? []).map((f) => `${f.provedor}: ${f.motivo}`),
+      });
+    }
     p.mensagens.push({ papel: 'assistente', conteudo: r.texto, chamadas: r.chamadas });
 
     if (r.chamadas.length === 0) {

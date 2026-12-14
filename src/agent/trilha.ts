@@ -7,6 +7,7 @@ export type Origem = 'real' | 'salva' | 'simulada' | 'codigo' | 'modelo';
 
 export type Evento =
   | { tipo: 'agent_start'; agente: string }
+  | { tipo: 'llm'; agente: string; provedor: string; modelo: string; trocou: string[] }
   | { tipo: 'tool_call'; agente: string; ferramenta: string; args: unknown }
   | { tipo: 'tool_result'; agente: string; ferramenta: string; resultado: unknown; origem: Origem; ms: number }
   | { tipo: 'text'; agente: string; texto: string }

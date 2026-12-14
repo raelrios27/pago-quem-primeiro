@@ -1,5 +1,6 @@
 // Interface de modelo, independente de provedor. O agente só conhece isto.
-// Adaptadores: falso (testes), Gemini e Claude. Trocar de provedor é trocar o adaptador.
+// Adaptadores: falso (testes) e o compatível com a API de chat da OpenAI (Gemini, Groq, OpenRouter...).
+// Trocar de provedor é trocar uma linha de configuração.
 
 export type Papel = 'principal' | 'rapido';
 
@@ -13,6 +14,7 @@ export interface ChamadaDeFerramenta {
   id: string;
   nome: string;
   args: Record<string, unknown>;
+  extra?: unknown; // campo opaco do provedor (ex.: assinatura de raciocínio do Gemini), devolvido como veio
 }
 
 export type Mensagem =
@@ -34,10 +36,19 @@ export interface UsoLLM {
   saida: number;
 }
 
+export interface FalhaDeProvedor {
+  provedor: string;
+  modelo: string;
+  motivo: string;
+}
+
 export interface RespostaLLM {
   texto: string;
   chamadas: ChamadaDeFerramenta[];
   uso: UsoLLM;
+  provedor?: string; // quem respondeu (só adaptadores reais preenchem)
+  modelo?: string;
+  falhas?: FalhaDeProvedor[]; // provedores que falharam antes deste responder
 }
 
 export interface ClienteLLM {
