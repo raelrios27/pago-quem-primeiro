@@ -204,7 +204,7 @@ const CATALOGO: Record<string, { baseUrl: string; chaveEnv: string; padrao: Reco
   groq: {
     baseUrl: 'https://api.groq.com/openai/v1',
     chaveEnv: 'GROQ_API_KEY',
-    padrao: { principal: 'openai/gpt-oss-120b', rapido: 'llama-3.3-70b-versatile' },
+    padrao: { principal: 'openai/gpt-oss-120b', rapido: 'openai/gpt-oss-20b' },
     modeloEnv: { principal: 'GROQ_MODELO_PRINCIPAL', rapido: 'GROQ_MODELO_RAPIDO' },
   },
 };
