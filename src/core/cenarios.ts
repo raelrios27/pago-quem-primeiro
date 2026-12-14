@@ -34,10 +34,19 @@ export function ofertasDoCenario(
   lim: Cents,
   cenario: Cenario,
 ): Map<string, Oferta> {
+  return ofertasNaOrdem(ordenar(dividas, cenario), base, taxaDe, lim);
+}
+
+// A mesma cascata para qualquer ordem. Serve também às ordens de comparação do teste 3.
+export function ofertasNaOrdem(ordem: Divida[], base: Map<string, BaseOferta>, taxaDe: (d: Divida) => number, lim: Cents): Map<string, Oferta> {
+  return cascata(ordem, base, taxaDe, lim).ofertas;
+}
+
+export function cascata(ordem: Divida[], base: Map<string, BaseOferta>, taxaDe: (d: Divida) => number, lim: Cents): { ofertas: Map<string, Oferta>; entram: Oferta[] } {
   const resultado = new Map<string, Oferta>();
   const entram: Oferta[] = [];
   let camada1Bloqueou = false;
-  for (const d of ordenar(dividas, cenario)) {
+  for (const d of ordem) {
     const av = aVista(d);
     resultado.set(d.id, av);
     if (camada1Bloqueou && !ehCamada1(d)) continue; // prazo duro não coube: nada abaixo dele entra
@@ -63,7 +72,7 @@ export function ofertasDoCenario(
     }
     if (!entrou && ehCamada1(d)) camada1Bloqueou = true;
   }
-  return resultado;
+  return { ofertas: resultado, entram };
 }
 
 // Juros do mês seguinte sobre o saldo que continua em aberto depois da onda 1.
@@ -72,4 +81,12 @@ export function ofertasDoCenario(
 export function jurosDoMes(dividas: Divida[], entram: Oferta[], taxaDe: (d: Divida) => number): Cents {
   const entrada = new Map(entram.map((o) => [o.dividaId, o.entrada]));
   return dividas.reduce((s, d) => s + Math.round(Math.max(0, d.principal - (entrada.get(d.id) ?? 0)) * taxaDe(d)), 0);
+}
+
+// Recomendado: entre os cenários que cumprem todo prazo duro, o que deixa menos juros correndo no mês seguinte.
+// Empate: o primeiro da lista. Se nenhum cumpre, o prazo primeiro (o que mais se aproxima).
+export function escolherRecomendado<T extends { id: Cenario; violaPrazoDuro: boolean; impossivel: boolean; jurosDoMes: number }>(cenarios: T[]): Cenario {
+  const respeitam = cenarios.filter((c) => !c.violaPrazoDuro && !c.impossivel);
+  const candidatos = respeitam.length > 0 ? respeitam : cenarios.filter((c) => c.id === 'prazo_primeiro');
+  return candidatos.reduce((a, b) => (b.jurosDoMes < a.jurosDoMes ? b : a)).id;
 }

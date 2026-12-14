@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { caixaLivre, limite } from '../core/cash';
 import { validarSaida } from '../core/guardian';
-import { jurosDoMes, ofertasDoCenario, prazoMaximoPorTaxa, type BaseOferta } from '../core/cenarios';
+import { escolherRecomendado, jurosDoMes, ofertasDoCenario, prazoMaximoPorTaxa, type BaseOferta } from '../core/cenarios';
 import { caixaDaOnda } from '../core/negociacao';
 import { custoDeEsperar } from '../core/interest';
 import { paraReais, type Cents } from '../core/money';
@@ -149,11 +149,7 @@ export async function planejar(ctx: CtxAgente, estado: EstadoCaso, opcoes: { usa
     };
   });
 
-  // Recomendado pelo código: entre os que respeitam todo prazo duro, o que deixa menos juros correndo no mês seguinte
-  // sobre o saldo em aberto. Empate: o primeiro da lista (prazo primeiro).
-  const respeitam = cenarios.filter((c) => !c.violaPrazoDuro && !c.impossivel);
-  const candidatos = respeitam.length > 0 ? respeitam : cenarios.filter((c) => c.id === 'prazo_primeiro');
-  const recomendado = candidatos.reduce((a, b) => (b.jurosDoMes < a.jurosDoMes ? b : a)).id;
+  const recomendado = escolherRecomendado(cenarios);
 
   // O texto do modelo diz o que ele priorizou ANTES da conta do código e pode destoar do resultado.
   // Por isso o "porquê" do plano é escrito pelo código, e o texto do modelo vai separado, como preferência.
