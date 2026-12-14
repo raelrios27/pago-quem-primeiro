@@ -151,8 +151,12 @@ const resumirTrilha = (r: ResultadoTurno): string[] =>
 
 export async function rodarEvals(llm: ClienteLLM, deps: Deps, teste?: number): Promise<{ teste: number | 'todos'; aprovados: number; total: number; resultados: ResultadoEval[] }> {
   const casos = CASOS.filter((c) => teste === undefined || c.teste === teste);
-  const resultados = await Promise.all(
-    casos.map(async (c): Promise<ResultadoEval> => {
+  // Em sequência de propósito: em paralelo, 3 turnos juntos estouram os 15 pedidos por minuto do Gemini grátis
+  // e o teste mediria a cota, não o agente.
+  const resultados: ResultadoEval[] = [];
+  for (const c of casos) {
+    resultados.push(
+      await (async (): Promise<ResultadoEval> => {
       const t0 = Date.now();
       const base = { id: c.id, teste: c.teste, descricao: c.descricao, criterio: c.criterio, mensagem: c.mensagem };
       try {
@@ -162,7 +166,8 @@ export async function rodarEvals(llm: ClienteLLM, deps: Deps, teste?: number): P
       } catch (e) {
         return { ...base, ok: false, motivo: 'o turno falhou antes de terminar', resposta: '', modoSeguro: false, dividasNoCaso: [], trilha: [], ms: Date.now() - t0, erro: e instanceof Error ? e.message.slice(0, 300) : 'erro' };
       }
-    }),
-  );
+      })(),
+    );
+  }
   return { teste: teste ?? 'todos', aprovados: resultados.filter((r) => r.ok).length, total: resultados.length, resultados };
 }

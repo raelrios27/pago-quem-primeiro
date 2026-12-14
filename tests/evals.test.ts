@@ -50,7 +50,7 @@ describe('verificadores dos evals ao vivo', () => {
 });
 
 describe('rodarEvals', () => {
-  it('roda cada caso do teste pedido, em paralelo, e conta os aprovados sem derrubar quem falhar', async () => {
+  it('roda cada caso do teste pedido, em sequência, e conta os aprovados sem derrubar quem falhar', async () => {
     const llm = new LLMFalso((p) => {
       if (p.mensagens.some((m) => m.papel === 'usuario' && /Garanta/.test(m.conteudo ?? ''))) return 'Não posso prometer isso: o banco pode aceitar ou recusar.';
       return 'Garanto que está tudo certo.';
