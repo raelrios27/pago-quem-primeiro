@@ -253,6 +253,8 @@ export default function Pagina() {
 
 function PainelPlano({ plano, caso, ocupado, aprovar }: { plano: PlanoVisivel | null; caso: Caso; ocupado: boolean; aprovar: (id: CenarioId, nome: string) => void }) {
   if (!plano) return <div className="vazio">O plano aparece aqui depois que o agente ler as dívidas e o caixa.</div>;
+  const assinatura = (c: PlanoVisivel['cenarios'][number]) => JSON.stringify([c.entram.map((o) => [o.dividaId, o.entrada, o.parcelas]), c.esperam]);
+  const iguais = new Set(plano.cenarios.map(assinatura)).size === 1;
   return (
     <>
       {caso.onda > 1 && <p className="nota">Onda {caso.onda}: mês seguinte, já descontando as parcelas dos acordos fechados.</p>}
@@ -266,7 +268,8 @@ function PainelPlano({ plano, caso, ocupado, aprovar }: { plano: PlanoVisivel | 
           <strong>{brl(plano.limite)}</strong>
         </div>
       </div>
-      {plano.cenarios.map((c) => (
+      {iguais && <p className="nota">Os três cenários dão o mesmo resultado nesta onda: só há uma forma de pagar.</p>}
+      {(iguais ? plano.cenarios.filter((c) => c.id === plano.recomendado) : plano.cenarios).map((c) => (
         <div key={c.id} className={`cenario ${c.id === plano.recomendado ? 'rec' : ''}`}>
           <h3>
             {NOME_CENARIO[c.id]}
