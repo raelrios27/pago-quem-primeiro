@@ -22,10 +22,19 @@ export async function GET(req: Request) {
   if (provedores.length === 0) {
     return Response.json({ configurados: [], aviso: 'nenhuma chave configurada (GEMINI_API_KEY, GROQ_API_KEY)' });
   }
-  const completo = senhaOk(new URL(req.url).searchParams.get('token'), process.env.ADMIN_TOKEN);
+  const recebida = new URL(req.url).searchParams.get('token');
+  const completo = senhaOk(recebida, process.env.ADMIN_TOKEN);
+  // Diz por que a sonda não rodou, sem revelar a senha: só se ela existe no servidor e quantos caracteres vieram.
+  const aviso = completo
+    ? undefined
+    : !process.env.ADMIN_TOKEN
+      ? 'ADMIN_TOKEN não está configurada neste deploy'
+      : recebida
+        ? `senha incorreta (recebi ${recebida.length} caracteres)`
+        : 'a sonda com chamada de ferramenta exige ?token= (senha do admin)';
   const chave = completo ? 'completo' : 'publico';
   const guardado = cache.get(chave);
-  if (guardado && Date.now() - guardado.em < 120_000) return Response.json({ ...guardado.corpo, emCache: true });
+  if (guardado && Date.now() - guardado.em < 120_000) return Response.json({ ...guardado.corpo, emCache: true, ...(aviso ? { aviso } : {}) });
 
   const rotas = construirRotas(provedores);
   const alvos = alvosDasRotas(rotas);
@@ -42,8 +51,8 @@ export async function GET(req: Request) {
     quando: new Date().toISOString(),
     rotas: Object.fromEntries(Object.entries(rotas).map(([agente, etapas]) => [agente, etapas.map((r) => `${r.provedor.nome}/${r.modelo}`)])),
     modelosQueFaltam: Object.fromEntries(provedores.map((p, i) => [p.nome, 'faltando' in catalogos[i] ? catalogos[i].faltando : catalogos[i]])),
-    ...(completo ? { sondas: await sondar(alvos) } : { aviso: 'a sonda com chamada de ferramenta exige ?token= (senha do admin)' }),
+    ...(completo ? { sondas: await sondar(alvos) } : {}),
   };
   cache.set(chave, { em: Date.now(), corpo });
-  return Response.json(corpo);
+  return Response.json({ ...corpo, ...(aviso ? { aviso } : {}) });
 }
