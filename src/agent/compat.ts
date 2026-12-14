@@ -12,8 +12,15 @@ export interface Provedor {
   modelos: Record<Papel, string>;
 }
 
+// Uma etapa da cadeia de um agente: qual provedor e qual modelo dele.
+export interface Rota {
+  provedor: Provedor;
+  modelo: string;
+}
+
 export interface OpcoesCompat {
   provedores: Provedor[];
+  rotas?: Record<string, Rota[]>; // por agente; sem rota, vale a cadeia padrão (todos os provedores, modelo do papel)
   fetch?: typeof fetch;
   agora?: () => number;
   timeoutMs?: number;
@@ -91,6 +98,7 @@ function lerArgs(bruto: string | Record<string, unknown> | null | undefined): Re
 
 export class LLMCompat implements ClienteLLM {
   private readonly provedores: Provedor[];
+  private readonly rotas: Record<string, Rota[]>;
   private readonly f: typeof fetch;
   private readonly agora: () => number;
   private readonly timeoutMs: number;
@@ -99,40 +107,41 @@ export class LLMCompat implements ClienteLLM {
 
   constructor(o: OpcoesCompat) {
     this.provedores = o.provedores;
+    this.rotas = o.rotas ?? {};
     this.f = o.fetch ?? fetch;
     this.agora = o.agora ?? Date.now;
     this.timeoutMs = o.timeoutMs ?? 45_000;
     this.temperatura = o.temperatura ?? 0.2;
   }
 
-  private chave(p: Provedor, papel: Papel): string {
-    return `${p.nome}/${p.modelos[papel]}`;
+  private chave(r: Rota): string {
+    return `${r.provedor.nome}/${r.modelo}`;
   }
 
   async gerar(pedido: PedidoLLM): Promise<RespostaLLM> {
     const agora = this.agora();
-    const livres = this.provedores.filter((p) => (this.castigo.get(this.chave(p, pedido.papel)) ?? 0) <= agora);
-    // Se todos estão de castigo, tenta todos mesmo assim: melhor tentar do que desistir.
-    const ordem = livres.length > 0 ? livres : this.provedores;
+    const candidatas: Rota[] = this.rotas[pedido.agente] ?? this.provedores.map((p) => ({ provedor: p, modelo: p.modelos[pedido.papel] }));
+    const livres = candidatas.filter((r) => (this.castigo.get(this.chave(r)) ?? 0) <= agora);
+    // Se todas estão de castigo, tenta todas mesmo assim: melhor tentar do que desistir.
+    const ordem = livres.length > 0 ? livres : candidatas;
     const falhas: FalhaDeProvedor[] = [];
 
-    for (const p of ordem) {
-      const modelo = p.modelos[pedido.papel];
+    for (const r of ordem) {
       try {
-        const r = await this.tentar(p, pedido);
-        return { ...r, provedor: p.nome, modelo, ...(falhas.length > 0 ? { falhas } : {}) };
+        const resp = await this.tentar(r, pedido);
+        return { ...resp, provedor: r.provedor.nome, modelo: r.modelo, ...(falhas.length > 0 ? { falhas } : {}) };
       } catch (e) {
         const falha = e instanceof Falha ? e : new Falha('erro inesperado', 30_000);
-        this.castigo.set(this.chave(p, pedido.papel), this.agora() + falha.esperaMs);
-        falhas.push({ provedor: p.nome, modelo, motivo: falha.message });
+        this.castigo.set(this.chave(r), this.agora() + falha.esperaMs);
+        falhas.push({ provedor: r.provedor.nome, modelo: r.modelo, motivo: falha.message });
       }
     }
     throw new TodosFalharam(falhas);
   }
 
-  private async tentar(p: Provedor, pedido: PedidoLLM): Promise<Omit<RespostaLLM, 'provedor' | 'modelo' | 'falhas'>> {
+  private async tentar({ provedor: p, modelo }: Rota, pedido: PedidoLLM): Promise<Omit<RespostaLLM, 'provedor' | 'modelo' | 'falhas'>> {
     const corpo: Record<string, unknown> = {
-      model: p.modelos[pedido.papel],
+      model: modelo,
       temperature: this.temperatura,
       messages: [{ role: 'system', content: pedido.sistema }, ...pedido.mensagens.map(paraProvedor)],
     };

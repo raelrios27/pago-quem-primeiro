@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LLMCompat, TodosFalharam, provedoresDoAmbiente, type Provedor } from '../src/agent/compat';
+import { LLMCompat, TodosFalharam, provedoresDoAmbiente, type Provedor, type Rota } from '../src/agent/compat';
+import { TABELA_PADRAO, construirRotas } from '../src/agent/rotas';
 import { LLMFalso } from '../src/agent/fake';
 import { Trilha } from '../src/agent/trilha';
 import { executarLoop } from '../src/agent/loop';
@@ -18,7 +19,7 @@ interface Chamada {
   auth: string;
 }
 
-function montar(respostas: Record<string, Array<() => Response | Promise<Response>>>, provedores = [A, B]) {
+function montar(respostas: Record<string, Array<() => Response | Promise<Response>>>, provedores = [A, B], rotas?: Record<string, Rota[]>) {
   const chamadas: Chamada[] = [];
   let agora = 1_000_000;
   const fetchFalso = (async (url: string, init: RequestInit) => {
@@ -29,7 +30,7 @@ function montar(respostas: Record<string, Array<() => Response | Promise<Respons
     if (!proxima) throw new Error('sem resposta programada');
     return proxima();
   }) as unknown as typeof fetch;
-  const llm = new LLMCompat({ provedores, fetch: fetchFalso, agora: () => agora });
+  const llm = new LLMCompat({ provedores, rotas, fetch: fetchFalso, agora: () => agora });
   return { llm, chamadas, avancar: (ms: number) => (agora += ms) };
 }
 
@@ -221,5 +222,64 @@ describe('trilha mostra quem respondeu', () => {
     const ctx = { llm, deps: {} as never, trilha, prov: new Set<string>() } as never;
     await executarLoop(ctx, { agente: 'maestro', papel: 'principal', sistema: 's', mensagens: [{ papel: 'usuario', conteudo: 'oi' }], catalogo: {}, maxPassos: 2 });
     expect(trilha.eventos).toContainEqual({ tipo: 'llm', agente: 'maestro', provedor: 'groq', modelo: 'gpt-oss', trocou: ['gemini: limite de uso (429)'] });
+  });
+});
+
+describe('rotas por agente', () => {
+  it('cada agente usa a sua cadeia, com o modelo dele, e agente sem rota cai na cadeia padrão', async () => {
+    const rotas = {
+      estrategista: [
+        { provedor: A, modelo: 'a-forte' },
+        { provedor: A, modelo: 'a-grande' },
+        { provedor: B, modelo: 'b-grande' },
+      ],
+    };
+    const { llm, chamadas } = montar(
+      { 'a.test': [() => erro(429), () => ok({ content: 'lite respondeu' }), () => ok({ content: 'padrão' })] },
+      [A, B],
+      rotas,
+    );
+    const r1 = await llm.gerar(pedido({ agente: 'estrategista' }));
+    expect(r1.provedor).toBe('a');
+    expect(r1.modelo).toBe('a-grande'); // o forte deu 429, assumiu o Lite do mesmo provedor
+    expect(r1.falhas).toEqual([{ provedor: 'a', modelo: 'a-forte', motivo: 'limite de uso (429)' }]);
+
+    const r2 = await llm.gerar(pedido({ agente: 'maestro' })); // sem rota: cadeia padrão pelo papel
+    expect(r2.modelo).toBe('a-grande');
+    expect(chamadas.map((c) => c.corpo.model)).toEqual(['a-forte', 'a-grande', 'a-grande']);
+  });
+
+  it('o castigo é do par provedor/modelo: o forte fica de castigo e o Lite do mesmo provedor segue livre', async () => {
+    const rotas = {
+      estrategista: [
+        { provedor: A, modelo: 'a-forte' },
+        { provedor: A, modelo: 'a-grande' },
+      ],
+    };
+    const { llm, chamadas } = montar({ 'a.test': [() => erro(429), () => ok({ content: '1' }), () => ok({ content: '2' })] }, [A, B], rotas);
+    await llm.gerar(pedido({ agente: 'estrategista' }));
+    await llm.gerar(pedido({ agente: 'estrategista' }));
+    expect(chamadas.map((c) => c.corpo.model)).toEqual(['a-forte', 'a-grande', 'a-grande']);
+  });
+});
+
+describe('construirRotas', () => {
+  const gemini: Provedor = { nome: 'gemini', baseUrl: 'https://g.test', chave: 'k', modelos: { principal: 'x', rapido: 'y' } };
+  const groq: Provedor = { nome: 'groq', baseUrl: 'https://q.test', chave: 'k', modelos: { principal: 'x', rapido: 'y' } };
+
+  it('com os dois provedores, cada agente tem Gemini primeiro e Groq por último', () => {
+    const r = construirRotas([gemini, groq]);
+    expect(Object.keys(r).sort()).toEqual(['estrategista', 'leitor', 'maestro', 'redator']);
+    expect(r.estrategista.map((e) => `${e.provedor.nome}/${e.modelo}`)).toEqual(['gemini/gemini-3.8-flash', 'gemini/gemini-3.5-flash-lite', 'groq/openai/gpt-oss-120b']);
+    expect(r.leitor.at(-1)?.provedor.nome).toBe('groq');
+  });
+
+  it('provedor sem chave sai da cadeia; sem nenhum, não há rotas', () => {
+    expect(construirRotas([groq]).maestro.map((e) => e.provedor.nome)).toEqual(['groq']);
+    expect(construirRotas([])).toEqual({});
+  });
+
+  it('o Maestro, que chama várias vezes por turno, não usa o modelo de cota pequena', () => {
+    expect(TABELA_PADRAO.maestro[0].modelo).not.toBe('gemini-3.8-flash');
   });
 });
