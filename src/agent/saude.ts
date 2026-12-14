@@ -50,3 +50,26 @@ export async function sondar(provedores: Provedor[], opcoes: { fetch?: typeof fe
     }),
   );
 }
+
+export type Catalogo = { ids: string[]; faltando: string[] } | { erro: string };
+
+// Pergunta ao provedor quais modelos a chave enxerga e aponta os configurados que não aparecem.
+// Evita adivinhar nome de modelo: o que não existir na conta fica visível na hora.
+export async function listarModelos(p: Provedor, f: typeof fetch = fetch): Promise<Catalogo> {
+  try {
+    const res = await f(`${p.baseUrl.replace(/\/+$/, '')}/models`, {
+      headers: { authorization: `Bearer ${p.chave}` },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) return { erro: `HTTP ${res.status}` };
+    const dados = (await res.json()) as { data?: Array<{ id?: unknown }> };
+    const ids = (dados.data ?? [])
+      .map((m) => String(m.id ?? '').replace(/^models\//, ''))
+      .filter(Boolean)
+      .sort();
+    const faltando = [...new Set(Object.values(p.modelos))].filter((m) => !ids.includes(m));
+    return { ids, faltando };
+  } catch {
+    return { erro: 'sem conexão' };
+  }
+}

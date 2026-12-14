@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sondar } from '../src/agent/saude';
+import { listarModelos, sondar } from '../src/agent/saude';
 import type { Provedor } from '../src/agent/compat';
 
 const prov = (nome: string): Provedor => ({ nome, baseUrl: `https://${nome}.test/v1`, chave: 'SEGREDO', modelos: { principal: `${nome}-g`, rapido: `${nome}-p` } });
@@ -25,5 +25,26 @@ describe('sondar', () => {
     const f = (async () => new Response('{}', { status: 401 })) as unknown as typeof fetch;
     const r = await sondar([prov('a')], { fetch: f });
     expect(JSON.stringify(r)).not.toContain('SEGREDO');
+  });
+});
+
+describe('listarModelos', () => {
+  it('lista os ids sem o prefixo models/ e aponta os modelos configurados que a conta não enxerga', async () => {
+    const f = (async (url: string, init: RequestInit) => {
+      expect(url).toBe('https://a.test/v1/models');
+      expect((init.headers as Record<string, string>).authorization).toBe('Bearer SEGREDO');
+      return new Response(JSON.stringify({ data: [{ id: 'models/a-g' }, { id: 'outro' }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const r = await listarModelos(prov('a'), f);
+    expect(r).toEqual({ ids: ['a-g', 'outro'], faltando: ['a-p'] });
+  });
+
+  it('erro de HTTP ou de rede vira um motivo curto, sem vazar a chave', async () => {
+    const f401 = (async () => new Response('{}', { status: 401 })) as unknown as typeof fetch;
+    expect(await listarModelos(prov('a'), f401)).toEqual({ erro: 'HTTP 401' });
+    const fRede = (async () => {
+      throw new Error('ECONNRESET SEGREDO');
+    }) as unknown as typeof fetch;
+    expect(await listarModelos(prov('a'), fRede)).toEqual({ erro: 'sem conexão' });
   });
 });

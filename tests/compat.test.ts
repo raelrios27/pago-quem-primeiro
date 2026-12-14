@@ -205,7 +205,7 @@ describe('provedoresDoAmbiente', () => {
     const l = provedoresDoAmbiente({ GEMINI_API_KEY: 'm', LLM_ORDEM: 'xpto,gemini,gemini', GEMINI_MODELO_PRINCIPAL: 'gemini-9' });
     expect(l).toHaveLength(1);
     expect(l[0].modelos.principal).toBe('gemini-9');
-    expect(l[0].modelos.rapido).toBe('gemini-2.5-flash-lite');
+    expect(l[0].modelos.rapido).toBe('gemini-3.1-flash-lite');
   });
 });
 

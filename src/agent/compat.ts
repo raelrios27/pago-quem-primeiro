@@ -198,7 +198,7 @@ const CATALOGO: Record<string, { baseUrl: string; chaveEnv: string; padrao: Reco
   gemini: {
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
     chaveEnv: 'GEMINI_API_KEY',
-    padrao: { principal: 'gemini-2.5-flash', rapido: 'gemini-2.5-flash-lite' },
+    padrao: { principal: 'gemini-3.5-flash-lite', rapido: 'gemini-3.1-flash-lite' },
     modeloEnv: { principal: 'GEMINI_MODELO_PRINCIPAL', rapido: 'GEMINI_MODELO_RAPIDO' },
   },
   groq: {

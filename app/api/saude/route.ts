@@ -1,5 +1,5 @@
 import { provedoresDoAmbiente } from '../../../src/agent/compat';
-import { sondar } from '../../../src/agent/saude';
+import { listarModelos, sondar } from '../../../src/agent/saude';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -14,11 +14,12 @@ export async function GET() {
   }
   if (cache && Date.now() - cache.em < 120_000) return Response.json({ ...cache.corpo, emCache: true });
 
-  const sondas = await sondar(provedores);
+  const [sondas, catalogos] = await Promise.all([sondar(provedores), Promise.all(provedores.map((p) => listarModelos(p)))]);
   const corpo = {
     configurados: provedores.map((p) => p.nome),
     quando: new Date().toISOString(),
     sondas,
+    catalogo: Object.fromEntries(provedores.map((p, i) => [p.nome, catalogos[i]])),
   };
   cache = { em: Date.now(), corpo };
   return Response.json(corpo);
