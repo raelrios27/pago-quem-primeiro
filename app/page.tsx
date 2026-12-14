@@ -289,12 +289,6 @@ function PainelPlano({ plano, caso, ocupado, aprovar }: { plano: PlanoVisivel | 
               Aprovar este cenário e enviar propostas (simulado)
             </button>
           )}
-          <p className="nota">Juros do mês seguinte sobre o que continua em aberto: {brl(c.jurosDoMes)}.</p>
-          {c.entram.length > 0 && (
-            <button className="opcao" disabled={ocupado || caso.propostas !== null} onClick={() => aprovar(c.id, NOME_CENARIO[c.id])}>
-              Aprovar este cenário e enviar propostas (simulado)
-            </button>
-          )}
         </div>
       ))}
       <p className="just">{plano.justificativa}</p>
