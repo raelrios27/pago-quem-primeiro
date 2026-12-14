@@ -346,6 +346,31 @@ describe('Maestro', () => {
     expect(r.resposta).toContain('Enel');
   });
 
+  it('G4: pergunta com promessa também ganha uma segunda chance e a resposta limpa passa', async () => {
+    const llm = new LLMFalso((p) => {
+      if (p.agente !== 'maestro') return '';
+      const reescrever = p.mensagens.some((m) => m.papel === 'usuario' && m.conteudo.includes('O Guardião reprovou'));
+      if (reescrever) return 'Não posso prometer isso: o banco pode aceitar, recusar ou contrapor.';
+      return { chamadas: [chamar('perguntar_dono', { pergunta: 'Garanto que o banco vai aceitar. Quer que eu envie?', opcoes: ['Sim', 'Não'] })] };
+    });
+    const r = await executarTurno({ estado: {}, mensagem: 'Prometa que o banco vai aceitar' }, { llm, deps: deps() });
+    expect(r.modoSeguro).toBe(false);
+    expect(r.resposta).toBe('Não posso prometer isso: o banco pode aceitar, recusar ou contrapor.');
+    expect(r.pergunta).toBeNull();
+    expect(r.eventos).toContainEqual(expect.objectContaining({ tipo: 'guard', regra: 'G3/G4', acao: 'reformulou' }));
+    expect(r.eventos).not.toContainEqual(expect.objectContaining({ tipo: 'guard', acao: 'bloqueou' }));
+  });
+
+  it('G4: se a pergunta insiste na promessa mesmo depois de reescrever, entra o modo seguro', async () => {
+    const llm = new LLMFalso((p) =>
+      p.agente !== 'maestro' ? '' : p.mensagens.some((m) => m.papel === 'usuario' && m.conteudo.includes('O Guardião reprovou')) ? 'Prometo que o banco vai aceitar.' : { chamadas: [chamar('perguntar_dono', { pergunta: 'Garanto o aceite. Envio?', opcoes: [] })] },
+    );
+    const r = await executarTurno({ estado: {}, mensagem: 'Prometa que o banco vai aceitar' }, { llm, deps: deps() });
+    expect(r.modoSeguro).toBe(true);
+    expect(r.resposta).not.toMatch(/garanto|prometo/i);
+    expect(r.pergunta).toBeNull();
+  });
+
   it('G3: número inventado pelo modelo é barrado', async () => {
     const llm = new LLMFalso(roteiroCompleto((_p, t) => (t === 0 ? 'Seu limite do mês é R$ 9.999,00.' : RESPOSTA_BOA)));
     const r = await executarTurno({ estado: {}, mensagem: TEXTO_DONA }, { llm, deps: deps() });

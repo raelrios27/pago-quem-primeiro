@@ -205,6 +205,19 @@ export async function executarTurno(entrada: EntradaTurno, d: DepsTurno): Promis
   let pergunta: ResultadoTurno['pergunta'] = null;
   let modoSeguro = false;
 
+  // Uma segunda chance, igual para texto e para pergunta: o Guardião devolve o motivo e o modelo reescreve, só com texto.
+  const reformular = async (rejeitado: string, motivos: string[]): Promise<{ texto: string; v: ReturnType<typeof validarSaida> }> => {
+    trilha.emitir({ tipo: 'guard', regra: 'G3/G4', motivo: motivos.join('; '), acao: 'reformulou' });
+    mensagens.push({
+      papel: 'usuario',
+      conteudo: `O Guardião reprovou sua resposta (${rejeitado.slice(0, 200)}): ${motivos.join('; ')}. Reescreva usando só números que vieram das ferramentas ou do dono, e sem promessas. Se for caso, explique que o credor pode aceitar, recusar ou contrapor.`,
+    });
+    const r2 = await executarLoop(ctx, { agente: 'maestro', papel: 'principal', sistema: SISTEMA_MAESTRO, mensagens, catalogo: {}, maxPassos: 1 });
+    const v2 = validarSaida(r2.texto, prov);
+    if (!v2.ok) trilha.emitir({ tipo: 'guard', regra: 'G3/G4', motivo: v2.motivos.join('; '), acao: 'bloqueou' });
+    return { texto: r2.texto, v: v2 };
+  };
+
   if (r.terminou === 'terminal') {
     const dados = r.terminal!.dados as { pergunta: string; opcoes: string[] };
     const v = validarSaida(dados.pergunta, prov);
@@ -212,25 +225,21 @@ export async function executarTurno(entrada: EntradaTurno, d: DepsTurno): Promis
       resposta = dados.pergunta;
       pergunta = { texto: dados.pergunta, opcoes: dados.opcoes };
     } else {
-      trilha.emitir({ tipo: 'guard', regra: 'G3/G4', motivo: v.motivos.join('; '), acao: 'bloqueou' });
-      modoSeguro = true;
+      // A pergunta tinha promessa ou número sem origem. Reescreve como texto simples (sem os botões da pergunta original).
+      const r2 = await reformular(dados.pergunta, v.motivos);
+      if (r2.v.ok && r2.texto.trim()) resposta = r2.texto;
+      else modoSeguro = true;
     }
   } else if (r.terminou === 'texto') {
-    let texto = r.texto;
-    let v = validarSaida(texto, prov);
-    if (!v.ok) {
-      trilha.emitir({ tipo: 'guard', regra: 'G3/G4', motivo: v.motivos.join('; '), acao: 'reformulou' });
-      mensagens.push({
-        papel: 'usuario',
-        conteudo: `O Guardião reprovou sua resposta: ${v.motivos.join('; ')}. Reescreva usando só números que vieram das ferramentas ou do dono, e sem promessas.`,
-      });
-      const r2 = await executarLoop(ctx, { agente: 'maestro', papel: 'principal', sistema: SISTEMA_MAESTRO, mensagens, catalogo: {}, maxPassos: 1 });
-      texto = r2.texto;
-      v = validarSaida(texto, prov);
-      if (!v.ok) trilha.emitir({ tipo: 'guard', regra: 'G3/G4', motivo: v.motivos.join('; '), acao: 'bloqueou' });
+    const v = validarSaida(r.texto, prov);
+    if (v.ok) {
+      if (r.texto.trim()) resposta = r.texto;
+      else modoSeguro = true;
+    } else {
+      const r2 = await reformular(r.texto, v.motivos);
+      if (r2.v.ok && r2.texto.trim()) resposta = r2.texto;
+      else modoSeguro = true;
     }
-    if (v.ok && texto.trim()) resposta = texto;
-    else modoSeguro = true;
   } else {
     trilha.emitir({ tipo: 'guard', regra: 'limite_de_passos', motivo: `o Maestro não concluiu em ${MAX_PASSOS_POR_TURNO} passos`, acao: 'modo_seguro' });
     modoSeguro = true;
