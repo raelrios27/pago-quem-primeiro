@@ -24,6 +24,7 @@ export const CenarioVisivelSchema = z.object({
   violaPrazoDuro: z.boolean(),
   faltam: centavos,
   custoEsperarMes: centavos,
+  jurosDoMes: centavos.default(0), // juros do mês seguinte sobre o saldo que continua em aberto
   piorMes: centavos,
 });
 

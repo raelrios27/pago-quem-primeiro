@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { caixaLivre, limite } from '../core/cash';
 import { validarSaida } from '../core/guardian';
-import { custoDeEsperar, parcelaPrice } from '../core/interest';
+import { jurosDoMes, ofertasDoCenario, type BaseOferta } from '../core/cenarios';
+import { custoDeEsperar } from '../core/interest';
 import { paraReais, type Cents } from '../core/money';
 import type { Cenario } from '../core/order';
 import { descreverOferta } from '../core/resumo';
-import type { Divida, Oferta } from '../core/types';
+import type { Divida } from '../core/types';
 import { montarPlano, type Plano } from '../core/wave';
 import { PlanoVisivelSchema, type EstadoCaso, type PlanoVisivel } from './estado';
 import { usarFerramenta, type CtxAgente } from './loop';
@@ -22,13 +23,14 @@ const Parametro = z.object({
 const SaidaEstrategista = z.object({ parametros: z.array(Parametro).min(1).max(30), justificativa: z.string().max(800) });
 export type ParametroOferta = z.infer<typeof Parametro>;
 
-const SISTEMA_ESTRATEGISTA = `Você é o Estrategista. Recebe as dívidas e o limite do mês e escolhe, para cada dívida, uma oferta de exemplo:
-quanto pagar de entrada (fração do principal, de 0 a 0,9) e em quantas parcelas (0 = à vista, no máximo 24).
-O código calcula valores, ordem e onda. Você escolhe os parâmetros e justifica.
+const SISTEMA_ESTRATEGISTA = `Você é o Estrategista. Recebe as dívidas e o limite do mês e define, para cada dívida, como o dono prefere negociar:
+"parcelas" é o prazo desejado (0 = prefere pagar à vista, no máximo 24) e "entradaPct" é a entrada MÍNIMA aceitável, de 0 a 0,9 do principal.
+O código monta os 3 cenários, gasta o limite inteiro e calcula valores, ordem e onda. Você escolhe prazo e piso e justifica.
 Responda SOMENTE com JSON: {"parametros":[{"dividaId":"","entradaPct":0,"parcelas":0}],"justificativa":""}
 Regras:
+- Dívida com taxa alta (como cheque especial) pede prazo curto e entrada mínima alta: cada mês a mais custa caro.
+- Dívida pequena diante do limite, ou sem juros (como fiado), pode ser à vista: parcelas 0 e entradaPct 0.
 - Dívida com prazo duro ou crítica precisa caber no limite antes de qualquer outra.
-- Prefira à vista quando o principal for pequeno diante do limite. Dívida de taxa alta pede entrada maior.
 - A justificativa tem no máximo 3 frases, em português, SEM números: cite as dívidas pelo nome.
 - Nunca prometa desconto nem aceite do credor: são ofertas de exemplo, que o credor pode aceitar, recusar ou contrapor.
 - Use taxa_mercado para comparar a taxa de uma dívida com o mercado e calculo para conferir parcelas.`;
@@ -41,13 +43,6 @@ export const ESTRATEGISTA: DefSubagente<typeof SaidaEstrategista> = {
   saida: SaidaEstrategista,
   maxPassos: 5,
 };
-
-export function construirOferta(d: Divida, p: Pick<ParametroOferta, 'entradaPct' | 'parcelas'>, taxaMes: number): Oferta {
-  if (p.parcelas === 0) return { dividaId: d.id, entrada: d.principal, parcelas: 0, valorParcela: 0, mesInicio: 1 };
-  const entrada = Math.round(d.principal * p.entradaPct);
-  const resto = d.principal - entrada; // sem desconto presumido: o custo do parcelamento aparece inteiro
-  return { dividaId: d.id, entrada, parcelas: p.parcelas, valorParcela: parcelaPrice(resto, taxaMes, p.parcelas), mesInicio: 1 };
-}
 
 export const CENARIOS: Cenario[] = ['prazo_primeiro', 'menor_custo', 'menos_credores'];
 
@@ -86,21 +81,17 @@ export async function planejar(ctx: CtxAgente, estado: EstadoCaso): Promise<Resu
   });
   const saida = await rodarSubagente(ctx, ESTRATEGISTA, entrada);
 
-  // Parâmetros -> ofertas. Dívida que o modelo esqueceu recebe um padrão do código, sinalizado.
-  const porId = new Map<string, ParametroOferta>();
-  for (const p of saida.parametros) if (!porId.has(p.dividaId)) porId.set(p.dividaId, p);
-  const ofertas = new Map<string, Oferta>();
+  // Parâmetros do modelo -> base por dívida. Dívida que o modelo esqueceu usa o padrão do código, sinalizado.
+  const base = new Map<string, BaseOferta>();
+  for (const p of saida.parametros) if (!base.has(p.dividaId)) base.set(p.dividaId, { entradaPct: p.entradaPct, parcelas: p.parcelas });
   for (const d of estado.dividas) {
-    let p = porId.get(d.id);
-    if (!p) {
-      p = d.principal <= lim / 2 ? { dividaId: d.id, entradaPct: 0, parcelas: 0 } : { dividaId: d.id, entradaPct: 0.3, parcelas: 4 };
-      ctx.trilha.emitir({ tipo: 'guard', regra: 'G8', motivo: `o Estrategista não definiu a oferta de "${d.credorNome}"; o código usou um padrão`, acao: 'alerta' });
-    }
-    ofertas.set(d.id, construirOferta(d, p, taxaDe(d)));
+    if (base.has(d.id)) continue;
+    ctx.trilha.emitir({ tipo: 'guard', regra: 'G8', motivo: `o Estrategista não definiu a preferência de "${d.credorNome}"; o código usou o padrão`, acao: 'alerta' });
   }
 
+  // Cada cenário gasta o limite de um jeito (cascata no código). A soma nunca passa do limite em nenhum mês.
   const centrais = {} as Record<Cenario, Plano>;
-  for (const c of CENARIOS) centrais[c] = montarPlano(estado.dividas, ofertas, lim, c);
+  for (const c of CENARIOS) centrais[c] = montarPlano(estado.dividas, ofertasDoCenario(estado.dividas, base, taxaDe, lim, c), lim, c);
 
   const nome = new Map(estado.dividas.map((d) => [d.id, d.credorNome]));
   const principal = new Map(estado.dividas.map((d) => [d.id, d]));
@@ -118,6 +109,7 @@ export async function planejar(ctx: CtxAgente, estado: EstadoCaso): Promise<Resu
         valorParcela: o.valorParcela,
       })),
       esperam: p.onda.esperam.map((id) => nome.get(id) ?? id),
+      jurosDoMes: jurosDoMes(estado.dividas, p.onda.entram, taxaDe),
       impossivel: p.impossivel,
       violaPrazoDuro: p.violaPrazoDuro,
       faltam: p.faltam,
@@ -126,10 +118,11 @@ export async function planejar(ctx: CtxAgente, estado: EstadoCaso): Promise<Resu
     };
   });
 
-  // Recomendado pelo código: entre os que respeitam todo prazo duro, o que deixa o menor custo de esperar.
+  // Recomendado pelo código: entre os que respeitam todo prazo duro, o que deixa menos juros correndo no mês seguinte
+  // sobre o saldo em aberto. Empate: o primeiro da lista (prazo primeiro).
   const respeitam = cenarios.filter((c) => !c.violaPrazoDuro && !c.impossivel);
   const candidatos = respeitam.length > 0 ? respeitam : cenarios.filter((c) => c.id === 'prazo_primeiro');
-  const recomendado = candidatos.reduce((a, b) => (b.custoEsperarMes < a.custoEsperarMes ? b : a)).id;
+  const recomendado = candidatos.reduce((a, b) => (b.jurosDoMes < a.jurosDoMes ? b : a)).id;
 
   // O Guardião confere a justificativa antes de ela seguir adiante.
   let justificativa = saida.justificativa;
@@ -164,6 +157,7 @@ export function planoEmReais(p: PlanoVisivel) {
       violaPrazoDuro: c.violaPrazoDuro,
       faltamReais: paraReais(c.faltam),
       custoEsperarMesReais: paraReais(c.custoEsperarMes),
+      jurosDoMesSeguinteReais: paraReais(c.jurosDoMes),
       piorMesReais: paraReais(c.piorMes),
     })),
   };

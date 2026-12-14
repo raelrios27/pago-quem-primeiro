@@ -13,6 +13,15 @@ const EXEMPLO =
 const brl = (centavos: number) => (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const NOME_CENARIO = { prazo_primeiro: 'Prazo primeiro', menor_custo: 'Menor custo', menos_credores: 'Menos credores' } as const;
 const NOME_ORIGEM = { real: 'API real', salva: 'taxa salva', simulada: 'simulado', codigo: 'código', modelo: 'modelo' } as const;
+const maiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+// Negrito simples (**texto**) que os modelos costumam escrever. Nada além disso é interpretado, e nada vira HTML.
+function Rico({ texto }: { texto: string }) {
+  return (
+    <>
+      {texto.split(/\*\*(.+?)\*\*/g).map((parte, i) => (i % 2 === 1 ? <strong key={i}>{parte}</strong> : parte))}
+    </>
+  );
+}
 const curto = (v: unknown, n = 220) => {
   const s = typeof v === 'string' ? v : JSON.stringify(v);
   return s.length > n ? `${s.slice(0, n)}…` : s;
@@ -126,7 +135,7 @@ export default function Pagina() {
             )}
             {msgs.map((m, i) => (
               <div key={i} className={`msg ${m.de} ${m.tom ?? ''}`}>
-                {m.texto}
+                <Rico texto={m.texto} />
                 {m.opcoes && m.opcoes.length > 0 && i === msgs.length - 1 && (
                   <div className="opcoes">
                     {m.opcoes.map((o) => (
@@ -211,13 +220,13 @@ function PainelPlano({ plano }: { plano: PlanoVisivel | null }) {
           <ul>
             {c.entram.map((o) => (
               <li key={o.dividaId}>
-                <strong>{o.credor}</strong>: {o.oferta}. {o.entrada > 0 && <>Entrada {brl(o.entrada)}</>}
-                {o.parcelas > 0 && <> + {o.parcelas}x de {brl(o.valorParcela)}</>}
+                <strong>{maiuscula(o.credor)}</strong>: {o.oferta}
               </li>
             ))}
           </ul>
-          {c.esperam.length > 0 && <p className="nota">Ficam para a próxima onda: {c.esperam.join(', ')}. Custo de esperar: {brl(c.custoEsperarMes)} por mês.</p>}
+          {c.esperam.length > 0 && <p className="nota">Ficam para a próxima onda: {c.esperam.map(maiuscula).join(', ')}. Custo de esperar: {brl(c.custoEsperarMes)} por mês.</p>}
           {c.faltam > 0 && <p className="nota">Faltam {brl(c.faltam)} para caber.</p>}
+          <p className="nota">Juros do mês seguinte sobre o que continua em aberto: {brl(c.jurosDoMes)}.</p>
         </div>
       ))}
       <p className="just">{plano.justificativa}</p>
