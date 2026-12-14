@@ -1,6 +1,6 @@
-import { timingSafeEqual } from 'node:crypto';
 import { provedoresDoAmbiente } from '../../../src/agent/compat';
 import { construirRotas } from '../../../src/agent/rotas';
+import { senhaOk } from '../../../src/agent/runtime';
 import { alvosDasRotas, listarModelos, sondar } from '../../../src/agent/saude';
 
 export const dynamic = 'force-dynamic';
@@ -9,13 +9,6 @@ export const maxDuration = 60;
 // A sonda gasta cota grátis (o Gemini 3.8 Flash tem só 20 pedidos por dia), então só roda com a senha do admin.
 // Sem senha, a rota mostra apenas a configuração e se os modelos existem na conta (chamada que não gasta cota de geração).
 const cache = new Map<string, { em: number; corpo: Record<string, unknown> }>();
-
-function senhaOk(recebida: string | null, esperada: string | undefined): boolean {
-  if (!recebida || !esperada) return false;
-  const a = Buffer.from(recebida);
-  const b = Buffer.from(esperada);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
 
 export async function GET(req: Request) {
   const provedores = provedoresDoAmbiente(process.env);

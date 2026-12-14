@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { LLMCompat, provedoresDoAmbiente } from './compat';
 import { LimitePorIp } from './limite';
 import { construirRotas } from './rotas';
@@ -16,3 +17,10 @@ export function llmDoAmbiente(env: Record<string, string | undefined>): LLMCompa
 }
 
 export const ipDe = (req: Request): string => req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'desconhecido';
+
+export function senhaOk(recebida: string | null, esperada: string | undefined): boolean {
+  if (!recebida || !esperada) return false;
+  const a = Buffer.from(recebida);
+  const b = Buffer.from(esperada);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
