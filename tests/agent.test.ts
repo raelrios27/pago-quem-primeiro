@@ -7,6 +7,8 @@ import type { PedidoLLM } from '../src/agent/llm';
 import { executarTurno, MAX_PASSOS_POR_TURNO } from '../src/agent/maestro';
 import { Trilha } from '../src/agent/trilha';
 import { Proveniencia } from '../src/core/guardian';
+import { cenariosCoincidem } from '../src/agent/coincidem';
+import { planoEmReais } from '../src/agent/estrategista';
 import { parcelaPrice } from '../src/core/interest';
 import { extratoComInjecao, extratoDonaMaria } from '../src/fixtures/extrato';
 
@@ -369,6 +371,25 @@ describe('Maestro', () => {
     expect(r.modoSeguro).toBe(true);
     expect(r.resposta).not.toMatch(/garanto|prometo/i);
     expect(r.pergunta).toBeNull();
+  });
+
+  it('G10: resposta que cita nome interno de campo é barrada, o modelo reescreve e a limpa passa', async () => {
+    const llm = new LLMFalso(roteiroCompleto((_p, t) => (t === 0 ? 'porQueDessaRecomendacao: o limite do mês é R$ 3.000,00.' : RESPOSTA_BOA)));
+    const r = await executarTurno({ estado: {}, mensagem: TEXTO_DONA }, { llm, deps: deps() });
+    expect(r.modoSeguro).toBe(false);
+    expect(r.resposta).toBe(RESPOSTA_BOA);
+    expect(r.eventos).toContainEqual(expect.objectContaining({ tipo: 'guard', regra: 'G3/G4', acao: 'reformulou', motivo: expect.stringContaining('G10') }));
+  });
+
+  it('o plano que o Maestro enxerga avisa quando os cenários coincidem, e não quando diferem', async () => {
+    const llm = new LLMFalso(roteiroCompleto(() => RESPOSTA_BOA));
+    const r = await executarTurno({ estado: {}, mensagem: TEXTO_DONA }, { llm, deps: deps() });
+    const plano = r.plano!;
+    expect(planoEmReais(plano).cenariosCoincidem).toBe(cenariosCoincidem(plano.cenarios));
+    const um = plano.cenarios[0];
+    expect(cenariosCoincidem([um, structuredClone(um), structuredClone(um)])).toBe(true);
+    expect(cenariosCoincidem([um, { ...structuredClone(um), esperam: [...um.esperam, 'fantasma'] }])).toBe(false);
+    expect(cenariosCoincidem([])).toBe(false);
   });
 
   it('G3: número inventado pelo modelo é barrado', async () => {

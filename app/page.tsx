@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import type { Acordo, PlanoVisivel, PropostaVisivel } from '../src/agent/estado';
+import { cenariosCoincidem } from '../src/agent/coincidem';
 import type { Evento } from '../src/agent/trilha';
 
 type Msg = { de: 'dono' | 'agente'; texto: string; opcoes?: string[]; tom?: 'erro' | 'seguro' };
@@ -253,8 +254,7 @@ export default function Pagina() {
 
 function PainelPlano({ plano, caso, ocupado, aprovar }: { plano: PlanoVisivel | null; caso: Caso; ocupado: boolean; aprovar: (id: CenarioId, nome: string) => void }) {
   if (!plano) return <div className="vazio">O plano aparece aqui depois que o agente ler as dívidas e o caixa.</div>;
-  const assinatura = (c: PlanoVisivel['cenarios'][number]) => JSON.stringify([c.entram.map((o) => [o.dividaId, o.entrada, o.parcelas]), c.esperam]);
-  const iguais = new Set(plano.cenarios.map(assinatura)).size === 1;
+  const iguais = cenariosCoincidem(plano.cenarios);
   return (
     <>
       {caso.onda > 1 && <p className="nota">Onda {caso.onda}: mês seguinte, já descontando as parcelas dos acordos fechados.</p>}

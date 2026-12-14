@@ -9,6 +9,7 @@ import type { Cenario } from '../core/order';
 import { descreverOferta } from '../core/resumo';
 import type { Divida } from '../core/types';
 import { montarPlano, type Plano } from '../core/wave';
+import { cenariosCoincidem } from './coincidem';
 import { PlanoVisivelSchema, type EstadoCaso, type PlanoVisivel } from './estado';
 import { usarFerramenta, type CtxAgente } from './loop';
 import { rodarSubagente, type DefSubagente } from './subagente';
@@ -171,6 +172,7 @@ export function planoEmReais(p: PlanoVisivel) {
     limiteReais: paraReais(p.limite),
     caixaLivreReais: paraReais(p.caixaLivre),
     recomendado: p.recomendado,
+    cenariosCoincidem: cenariosCoincidem(p.cenarios),
     porQueDessaRecomendacao: p.justificativa,
     preferenciasDoEstrategista: p.preferencias,
     cenarios: p.cenarios.map((c) => ({

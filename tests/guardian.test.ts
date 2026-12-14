@@ -4,6 +4,7 @@ import {
   checarProveniencia,
   delimitarTerceiro,
   detectarInjecao,
+  detectarNomeInterno,
   detectarPromessa,
   extrairNumeros,
   validarSaida,
@@ -86,5 +87,26 @@ describe('validarSaida junta G3 e G4', () => {
   it('aprova texto limpo', () => {
     const prov = new Proveniencia().addCentavos(reais(1200));
     expect(validarSaida('Sugestão de exemplo: R$ 1.200 à vista.', prov).ok).toBe(true);
+  });
+});
+
+describe('G10 nome interno de campo não vaza para o dono', () => {
+  it('pega nomes de campo das ferramentas', () => {
+    expect(detectarNomeInterno('**porQueDessaRecomendacao**: pagar agora cabe no limite')).toEqual(['porQueDessaRecomendacao']);
+    expect(detectarNomeInterno('veja jurosDoMesSeguinteReais e dividaId')).toEqual(['jurosDoMesSeguinteReais', 'dividaId']);
+    expect(detectarNomeInterno('taxaMes está vazia')).toEqual(['taxaMes']);
+  });
+
+  it('não confunde com palavras e marcas comuns', () => {
+    for (const t of ['iFood, WhatsApp, PagBank e MercadoLivre', 'Pix, boleto e cartão de crédito', 'macOS e iPhone', 'Plano de R$ 1.200,00 à vista', 'Onda 1: Enel à vista']) {
+      expect(detectarNomeInterno(t)).toEqual([]);
+    }
+  });
+
+  it('validarSaida reprova texto com nome interno, mesmo com número e sem promessa', () => {
+    const prov = new Proveniencia().addCentavos(reais(1200));
+    const r = validarSaida('porQueDessaRecomendacao: paga R$ 1.200 à vista.', prov);
+    expect(r.ok).toBe(false);
+    expect(r.motivos.join(' ')).toMatch(/G10/);
   });
 });

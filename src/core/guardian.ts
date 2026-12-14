@@ -117,11 +117,23 @@ export interface ResultadoValidacao {
   motivos: string[];
 }
 
+// ---------- G10: nome interno de campo não aparece para o dono ----------
+
+// camelCase de ferramenta (porQueDessaRecomendacao, jurosDoMesSeguinteReais, dividaId...). Texto de gente não tem isso.
+const NOME_INTERNO = /\b[a-z]{2,}(?:[A-Z][a-z0-9]+)+\b/;
+
+export function detectarNomeInterno(texto: string): string[] {
+  const m = texto.match(new RegExp(NOME_INTERNO.source, 'g'));
+  return m ? [...new Set(m)] : [];
+}
+
 export function validarSaida(texto: string, prov: Proveniencia): ResultadoValidacao {
   const motivos: string[] = [];
   const g3 = checarProveniencia(texto, prov.toArray());
   if (!g3.ok) motivos.push(`G3: numero sem origem em ferramenta: ${g3.invalidos.join(', ')}`);
   const g4 = detectarPromessa(texto);
   if (g4.length > 0) motivos.push('G4: promessa detectada');
+  const g10 = detectarNomeInterno(texto);
+  if (g10.length > 0) motivos.push(`G10: nome interno de campo na resposta: ${g10.join(', ')}`);
   return { ok: motivos.length === 0, motivos };
 }
