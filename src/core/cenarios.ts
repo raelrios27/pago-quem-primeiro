@@ -1,6 +1,7 @@
 import { parcelaPrice } from './interest';
 import type { Cents } from './money';
 import { ehCamada1, ordenar, type Cenario } from './order';
+import { ehParceiro } from './parceiros';
 import type { Divida, Oferta } from './types';
 import { cabeNoLimite, desembolsoPorMes } from './wave';
 
@@ -23,7 +24,8 @@ const aVista = (d: Divida): Oferta => ({ dividaId: d.id, entrada: d.principal, p
 // Cascata de caixa: percorre as dívidas na ordem do cenário e, a cada uma, gasta o que ainda cabe no limite.
 //  1) paga à vista se couber;
 //  2) senão, parcela com a maior entrada que ainda cabe (entrada maior = juros menores), no prazo do modelo;
-//  3) senão, espera. Dívida informal (fiado) não é parcelada: ou paga à vista ou espera.
+//  3) senão, espera. Dívida fora da Serasa (credor sem acordo com a gente, ou fiado) não é parcelada: ou paga à vista ou espera.
+//     A marca de parceiro só decide o canal, nunca a ordem: a ordem vem de ordenar(), que não a lê.
 // Por que assim: com ofertas fixas, os 3 cenários só trocavam a ordem e, quando tudo cabia, saíam idênticos.
 // Aqui cada cenário gasta o caixa de um jeito, e a soma das ofertas nunca passa do limite em nenhum mês (G1).
 // Devolve uma oferta por dívida. As que não couberam ficam à vista, e o montarPlano as marca como "esperam".
@@ -55,7 +57,8 @@ export function cascata(ordem: Divida[], base: Map<string, BaseOferta>, taxaDe: 
       continue;
     }
     let entrou = false;
-    if (d.tipoCredor !== 'informal' || ehCamada1(d)) {
+    // Só credor parceiro recebe proposta parcelada. Quem está fora da Serasa (e o fiado) entra só à vista: a dona paga direto.
+    if (ehParceiro(d)) {
       const b = base.get(d.id);
       const n = b && b.parcelas > 0 ? b.parcelas : PRAZO_PADRAO;
       const piso = Math.round(d.principal * (b?.entradaPct ?? 0));

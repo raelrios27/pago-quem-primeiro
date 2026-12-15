@@ -84,6 +84,7 @@ h1, h2, h3 { font-family: var(--titulo); margin: 0; line-height: 1.2; text-wrap:
 /* Cartões dentro do chat */
 .cartao-chat { background: var(--papel); border: 1px solid var(--linha); border-radius: var(--raio); padding: 14px 16px; box-shadow: var(--sombra); animation: sobe 0.22s ease-out both; }
 .cartao-chat h3 { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+.cartao-chat .grupo { font-size: 14px; font-weight: 700; margin: 14px 0 0; }
 .cartao-chat.rec { border-color: var(--acento); box-shadow: 0 0 0 1px var(--acento), var(--sombra); }
 .sug-topo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
 .porque { margin: 0 0 8px; color: var(--suave); font-size: 15px; }

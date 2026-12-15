@@ -1,0 +1,184 @@
+import { describe, expect, it } from 'vitest';
+import { AcaoRecusada, executarAcao } from '../src/agent/acoes';
+import type { EstadoCaso } from '../src/agent/estado';
+import { LLMFalso } from '../src/agent/fake';
+import type { Deps } from '../src/agent/ferramentas';
+import type { ClienteLLM, PedidoLLM } from '../src/agent/llm';
+import { cnpjSinteticoDe, formatarCnpj } from '../src/core/cnpj';
+import { cascata, ofertasDoCenario, type BaseOferta } from '../src/core/cenarios';
+import { reais } from '../src/core/money';
+import { ordenar, type Cenario } from '../src/core/order';
+import { FORA_DA_BASE, ehParceiro, podeVirarLead, viaDaDivida } from '../src/core/parceiros';
+import type { Divida } from '../src/core/types';
+import { extratoDonaMaria } from '../src/fixtures/extrato';
+import { divida } from '../src/fixtures/personas';
+
+const deps: Deps = { fetch: async () => { throw new Error('sem rede nos testes'); }, extrato: () => extratoDonaMaria };
+const relogio = () => new Date('2026-12-15T14:30:00.000Z');
+
+const CNPJ_DOCE_MEL = formatarCnpj(cnpjSinteticoDe('Distribuidora Doce Mel'));
+// O que um bom Leitor devolveria para cada documento de exemplo (o código confere tudo depois).
+const ITENS_BONS: Record<string, unknown[]> = {
+  e1: [{ docId: 'e1', ehCobranca: true, credorNome: 'Águas do Vale', tipoCredor: 'agua', descricao: 'fatura de água de novembro', principalReais: 186.4, vencimento: '2026-12-02', prazoDuro: { data: '2026-12-30', motivo: 'aviso de suspensão do fornecimento de água' } }],
+  e2: [{ docId: 'e2', ehCobranca: true, credorNome: 'Net Fibra Empresas', tipoCredor: 'outro', descricao: 'internet', principalReais: 249.9, vencimento: '2026-12-08' }],
+  e3: [{ docId: 'e3', ehCobranca: true, credorNome: 'Gás Nova Chama', tipoCredor: 'fornecedor', descricao: '2 botijões P45', principalReais: 420, vencimento: '2026-12-05' }],
+  e4: [{ docId: 'e4', ehCobranca: true, credorNome: 'Contabilidade Prisma', tipoCredor: 'fornecedor', descricao: 'honorários de novembro', principalReais: 380, vencimento: '2026-12-10' }],
+  e5: [{ docId: 'e5', ehCobranca: true, credorNome: 'Enel', tipoCredor: 'energia', descricao: 'conta de luz', principalReais: 1200, vencimento: '2026-11-20', taxaMesPct: 3, prazoDuro: { data: '2026-12-28', motivo: 'aviso de corte de energia' } }],
+  e6: [{ docId: 'e6', ehCobranca: false, motivo: 'comprovante de pagamento do aluguel' }],
+  f1: [
+    { docId: 'f1', ehCobranca: true, credorNome: 'Sr. João (mercadinho)', tipoCredor: 'informal', descricao: 'fiado', principalReais: 800 },
+    { docId: 'f1', ehCobranca: true, credorNome: 'Dona Nair (ovos)', tipoCredor: 'informal', descricao: 'ovos da granja', principalReais: null, motivo: 'valor borrado' },
+    { docId: 'f1', ehCobranca: true, credorNome: 'Zé das Embalagens', tipoCredor: 'informal', descricao: 'caixas de presente', principalReais: 215, vencimento: '2026-12-20' },
+  ],
+  f2: [{ docId: 'f2', ehCobranca: true, credorNome: 'Distribuidora Doce Mel', credorDoc: CNPJ_DOCE_MEL, tipoCredor: 'fornecedor', descricao: 'açúcar, chocolate e embalagens', principalReais: 1540, vencimento: '2026-12-10', taxaMesPct: 1 }],
+};
+const idsDoPedido = (p: PedidoLLM) => [...(p.mensagens[0] as { conteudo: string }).conteudo.matchAll(/^id: (\w+)$/gm)].map((m) => m[1]);
+const estrategista = new LLMFalso((p) => {
+  if (p.agente === 'estrategista') {
+    const ent = JSON.parse((p.mensagens[0] as { conteudo: string }).conteudo) as { dividas: { id: string; tipo: string }[] };
+    return JSON.stringify({ parametros: ent.dividas.map((d) => ({ dividaId: d.id, entradaPct: d.tipo === 'banco' ? 0.45 : 0, parcelas: d.tipo === 'banco' ? 4 : 0 })), justificativa: 'A Enel vem primeiro por causa do corte.' });
+  }
+  return JSON.stringify({ itens: idsDoPedido(p).flatMap((id) => ITENS_BONS[id] ?? []) });
+});
+const rodar = (estado: unknown, acao: unknown, llm: ClienteLLM = estrategista) => executarAcao({ estado, acao }, { llm, deps, agora: relogio });
+
+// Dona Maria com tudo o que o case mostra: banco, e-mail, caderno e boleto em PDF.
+async function levantamentoCompleto(): Promise<EstadoCaso> {
+  let e = (await rodar({}, { tipo: 'conectar' })).estado;
+  for (const acao of [{ tipo: 'ler_email' }, { tipo: 'ler_anexo', exemplo: 'caderno' }, { tipo: 'ler_anexo', exemplo: 'boleto_pdf' }]) {
+    e = (await rodar(e, acao)).estado;
+    e = (await rodar(e, { tipo: 'confirmar_importacao' })).estado;
+    if (e.importacao) e = (await rodar(e, { tipo: 'adicionar_conta', indice: 0, credorNome: 'Dona Nair (ovos)', valorReais: 320 })).estado;
+  }
+  return e;
+}
+
+const d = (id: string, credorNome: string, extra: Partial<Divida> = {}): Divida => divida({ id, credorNome, tipoCredor: 'fornecedor', principal: reais(100), ...extra });
+const cenarios: Cenario[] = ['prazo_primeiro', 'menor_custo', 'menos_credores'];
+
+describe('parceiro ou fora da Serasa: a lista da demonstração', () => {
+  it('só dois credores com CNPJ ficam fora da base; fiado sem CNPJ também fica fora', () => {
+    expect(FORA_DA_BASE).toHaveLength(2);
+    const via = (nome: string, tipo: Divida['tipoCredor'] = 'fornecedor') => viaDaDivida({ credorNome: nome, tipoCredor: tipo });
+    for (const nome of ['Enel', 'Banco', 'Águas do Vale', 'Net Fibra Empresas', 'Contabilidade Prisma']) expect(via(nome)).toBe('serasa');
+    for (const nome of ['Gás Nova Chama', 'Distribuidora Doce Mel', 'GAS NOVA CHAMA (botijões)']) expect(via(nome)).toBe('fora');
+    expect(via('Dona Nair (ovos)', 'informal')).toBe('fora');
+    expect(via('Mercadinho do Sr. João', 'informal')).toBe('fora');
+  });
+
+  it('só empresa fora da base pode virar lead; fiado sem CNPJ não', () => {
+    expect(podeVirarLead({ credorNome: 'Gás Nova Chama', tipoCredor: 'fornecedor', credorDoc: null })).toBe(true);
+    expect(podeVirarLead({ credorNome: 'Dona Nair', tipoCredor: 'informal', credorDoc: null })).toBe(false);
+    expect(podeVirarLead({ credorNome: 'Enel', tipoCredor: 'energia', credorDoc: null })).toBe(false);
+  });
+});
+
+describe('a taxa por acordo nunca muda a ordem do plano (conflito de interesse)', () => {
+  const dividas = [
+    d('a', 'Enel', { tipoCredor: 'energia', principal: reais(1200), taxaMes: 0.03, prazoDuro: { data: '2026-12-28', motivo: 'corte' } }),
+    d('b', 'Banco', { tipoCredor: 'banco', principal: reais(4000), taxaMes: 0.14 }),
+    d('c', 'Fornecedor X', { principal: reais(420), taxaMes: 0.02 }),
+    d('d', 'Fornecedor Y', { principal: reais(1540), taxaMes: 0.01 }),
+    d('e', 'Fiado', { tipoCredor: 'informal', principal: reais(800) }),
+  ];
+
+  it('trocar quem é parceiro não muda a ordem em nenhuma das três linhas', () => {
+    // Todos parceiros vs. três deles fora da base: o único que pode mudar é o canal, nunca a posição.
+    const todosParceiros = dividas.map((x) => ({ ...x, credorNome: x.tipoCredor === 'informal' ? x.credorNome : `${x.credorNome} parceiro` }));
+    const alguns = dividas.map((x) => (['c', 'd'].includes(x.id) ? { ...x, credorNome: x.id === 'c' ? 'Gás Nova Chama' : 'Distribuidora Doce Mel' } : x));
+    expect(todosParceiros.filter(ehParceiro).length).toBeGreaterThan(alguns.filter(ehParceiro).length);
+    for (const c of cenarios) expect(ordenar(alguns, c).map((x) => x.id)).toEqual(ordenar(todosParceiros, c).map((x) => x.id));
+  });
+
+  it('a mesma dívida, parceira ou fora, ocupa a mesma posição na cascata; só o jeito de pagar muda', () => {
+    const base = new Map<string, BaseOferta>(dividas.map((x) => [x.id, { entradaPct: 0, parcelas: 4 }]));
+    const lim = reais(3000);
+    const taxaDe = (x: Divida) => x.taxaMes ?? 0;
+    const fora = dividas.map((x) => (x.id === 'c' ? { ...x, credorNome: 'Gás Nova Chama' } : x));
+    for (const c of cenarios) {
+      const a = cascata(ordenar(dividas, c), base, taxaDe, lim).ofertas;
+      const b = cascata(ordenar(fora, c), base, taxaDe, lim).ofertas;
+      expect([...b.keys()]).toEqual([...a.keys()]); // mesma ordem de entrada na conta
+      // quem fica fora da Serasa nunca é parcelado
+      expect(b.get('c')!.parcelas).toBe(0);
+    }
+  });
+
+  it('o código não passa a marca de parceiro ao modelo (ele só vê a dívida)', async () => {
+    const e = (await rodar({}, { tipo: 'conectar' })).estado;
+    const antes = estrategista.pedidos.length;
+    await rodar(e, { tipo: 'objetivo', objetivo: 'evitar_corte' });
+    const ultimas = estrategista.pedidos.slice(antes);
+    expect(ultimas.length).toBeGreaterThan(0);
+    expect(JSON.stringify(ultimas)).not.toMatch(/parceiro|via_|fora da serasa|negocio pela serasa/i);
+  });
+});
+
+describe('fora da Serasa não recebe proposta', () => {
+  it('quem não é parceiro é cascateado só à vista, mesmo quando um parceiro igual seria parcelado', () => {
+    const grande = d('g', 'Gás Nova Chama', { principal: reais(5000), taxaMes: 0.02 });
+    const parceiro = d('g', 'Fornecedor Qualquer', { principal: reais(5000), taxaMes: 0.02 });
+    const base = new Map<string, BaseOferta>([['g', { entradaPct: 0, parcelas: 4 }]]);
+    const taxaDe = (x: Divida) => x.taxaMes ?? 0;
+    expect(ofertasDoCenario([parceiro], base, taxaDe, reais(3000), 'prazo_primeiro').get('g')!.parcelas).toBe(4);
+    const o = ofertasDoCenario([grande], base, taxaDe, reais(3000), 'prazo_primeiro').get('g')!;
+    expect(o.parcelas).toBe(0); // à vista: não coube, então espera; nunca vira proposta parcelada
+    expect(cascata([grande], base, taxaDe, reais(3000)).entram).toHaveLength(0);
+  });
+
+  it('o resumo do levantamento separa os dois grupos e diz o que muda para quem está fora', async () => {
+    const e = await levantamentoCompleto();
+    const r = await rodar(e, { tipo: 'fechar_levantamento' });
+    expect(r.resposta).toContain('**Negocio pela Serasa**');
+    expect(r.resposta).toContain('**Fora da Serasa**');
+    const [pela, fora] = r.resposta.split('**Fora da Serasa**');
+    for (const nome of ['Enel', 'Águas do Vale', 'Net Fibra Empresas']) expect(pela).toContain(nome);
+    for (const nome of ['Gás Nova Chama', 'Distribuidora Doce Mel', 'Dona Nair']) expect(fora).toContain(nome);
+    expect(fora).toContain('Você paga direto');
+    expect(fora).not.toContain('Enel');
+    expect(r.resposta).not.toMatch(/[—–]/);
+  });
+
+  it('as propostas saem só para parceiros, e quem está fora aparece como pagamento direto com o caixa guardado', async () => {
+    const e = (await rodar(await levantamentoCompleto(), { tipo: 'fechar_levantamento' })).estado;
+    const pl = await rodar(e, { tipo: 'objetivo', objetivo: 'evitar_corte' });
+    const plano = pl.estado.plano!;
+    const rec = plano.cenarios.find((c) => c.id === plano.recomendado)!;
+    const nomesFora = new Set(pl.estado.dividas.filter((x) => !ehParceiro(x)).map((x) => x.id));
+    const diretos = rec.entram.filter((o) => nomesFora.has(o.dividaId));
+    expect(diretos.length).toBeGreaterThan(0); // algo fora da Serasa cabe no mês e fica reservado
+    expect(diretos.every((o) => o.parcelas === 0)).toBe(true);
+
+    const ap = await rodar(pl.estado, { tipo: 'aprovar', cenario: plano.recomendado });
+    const enviadas = ap.estado.negociacao!.propostas.map((p) => p.dividaId);
+    expect(enviadas.length).toBeGreaterThan(0);
+    for (const id of enviadas) expect(nomesFora.has(id)).toBe(false);
+    expect(enviadas.length).toBe(rec.entram.length - diretos.length);
+
+    // a reserva do que a dona paga direto entra na conta do limite
+    const conf = ap.eventos.find((x) => x.tipo === 'tool_result' && x.ferramenta === 'conferir_limite') as { resultado: { piorMes: number; limite: number } };
+    expect(conf.resultado.piorMes).toBe(rec.piorMes);
+    expect(conf.resultado.piorMes).toBeLessThanOrEqual(plano.limite);
+    // e o servidor anota a separação para a trilha
+    expect(ap.eventos.some((x) => x.tipo === 'tool_result' && x.ferramenta === 'separar_por_parceiro')).toBe(true);
+  });
+
+  it('o servidor recusa proposta ajustada para quem está fora da Serasa, mesmo que o cliente peça', async () => {
+    const e = (await rodar(await levantamentoCompleto(), { tipo: 'fechar_levantamento' })).estado;
+    const pl = await rodar(e, { tipo: 'objetivo', objetivo: 'evitar_corte' });
+    const plano = pl.estado.plano!;
+    const rec = plano.cenarios.find((c) => c.id === plano.recomendado)!;
+    const fora = rec.entram.find((o) => !ehParceiro(pl.estado.dividas.find((x) => x.id === o.dividaId)!))!;
+    await expect(rodar(pl.estado, { tipo: 'aprovar', cenario: plano.recomendado, ajustes: [{ dividaId: fora.dividaId, entradaReais: 10, parcelas: 3 }] })).rejects.toThrow(/fora da Serasa/);
+    await expect(rodar(pl.estado, { tipo: 'aprovar', cenario: plano.recomendado, ajustes: [{ dividaId: fora.dividaId, entradaReais: 10, parcelas: 3 }] })).rejects.toBeInstanceOf(AcaoRecusada);
+  });
+
+  it('se só restam dívidas fora da Serasa, não há proposta para mandar', async () => {
+    const fiado = d('fiado', 'Mercadinho do Sr. João', { tipoCredor: 'informal', principal: reais(800) });
+    const e = (await rodar({}, { tipo: 'conectar' })).estado;
+    const so = { ...e, dividas: [fiado], plano: null };
+    const pl = await rodar(so, { tipo: 'objetivo', objetivo: 'decidir_por_mim' });
+    const plano = pl.estado.plano!;
+    await expect(rodar(pl.estado, { tipo: 'aprovar', cenario: plano.recomendado })).rejects.toThrow(/nenhuma dívida é de credor parceiro|nenhuma oferta/);
+  });
+});

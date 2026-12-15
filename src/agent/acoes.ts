@@ -12,6 +12,7 @@ import { ROTULO_FAIXA, faixaDaOferta, ofertaAjustada } from '../core/ajuste';
 import { ofertaPorTotal } from '../core/proposta';
 import { caixaDaOnda, conferirOferta, decidirCredor, paraOferta, type OfertaSimples } from '../core/negociacao';
 import { descreverOferta } from '../core/resumo';
+import { ehParceiro } from '../core/parceiros';
 import { DividaSchema, TipoCredorSchema, type Divida, type Idioma } from '../core/types';
 import { cabeNoLimite, desembolsoPorMes } from '../core/wave';
 import { ROTULO_TAXA, dividirPagamento } from '../core/taxa';
@@ -259,7 +260,18 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     if (!estado.plano || !cen) throw new AcaoRecusada('Monte o plano primeiro, conversando com o agente.');
     if (cen.entram.length === 0) throw new AcaoRecusada('Este cenário não tem nenhuma oferta para enviar.');
     const lim = limiteDaOnda(estado);
-    const pares = ofertasComAjustes(estado, cen, acao.ajustes).map((p) => {
+    // Só credor parceiro recebe proposta. O resto é "você paga direto": o caixa fica guardado no limite, mas nada é enviado a ninguém.
+    // O servidor decide pelo cadastro da dívida, não pelo que o cliente mandou.
+    const todos = ofertasComAjustes(estado, cen, acao.ajustes);
+    const diretos = todos.filter((p) => !ehParceiro(p.div));
+    const mexeuNoDireto = diretos.find((p) => p.ajustada);
+    if (mexeuNoDireto) {
+      trilha.emitir({ tipo: 'guard', regra: 'parceiro', motivo: `proposta para "${mexeuNoDireto.div.credorNome}" barrada: o credor não está na base da Serasa`, acao: 'bloqueou' });
+      throw new AcaoRecusada(`${mexeuNoDireto.div.credorNome} está fora da Serasa: não mando proposta a ele. Você paga direto, e eu só guardo o caixa e aviso do prazo.`);
+    }
+    if (todos.length === diretos.length) throw new AcaoRecusada('Neste plano nenhuma dívida é de credor parceiro, então não há proposta para mandar. As dívidas fora da Serasa você paga direto.');
+    if (diretos.length > 0) trilha.emitir({ tipo: 'tool_result', agente: 'maestro', ferramenta: 'separar_por_parceiro', resultado: { negocioPelaSerasa: todos.filter((p) => ehParceiro(p.div)).map((p) => p.div.credorNome), vocePagaDireto: diretos.map((p) => p.div.credorNome) }, origem: 'codigo', ms: 0 });
+    const pares = todos.filter((p) => ehParceiro(p.div)).map((p) => {
       const erro = conferirOferta(p.div, p.oferta, { dona: p.daDona });
       if (erro) {
         trilha.emitir({ tipo: 'guard', regra: 'oferta', motivo: `oferta de "${p.div.credorNome}" barrada: ${erro}`, acao: 'bloqueou' });
@@ -268,7 +280,8 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       if (p.ajustada) trilha.emitir({ tipo: 'tool_result', agente: 'dono', ferramenta: 'ajustar_proposta', resultado: { credor: p.div.credorNome, oferta: descreverOferta(paraOferta(p.div.id, p.oferta)) }, origem: 'codigo', ms: 0 });
       return { div: p.div, oferta: p.oferta };
     });
-    conferirLimite(ctx, pares.map((p) => paraOferta(p.div.id, p.oferta)), lim, 'aprovação');
+    // O que a dona paga direto continua gastando do limite: entra na conta como reserva.
+    conferirLimite(ctx, [...pares, ...diretos].map((p) => paraOferta(p.div.id, p.oferta)), lim, 'aprovação');
 
     // Credor simulado: a decisão é código. Nada sai de verdade.
     const decisoes = pares.map((p) => {
@@ -397,7 +410,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     const lim = limiteDaOnda(estado);
     const itens = ofertasComAjustes(estado, cen, acao.ajustes);
     const linhas: string[] = [];
-    for (const p of itens) {
+    for (const p of itens.filter((x) => ehParceiro(x.div))) {
       const erro = conferirOferta(p.div, p.oferta, { dona: p.daDona });
       const total = p.oferta.entrada + p.oferta.parcelas * p.oferta.valorParcela;
       linhas.push(erro ? `- ${p.div.credorNome}: ajuste inválido (${erro}).` : `- ${p.div.credorNome}: ${descreverOferta(paraOferta(p.div.id, p.oferta))}, total ${formatarBRL(total)}. Faixa: ${ROTULO_FAIXA[faixaDaOferta(p.div, p.oferta)]}.`);
@@ -684,8 +697,16 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     if (estado.importacao) throw new AcaoRecusada('Antes, diga se eu adiciono as contas que achei.');
     const cx = caixaLivre(estado.caixa);
     const total = estado.dividas.reduce((t, x) => t + x.principal, 0);
+    const pelaSerasa = estado.dividas.filter(ehParceiro);
+    const foraDela = estado.dividas.filter((x) => !ehParceiro(x));
+    const somar = (l: Divida[]) => formatarBRL(l.reduce((t, x) => t + x.principal, 0));
+    const nomes = (l: Divida[]) => l.map((x) => x.credorNome).join(', ');
+    trilha.emitir({ tipo: 'tool_result', agente: 'maestro', ferramenta: 'separar_por_parceiro', resultado: { negocioPelaSerasa: pelaSerasa.map((x) => x.credorNome), foraDaSerasa: foraDela.map((x) => x.credorNome) }, origem: 'codigo', ms: 0 });
     resposta = [
       `Fechado o levantamento: ${estado.dividas.length} dívidas, ${formatarBRL(total)} no total. Eu uso até ${formatarBRL(limite(cx))} por mês.`,
+      pelaSerasa.length > 0 ? `**Negocio pela Serasa** (${pelaSerasa.length}, ${somar(pelaSerasa)}): ${nomes(pelaSerasa)}. São credores parceiros: a proposta vai para a fila deles, com prazo para responder.` : '',
+      foraDela.length > 0 ? `**Fora da Serasa** (${foraDela.length}, ${somar(foraDela)}): ${nomes(foraDela)}. Esses credores não estão na base, então eu não mando proposta nem falo com eles. Você paga direto, no seu tempo. Eu guardo o caixa e aviso do prazo.` : '',
+      'Ser parceiro só muda o caminho de cada dívida. Quem vem primeiro no plano depende só do seu caixa, dos prazos e dos juros.',
       'Por onde começamos? Nenhuma linha ignora as outras: a que você escolher só pesa mais na hora de decidir quem recebe primeiro. Prazo duro e limite do mês continuam valendo.',
       `• ${ROTULO_OBJETIVO.evitar_corte}: ${DETALHE_OBJETIVO.evitar_corte.toLowerCase()}.`,
       `• ${ROTULO_OBJETIVO.menos_credores}: ${DETALHE_OBJETIVO.menos_credores.toLowerCase()}.`,

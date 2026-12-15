@@ -197,7 +197,7 @@ export interface DadosDaConta {
 }
 
 // Formulário curto de conta. Só o que o agente precisa para planejar: quem, quanto falta, quando vence e juros.
-// CNPJ é opcional: com ele o credor pode entrar na rede; sem ele (fiado, vizinho) o acordo é combinado por fora.
+// CNPJ é opcional: sem ele (fiado, vizinho) a dívida fica fora da Serasa, sem proposta.
 export function FormularioConta({ pre, indice, ocupado, enviar }: { pre: ContaIncompleta | null; indice?: number; ocupado: boolean; enviar: (d: DadosDaConta) => void }) {
   const [nome, setNome] = useState(pre?.credorNome ?? '');
   const [descricao, setDescricao] = useState(pre?.descricao ?? '');
@@ -259,7 +259,7 @@ export function FormularioConta({ pre, indice, ocupado, enviar }: { pre: ContaIn
       <label>
         <span>CNPJ do credor</span>
         <input value={cnpj} onChange={(e) => setCnpj(e.target.value)} inputMode="numeric" placeholder="Se tiver. Pode deixar em branco" autoComplete="off" aria-invalid={tentou && !!erros.cnpj} />
-        <small className="nota">Com CNPJ, o credor pode entrar na rede e receber pelo Pago quem primeiro. Sem ele (fiado, vizinho), o acordo é combinado por fora.</small>
+        <small className="nota">O CNPJ é opcional. Sem ele (fiado, vizinho), eu só acompanho a dívida: você paga direto e eu não mando proposta.</small>
         {mostrar('cnpj')}
       </label>
       <label className="marca">

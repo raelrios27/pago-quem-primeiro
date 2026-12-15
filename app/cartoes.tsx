@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import type { Acordo, CenarioVisivel, EstadoCaso, Movimento, PlanoVisivel, PropostaVisivel } from '../src/agent/estado';
 import { cenariosCoincidem } from '../src/agent/coincidem';
 import { ROTULO_OBJETIVO, type Objetivo } from '../src/core/objetivo';
+import { ROTULO_VIA, ehParceiro } from '../src/core/parceiros';
 import { DATA_DA_SIMULACAO, diasEntre, situacaoDoVencimento } from '../src/core/retrato';
 import { totalDaProposta, type OfertaDaDona } from '../src/core/proposta';
 import { ROTULO_ESTADO, type AjusteEnvio, type OpcoesPagamento } from './paineis';
@@ -15,26 +16,44 @@ import { NOME_CENARIO, OBJETIVOS, brl, maiuscula, type Caso, type CenarioId } fr
 // Cartões que aparecem dentro do chat, no momento certo. Cada um mostra o essencial; o resto fica recolhido.
 
 export function CartaoRetrato({ e, ajustar }: { e: EstadoCaso; ajustar: () => void }) {
+  const linha = (d: EstadoCaso['dividas'][number]) => {
+    const s = situacaoDoVencimento(d.vencimento);
+    const dias = d.prazoDuro ? diasEntre(DATA_DA_SIMULACAO, d.prazoDuro.data) : null;
+    return (
+      <div className="linha-item" key={d.id}>
+        <div>
+          <strong>{maiuscula(d.credorNome)}</strong>
+          <div className="chips">
+            {s && <span className={`chip ${s.atrasada ? 'alerta' : ''}`}>{s.atrasada ? `Atrasada há ${s.dias} d` : maiuscula(s.texto)}</span>}
+            {dias !== null && dias >= 0 && <span className="chip aviso">Prazo duro em {dias} d</span>}
+          </div>
+          <OrigemMini d={d} />
+        </div>
+        <span className="valor">{brl(d.principal)}</span>
+      </div>
+    );
+  };
+  const pela = e.dividas.filter(ehParceiro);
+  const fora = e.dividas.filter((d) => !ehParceiro(d));
   return (
     <section className="cartao-chat" aria-label="O que encontrei">
       <h3>O que encontrei</h3>
-      {e.dividas.map((d) => {
-        const s = situacaoDoVencimento(d.vencimento);
-        const dias = d.prazoDuro ? diasEntre(DATA_DA_SIMULACAO, d.prazoDuro.data) : null;
-        return (
-          <div className="linha-item" key={d.id}>
-            <div>
-              <strong>{maiuscula(d.credorNome)}</strong>
-              <div className="chips">
-                {s && <span className={`chip ${s.atrasada ? 'alerta' : ''}`}>{s.atrasada ? `Atrasada há ${s.dias} d` : maiuscula(s.texto)}</span>}
-                {dias !== null && dias >= 0 && <span className="chip aviso">Prazo duro em {dias} d</span>}
-              </div>
-              <OrigemMini d={d} />
-            </div>
-            <span className="valor">{brl(d.principal)}</span>
-          </div>
-        );
-      })}
+      {fora.length === 0 ? (
+        e.dividas.map(linha)
+      ) : (
+        <>
+          {pela.length > 0 && (
+            <>
+              <h4 className="grupo">{ROTULO_VIA.serasa}</h4>
+              <p className="nota">Credores parceiros: a proposta vai para a fila deles.</p>
+              {pela.map(linha)}
+            </>
+          )}
+          <h4 className="grupo">{ROTULO_VIA.fora}</h4>
+          <p className="nota">Você paga direto. Eu guardo o caixa e aviso do prazo, sem mandar proposta.</p>
+          {fora.map(linha)}
+        </>
+      )}
       <button type="button" className="link" onClick={ajustar}>Falta alguma dívida ou receita?</button>
     </section>
   );
@@ -68,6 +87,7 @@ export function CartoesSugestoes({
   const todos = plano.sugestoes.length > 0 ? plano.sugestoes.map((id) => plano.cenarios.find((c) => c.id === id)).filter((c): c is CenarioVisivel => !!c) : iguais ? plano.cenarios.filter((c) => c.id === plano.recomendado) : plano.cenarios;
   const mostrados = todos.slice(0, 1);
   const enviadas = caso.propostas !== null;
+  const viaDe = (id: string) => { const d = e?.dividas.find((x) => x.id === id); return d ? ehParceiro(d) : true; };
   return (
     <>
       {plano.objetivoAtendido === false && <p className="aviso-linha">Esse objetivo faria você perder um prazo duro. Por isso recomendo outro caminho.</p>}
@@ -84,6 +104,7 @@ export function CartoesSugestoes({
             {plano.motivos[c.id] && <p className="porque">{plano.motivos[c.id]}</p>}
             <ul className="paga">
               {c.entram.map((o) => {
+                if (!viaDe(o.dividaId)) return null;
                 const chave = `${c.id}:${o.dividaId}`;
                 const minha = minhas[chave];
                 const atual: OfertaDaDona = minha ?? { entrada: o.entrada, parcelas: o.parcelas, valorParcela: o.valorParcela };
@@ -119,8 +140,27 @@ export function CartoesSugestoes({
                 );
               })}
             </ul>
+            {c.entram.some((o) => !viaDe(o.dividaId)) && (
+              <>
+                <h4 className="grupo">Você paga direto</h4>
+                <p className="nota">Credores fora da Serasa: não mando proposta. Eu guardo o valor do seu caixa e aviso do prazo.</p>
+                <ul className="paga">
+                  {c.entram.filter((o) => !viaDe(o.dividaId)).map((o) => {
+                    const prazo = e?.dividas.find((x) => x.id === o.dividaId)?.prazoDuro;
+                    return (
+                      <li key={o.dividaId}>
+                        <div className="sug-l1">
+                          <strong>{maiuscula(o.credor)}</strong>
+                        </div>
+                        <div className="sug-valor">{brl(o.entrada)}, quando quiser.{prazo ? ` Atenção ao prazo: ${prazo.motivo}.` : ''}</div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            )}
             {c.esperam.length > 0 && <p className="nota">Fica para o mês seguinte: {c.esperam.map(maiuscula).join(', ')}.</p>}
-            {c.entram.length > 0 && !(editando ?? '').startsWith(`${c.id}:`) && (
+            {c.entram.some((o) => viaDe(o.dividaId)) && !(editando ?? '').startsWith(`${c.id}:`) && (
               <div className="acoes">
                 <button type="button" className={rec ? 'primario' : 'opcao'} disabled={ocupado || enviadas} onClick={() => aprovar(c.id, NOME_CENARIO[c.id], ajustesDe(c))}>
                   {enviadas ? 'Propostas enviadas' : 'Mandar as propostas'}

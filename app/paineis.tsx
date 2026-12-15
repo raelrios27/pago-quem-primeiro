@@ -5,6 +5,7 @@ import type { Acordo, CenarioVisivel, EstadoCaso, Movimento, PlanoVisivel, Propo
 import { ROTULO_TAXA } from '../src/core/taxa';
 import { caixaLivre, limite } from '../src/core/cash';
 import { caixaDaOnda } from '../src/core/negociacao';
+import { ROTULO_VIA, ehParceiro } from '../src/core/parceiros';
 import { ROTULO_OBJETIVO, type Objetivo } from '../src/core/objetivo';
 import { DATA_DA_SIMULACAO, dataBR, situacaoDoVencimento, totalDasContas } from '../src/core/retrato';
 import { cenariosCoincidem } from '../src/agent/coincidem';
@@ -118,6 +119,7 @@ export function PainelRetrato({
                 {d.vencimento && <span>vencimento {dataBR(d.vencimento)}</span>}
                 {sit && <span className={`etiqueta ${sit.atrasada ? 'alerta' : 'aviso'}`}>{sit.texto}</span>}
                 {d.prazoDuro && <span className="etiqueta alerta">prazo duro {dataBR(d.prazoDuro.data)}</span>}
+                {!ehParceiro(d) && <span className="etiqueta">{ROTULO_VIA.fora}</span>}
               </div>
               <CartaoDeOrigem d={d} />
               {d.credorDoc && <small className="nota">{d.credorDoc.startsWith('Sem CNPJ') ? d.credorDoc : `CNPJ do credor (exemplo sintético): ${d.credorDoc}`}</small>}

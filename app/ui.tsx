@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import type { Acordo, EstadoCaso } from '../src/agent/estado';
 import { caixaLivre, limite } from '../src/core/cash';
 import { caixaDaOnda } from '../src/core/negociacao';
+import { ROTULO_VIA, ehParceiro } from '../src/core/parceiros';
 import { DATA_DA_SIMULACAO, dataBR, situacaoDoVencimento, totalDasContas } from '../src/core/retrato';
 import { CartaoDeOrigem } from './origem';
 import { brl, brlCurto, maiuscula } from './util';
@@ -91,6 +92,7 @@ export function ConteudoNumero({ q, e, ajustar }: { q: QualNumero; e: EstadoCaso
                 <span>
                   {maiuscula(d.credorNome)}
                   {s && <span className={`chip ${s.atrasada ? 'alerta' : ''}`} style={{ marginLeft: 8 }}>{s.atrasada ? `atrasada ${s.dias} d` : s.texto}</span>}
+                  {!ehParceiro(d) && <span className="chip" style={{ marginLeft: 8 }}>{ROTULO_VIA.fora}</span>}
                 </span>
                 <strong>{brl(d.principal)}</strong>
                 <CartaoDeOrigem d={d} />
