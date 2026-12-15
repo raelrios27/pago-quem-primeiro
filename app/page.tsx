@@ -3,12 +3,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { EstadoCaso, PlanoVisivel } from '../src/agent/estado';
 import { ROTULO_OBJETIVO, type Objetivo } from '../src/core/objetivo';
+import { totalDaProposta, type OfertaDaDona } from '../src/core/proposta';
 import { DATA_DA_SIMULACAO, dataBR } from '../src/core/retrato';
 import { CATEGORIAS, type CategoriaId, type RespostaCobertura } from '../src/core/cobertura';
 import type { Evento } from '../src/agent/trilha';
 import { ABA_DA_ACAO, ABERTURA, CARTAO_DA_ACAO, CASO_VAZIO, EXEMPLO, Rico, brl, curto, type Caso, type Cartao, type Item, type Lancamento, type Msg } from './util';
 import { PainelCobertura, PainelCredor, PainelRetrato, PainelTrilha, Roda, type OpcoesPagamento } from './paineis';
 import { CartaoPagamentos, CartaoPropostas, CartaoRetrato, CartoesSugestoes } from './cartoes';
+import { textoDaOferta } from './proposta';
 import { ConteudoNumero, Numeros, Sheet, TITULO_NUMERO, type QualNumero } from './ui';
 
 type QualSheet = QualNumero | 'bastidores' | 'ajustar' | 'cobertura' | 'trilha';
@@ -149,16 +151,16 @@ export default function Pagina() {
   const editarCaixa = (campo: 'entradas' | 'saidasEssenciais' | 'parcelasEmCurso', valorReais: number, nome: string) => agir(`Mudo "${nome}" para ${brl(Math.round(valorReais * 100))}`, { tipo: 'editar_caixa', campo, valorReais }, 'retrato');
   const credorResponde = (nomeCredor: string, dividaId: string, decisao: 'aceitar' | 'contrapropor' | 'recusar', entradaReais?: number, parcelas?: number) =>
     agir(decisao === 'aceitar' ? `Como ${nomeCredor}: aceito a proposta` : decisao === 'recusar' ? `Como ${nomeCredor}: recuso a proposta` : `Como ${nomeCredor}: contraponho com entrada de ${brl(Math.round((entradaReais ?? 0) * 100))} e ${parcelas} parcelas`, { tipo: 'credor_responde', dividaId, decisao, entradaReais, parcelas }, 'credor');
-  const novaProposta = (nomeCredor: string, dividaId: string, entradaReais: number, parcelas: number) =>
-    agir(`Mando uma nova proposta a ${nomeCredor}: entrada de ${brl(Math.round(entradaReais * 100))} e ${parcelas} parcelas`, { tipo: 'nova_proposta', dividaId, entradaReais, parcelas }, 'propostas');
+  const novaProposta = (nomeCredor: string, dividaId: string, o: OfertaDaDona) =>
+    agir(`Mando uma nova proposta a ${nomeCredor}: ${textoDaOferta(o)}`, { tipo: 'nova_proposta', dividaId, entradaReais: o.entrada / 100, parcelas: o.parcelas, totalReais: totalDaProposta(o) / 100 }, 'propostas');
   const somarReceita = (descricao: string, valorReais: number) => agir(`Acrescento a receita "${descricao}" (${brl(Math.round(valorReais * 100))} por mês)`, { tipo: 'adicionar_receita', descricao, valorReais }, 'retrato');
 
   const ultimo = (c: Cartao) => msgs.map((m) => m.cartao).lastIndexOf(c);
   const ocupado = carregando;
   const [secaoAjuste, setSecaoAjuste] = useState<'dividas' | 'caixa'>('dividas');
   const abrirAjuste = (s: 'dividas' | 'caixa' = 'dividas') => { setSecaoAjuste(s); setSheet('ajustar'); };
-  const aprovarCenario = (id: string, nome: string, ajustes?: { dividaId: string; entradaReais: number; parcelas: number }[]) =>
-    agir(ajustes ? `Aprovo o cenário "${nome}" com os meus ajustes` : `Aprovo o cenário "${nome}"`, { tipo: 'aprovar', cenario: id, ...(ajustes ? { ajustes } : {}) });
+  const aprovarCenario = (id: string, nome: string, ajustes?: { dividaId: string; entradaReais: number; parcelas: number; totalReais?: number }[]) =>
+    agir(ajustes ? `Mando as propostas "${nome}" com os valores que escolhi` : `Mando as propostas "${nome}"`, { tipo: 'aprovar', cenario: id, ...(ajustes ? { ajustes } : {}) });
   const pagar = (a: { dividaId: string; credor: string }, resultado: 'pago' | 'nao_pago', opcoes?: OpcoesPagamento) =>
     agir(
       resultado === 'pago'
@@ -221,15 +223,16 @@ export default function Pagina() {
               <div className="fala-agente">
                 <div><Rico texto={m.texto} /></div>
                 {m.cartao === 'retrato' && ultimo('retrato') === i && estadoCaso && <CartaoRetrato e={estadoCaso} ajustar={() => abrirAjuste('dividas')} />}
-                {m.cartao === 'sugestoes' && ultimo('sugestoes') === i && plano && <CartoesSugestoes plano={plano} caso={caso} ocupado={ocupado} aprovar={aprovarCenario} conferir={(id, nome, ajustes) => agir(`Quero conferir o cenário "${nome}" com os meus ajustes`, { tipo: 'conferir_ajuste', cenario: id, ajustes })} pedirObjetivo={pedirObjetivo} />}
+                {m.cartao === 'sugestoes' && ultimo('sugestoes') === i && plano && <CartoesSugestoes plano={plano} caso={caso} e={estadoCaso} ocupado={ocupado} aprovar={aprovarCenario} pedirObjetivo={pedirObjetivo} />}
                 {m.cartao === 'propostas' && ultimo('propostas') === i && (
                   <CartaoPropostas
                     caso={caso}
+                    e={estadoCaso}
                     ocupado={ocupado}
                     decidir={decidirContra}
                     fechar={() => agir('Fecho os acordos aceitos', { tipo: 'fechar_acordos' })}
                     voltar={() => agir('Cancelo e volto ao plano', { tipo: 'voltar_ao_plano' })}
-                    novaProposta={(p, entradaReais, parcelas) => novaProposta(p.credor, p.dividaId, entradaReais, parcelas)}
+                    novaProposta={(p, o) => novaProposta(p.credor, p.dividaId, o)}
                     comoCredor={() => { setLado('credor'); setSheet('bastidores'); }}
                   />
                 )}

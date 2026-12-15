@@ -1,11 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Acordo, CenarioVisivel, EstadoCaso, Movimento, PlanoVisivel, PropostaVisivel } from '../src/agent/estado';
 import { cenariosCoincidem } from '../src/agent/coincidem';
 import { ROTULO_OBJETIVO, type Objetivo } from '../src/core/objetivo';
 import { DATA_DA_SIMULACAO, diasEntre, situacaoDoVencimento } from '../src/core/retrato';
-import { AjusteDoCenario, NovaProposta, ROTULO_ESTADO, type AjusteEnvio, type OpcoesPagamento } from './paineis';
+import { totalDaProposta, type OfertaDaDona } from '../src/core/proposta';
+import { ROTULO_ESTADO, type AjusteEnvio, type OpcoesPagamento } from './paineis';
+import { EditorDaProposta, NovaPropostaDaDona, comoOferta, textoDaOferta } from './proposta';
+import { valoresDosNumeros } from './ui';
 import { NOME_CENARIO, OBJETIVOS, brl, maiuscula, type Caso, type CenarioId } from './util';
 
 // Cartões que aparecem dentro do chat, no momento certo. Cada um mostra o essencial; o resto fica recolhido.
@@ -36,15 +39,28 @@ export function CartaoRetrato({ e, ajustar }: { e: EstadoCaso; ajustar: () => vo
 }
 
 export function CartoesSugestoes({
-  plano, caso, ocupado, aprovar, conferir, pedirObjetivo,
+  plano, caso, e, ocupado, aprovar, pedirObjetivo,
 }: {
   plano: PlanoVisivel;
   caso: Caso;
+  e: EstadoCaso | null;
   ocupado: boolean;
   aprovar: (id: CenarioId, nome: string, ajustes?: AjusteEnvio[]) => void;
-  conferir: (id: CenarioId, nome: string, ajustes: AjusteEnvio[]) => void;
   pedirObjetivo: (o: Objetivo) => void;
 }) {
+  // O que a dona escolheu por dívida (chave "cenário:dívida"). O que ela não mexe segue como o agente sugeriu.
+  const [minhas, setMinhas] = useState<Record<string, OfertaDaDona>>({});
+  const [editando, setEditando] = useState<string | null>(null);
+  const limite = valoresDosNumeros(e).limite;
+  const assinatura = plano.cenarios.map((c) => c.id + c.entram.map((o) => `${o.dividaId}${o.entrada}${o.parcelas}${o.valorParcela}`).join()).join('|');
+  useEffect(() => { setMinhas({}); setEditando(null); }, [assinatura]);
+  const ajustesDe = (c: CenarioVisivel): AjusteEnvio[] | undefined => {
+    const lista = c.entram.filter((o) => minhas[`${c.id}:${o.dividaId}`]).map((o) => {
+      const m = minhas[`${c.id}:${o.dividaId}`]!;
+      return { dividaId: o.dividaId, entradaReais: m.entrada / 100, parcelas: m.parcelas, totalReais: totalDaProposta(m) / 100 };
+    });
+    return lista.length > 0 ? lista : undefined;
+  };
   const iguais = cenariosCoincidem(plano.cenarios);
   const mostrados = plano.sugestoes.length > 0 ? plano.sugestoes.map((id) => plano.cenarios.find((c) => c.id === id)).filter((c): c is CenarioVisivel => !!c) : iguais ? plano.cenarios.filter((c) => c.id === plano.recomendado) : plano.cenarios;
   const enviadas = caso.propostas !== null;
@@ -63,17 +79,46 @@ export function CartoesSugestoes({
             </div>
             {plano.motivos[c.id] && <p className="porque">{plano.motivos[c.id]}</p>}
             <ul className="paga">
-              {c.entram.map((o) => (
-                <li key={o.dividaId}>
-                  <span>{maiuscula(o.credor)}</span>
-                  <span>{o.oferta}</span>
-                </li>
-              ))}
+              {c.entram.map((o) => {
+                const chave = `${c.id}:${o.dividaId}`;
+                const minha = minhas[chave];
+                const atual: OfertaDaDona = minha ?? { entrada: o.entrada, parcelas: o.parcelas, valorParcela: o.valorParcela };
+                const div = e?.dividas.find((x) => x.id === o.dividaId);
+                const outras = c.entram.filter((x) => x.dividaId !== o.dividaId).map((x) => comoOferta(x.dividaId, minhas[`${c.id}:${x.dividaId}`] ?? { entrada: x.entrada, parcelas: x.parcelas, valorParcela: x.valorParcela }));
+                const podeMudar = !enviadas && !!div && limite !== null;
+                return (
+                  <li key={o.dividaId}>
+                    <div className="sug-l1">
+                      <strong>
+                        {maiuscula(o.credor)}
+                        {minha && <span className="chip">sua proposta</span>}
+                      </strong>
+                      {podeMudar && editando !== chave && <button type="button" className="link" disabled={ocupado} onClick={() => setEditando(chave)}>Mudar</button>}
+                    </div>
+                    <div className="sug-valor">{minha ? textoDaOferta(atual) : o.oferta}</div>
+                    {podeMudar && editando === chave && (
+                      <EditorDaProposta
+                        nome={o.credor}
+                        dividaId={o.dividaId}
+                        principal={div!.principal}
+                        inicial={atual}
+                        outras={outras}
+                        limite={limite!}
+                        ocupado={ocupado}
+                        rotuloUsar="Usar esta proposta"
+                        usar={(of) => { setMinhas({ ...minhas, [chave]: of }); setEditando(null); }}
+                        cancelar={() => setEditando(null)}
+                        voltarAoSugerido={minha ? () => { const { [chave]: _tira, ...resto } = minhas; setMinhas(resto); setEditando(null); } : undefined}
+                      />
+                    )}
+                  </li>
+                );
+              })}
             </ul>
             {c.esperam.length > 0 && <p className="nota">Fica para o mês seguinte: {c.esperam.map(maiuscula).join(', ')}.</p>}
-            {c.entram.length > 0 && (
+            {c.entram.length > 0 && !(editando ?? '').startsWith(`${c.id}:`) && (
               <div className="acoes">
-                <button type="button" className={rec ? 'primario' : 'opcao'} disabled={ocupado || enviadas} onClick={() => aprovar(c.id, NOME_CENARIO[c.id])}>
+                <button type="button" className={rec ? 'primario' : 'opcao'} disabled={ocupado || enviadas} onClick={() => aprovar(c.id, NOME_CENARIO[c.id], ajustesDe(c))}>
                   {enviadas ? 'Propostas enviadas' : 'Mandar as propostas'}
                 </button>
               </div>
@@ -85,9 +130,6 @@ export function CartoesSugestoes({
               {c.faltam > 0 && <p>Faltam {brl(c.faltam)} para caber no limite.</p>}
               <p>{plano.justificativa}</p>
             </details>
-            {c.entram.length > 0 && !enviadas && (
-              <AjusteDoCenario cenario={c} ocupado={ocupado} aprovar={(aj) => aprovar(c.id, NOME_CENARIO[c.id], aj)} conferir={(aj) => conferir(c.id, NOME_CENARIO[c.id], aj)} />
-            )}
           </article>
         );
       })}
@@ -108,22 +150,27 @@ export function CartoesSugestoes({
 }
 
 export function CartaoPropostas({
-  caso, ocupado, decidir, fechar, voltar, novaProposta, comoCredor,
+  caso, e, ocupado, decidir, fechar, voltar, novaProposta, comoCredor,
 }: {
+  e: EstadoCaso | null;
   comoCredor: () => void;
   caso: Caso;
   ocupado: boolean;
   decidir: (p: PropostaVisivel, d: 'aceitar' | 'recusar') => void;
   fechar: () => void;
   voltar: () => void;
-  novaProposta: (p: PropostaVisivel, entradaReais: number, parcelas: number) => void;
+  novaProposta: (p: PropostaVisivel, o: OfertaDaDona) => void;
 }) {
   const props = caso.propostas;
+  const limite = valoresDosNumeros(e).limite;
   if (!props) return null;
   return (
     <section className="cartao-chat" aria-label="Propostas enviadas">
       <h3>Propostas enviadas (simulado)</h3>
-      {props.map((p) => (
+      {props.map((p) => {
+        const div = e?.dividas.find((x) => x.id === p.dividaId);
+        const outras = props.filter((x) => x.estado === 'aceita' && x.dividaId !== p.dividaId).map((x) => comoOferta(x.dividaId, { entrada: x.oferta.entrada, parcelas: x.oferta.parcelas, valorParcela: x.oferta.valorParcela }));
+        return (
         <div key={p.dividaId} className="linha-proposta">
           <div className="topo-linha">
             <strong>{maiuscula(p.credor)}</strong>
@@ -144,9 +191,10 @@ export function CartaoPropostas({
             <p className="carta">{p.mensagem}</p>
             <p className="carta">{p.resposta.texto}</p>
           </details>
-          {p.estado !== 'aceita' && <NovaProposta p={p} ocupado={ocupado} enviar={novaProposta} />}
+          {p.estado !== 'aceita' && div && limite !== null && <NovaPropostaDaDona p={p} principal={div.principal} outras={outras} limite={limite} ocupado={ocupado} enviar={novaProposta} />}
         </div>
-      ))}
+        );
+      })}
       <div className="acoes">
         <button type="button" className="primario" disabled={ocupado || props.some((p) => p.estado === 'contraproposta') || !props.some((p) => p.estado === 'aceita')} onClick={fechar}>
           Fechar os acordos e pagar

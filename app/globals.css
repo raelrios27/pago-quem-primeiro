@@ -84,10 +84,39 @@ h1, h2, h3 { font-family: var(--titulo); margin: 0; line-height: 1.2; text-wrap:
 .sug-topo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
 .porque { margin: 0 0 8px; color: var(--suave); font-size: 15px; }
 .paga { list-style: none; margin: 0; padding: 0; }
-.paga li, .linha-item { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--linha); }
+.linha-item { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--linha); }
+.paga li { padding: 11px 0; border-bottom: 1px solid var(--linha); }
 .paga li:last-child, .linha-item:last-of-type { border-bottom: 0; }
-.paga li span:first-child { flex: none; }
-.paga li span:last-child, .valor { font-weight: 700; text-align: right; }
+.valor { font-weight: 700; text-align: right; white-space: nowrap; }
+.sug-l1 { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 28px; }
+.sug-l1 strong { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sug-l1 .link { padding: 0; min-height: 32px; }
+.sug-valor { margin-top: 2px; font-weight: 700; text-wrap: balance; }
+/* Editor da proposta: um campo, uma escolha, uma linha de aviso. */
+.editor { margin-top: 10px; padding: 14px; background: var(--fundo); border: 1px solid var(--linha); border-radius: 14px; }
+.campo-valor { display: flex; flex-direction: column; gap: 6px; font-size: 15px; font-weight: 600; }
+.moeda { display: flex; align-items: center; gap: 8px; border: 1.5px solid var(--linha); background: var(--papel); border-radius: 12px; padding: 0 12px; min-height: 52px; }
+.moeda:focus-within { border-color: var(--acento); }
+.moeda span { color: var(--suave); font-weight: 600; flex: none; white-space: nowrap; }
+.moeda input { border: 0; outline: 0; background: transparent; width: 100%; min-height: 48px; font-size: 22px; font-weight: 700; font-family: var(--titulo); }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 12px; padding: 4px; background: var(--linha); border-radius: 999px; }
+.seg button { border: 0; background: transparent; border-radius: 999px; min-height: 40px; font-weight: 700; font-size: 15px; color: var(--suave); }
+.seg button[aria-pressed='true'] { background: var(--papel); color: var(--acento-forte); box-shadow: 0 1px 3px rgba(29, 26, 59, 0.15); }
+.formas { border: 0; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+.formas legend { font-size: 14px; font-weight: 600; margin-bottom: 6px; padding: 0; }
+.forma { display: flex; align-items: center; gap: 12px; padding: 12px; min-height: 48px; border: 1.5px solid var(--linha); background: var(--papel); border-radius: 12px; font-size: 15px; }
+.forma.on { border-color: var(--acento); background: var(--acento-claro); }
+.forma input { accent-color: var(--acento); width: 20px; height: 20px; flex: none; margin: 0; }
+.forma-texto { flex: 1; min-width: 0; font-weight: 600; }
+.forma-texto .chip { margin-left: 8px; vertical-align: 1px; }
+.forma:has(input:focus-visible) { outline: 3px solid var(--acento); outline-offset: 2px; }
+.msg.agente .paga { padding-left: 0; margin: 0; }
+.msg.agente .paga li { margin-bottom: 0; }
+.editor .nota { margin: 6px 0 0; }
+.editor .aviso-editor { margin: 10px 0 0; font-size: 14px; font-weight: 600; min-height: 20px; }
+.aviso-editor.ok { color: var(--ok); }
+.aviso-editor.alerta { color: var(--alerta); }
+.aviso-editor.neutro { color: var(--suave); }
 .valor { white-space: nowrap; flex: none; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
 .chip { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: var(--azul-claro); color: var(--azul); }

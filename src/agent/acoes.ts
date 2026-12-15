@@ -9,6 +9,7 @@ import { CAIXA_DO_RETRATO, CONTAS_DONA_MARIA, dividasDoRetrato } from '../fixtur
 import { TodosFalharam } from './compat';
 import { cnpjSinteticoDe, conferirFavorecido, consultarCnpjSimulado, formatarCnpj } from '../core/cnpj';
 import { ROTULO_FAIXA, faixaDaOferta, ofertaAjustada } from '../core/ajuste';
+import { ofertaPorTotal } from '../core/proposta';
 import { caixaDaOnda, conferirOferta, decidirCredor, paraOferta, type OfertaSimples } from '../core/negociacao';
 import { descreverOferta } from '../core/resumo';
 import type { Divida, Idioma } from '../core/types';
@@ -27,10 +28,12 @@ import { Trilha, type Evento, type ResumoTurno } from './trilha';
 // O estado vem do cliente e é revalidado a cada ação: oferta que pague menos que a dívida ou que estoure o limite é barrada (G1).
 
 // O dono ajusta entrada (em reais) e número de parcelas; a parcela é conta de código.
+// Com totalReais, o dono escolheu quanto paga no total (à vista ou parcelado); sem ele vale o jeito antigo (entrada + parcelas com juros).
 const AjusteSchema = z.object({
   dividaId: z.string().min(1).max(80),
   entradaReais: z.number().min(0).max(10_000_000),
   parcelas: z.number().int().min(0).max(24),
+  totalReais: z.number().positive().max(10_000_000).optional(),
 });
 const CenarioAcao = z.enum(['prazo_primeiro', 'menor_custo', 'menos_credores']);
 
@@ -70,7 +73,7 @@ export const AcaoSchema = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('conectar') }),
   // Lado do credor (simulado): a aba "Ver como credor" controla a resposta; a Dona Maria pode mandar uma nova proposta.
   z.object({ tipo: z.literal('credor_responde'), dividaId: z.string().min(1).max(80), decisao: z.enum(['aceitar', 'contrapropor', 'recusar']), entradaReais: z.number().min(0).max(10_000_000).optional(), parcelas: z.number().int().min(0).max(24).optional() }),
-  z.object({ tipo: z.literal('nova_proposta'), dividaId: z.string().min(1).max(80), entradaReais: z.number().min(0).max(10_000_000), parcelas: z.number().int().min(0).max(24) }),
+  z.object({ tipo: z.literal('nova_proposta'), dividaId: z.string().min(1).max(80), entradaReais: z.number().min(0).max(10_000_000), parcelas: z.number().int().min(0).max(24), totalReais: z.number().positive().max(10_000_000).optional() }),
   z.object({ tipo: z.literal('editar_caixa'), campo: z.enum(['entradas', 'saidasEssenciais', 'parcelasEmCurso']), valorReais: z.number().min(0).max(10_000_000) }),
   z.object({ tipo: z.literal('adicionar_receita'), descricao: z.string().trim().min(1).max(60), valorReais: z.number().positive().max(10_000_000) }),
   z.object({ tipo: z.literal('objetivo'), objetivo: ObjetivoSchema }),
@@ -141,9 +144,9 @@ function ofertasComAjustes(estado: EstadoCaso, cen: NonNullable<EstadoCaso['plan
     const div = estado.dividas.find((x) => x.id === o.dividaId);
     if (!div) throw new AcaoRecusada('O plano cita uma dívida que não está no caso. Peça um plano novo.');
     const a = ajustes?.find((x) => x.dividaId === o.dividaId);
-    if (a && a.entradaReais * 100 > div.principal) throw new AcaoRecusada(`A entrada de ${div.credorNome} passa do valor da dívida.`);
-    const oferta = a ? ofertaAjustada(div, { entrada: Math.round(a.entradaReais * 100), parcelas: a.parcelas }) : simples(o);
-    return { div, oferta, ajustada: a !== undefined };
+    if (a && a.totalReais === undefined && a.entradaReais * 100 > div.principal) throw new AcaoRecusada(`A entrada de ${div.credorNome} passa do valor da dívida.`);
+    const oferta = !a ? simples(o) : a.totalReais !== undefined ? ofertaPorTotal({ total: Math.round(a.totalReais * 100), entrada: Math.round(a.entradaReais * 100), parcelas: a.parcelas }) : ofertaAjustada(div, { entrada: Math.round(a.entradaReais * 100), parcelas: a.parcelas });
+    return { div, oferta, ajustada: a !== undefined, daDona: a?.totalReais !== undefined };
   });
 }
 
@@ -197,7 +200,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     if (cen.entram.length === 0) throw new AcaoRecusada('Este cenário não tem nenhuma oferta para enviar.');
     const lim = limiteDaOnda(estado);
     const pares = ofertasComAjustes(estado, cen, acao.ajustes).map((p) => {
-      const erro = conferirOferta(p.div, p.oferta);
+      const erro = conferirOferta(p.div, p.oferta, { dona: p.daDona });
       if (erro) {
         trilha.emitir({ tipo: 'guard', regra: 'oferta', motivo: `oferta de "${p.div.credorNome}" barrada: ${erro}`, acao: 'bloqueou' });
         throw new AcaoRecusada(p.ajustada ? `O ajuste de ${p.div.credorNome} não é válido: ${erro}.` : 'Uma das ofertas do plano não é válida. Peça um plano novo.');
@@ -311,8 +314,9 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     if (anterior.estado === 'aceita') throw new AcaoRecusada('Essa proposta já foi aceita. Para mudar, cancele e volte ao plano.');
     const div = estado.dividas.find((x) => x.id === anterior.dividaId);
     if (!div) throw new AcaoRecusada('A dívida não está mais no caso.');
-    const oferta = ofertaAjustada(div, { entrada: Math.round(acao.entradaReais * 100), parcelas: acao.parcelas });
-    const erro = conferirOferta(div, oferta);
+    const daDona = acao.totalReais !== undefined;
+    const oferta = daDona ? ofertaPorTotal({ total: Math.round(acao.totalReais! * 100), entrada: Math.round(acao.entradaReais * 100), parcelas: acao.parcelas }) : ofertaAjustada(div, { entrada: Math.round(acao.entradaReais * 100), parcelas: acao.parcelas });
+    const erro = conferirOferta(div, oferta, { dona: daDona });
     if (erro) {
       trilha.emitir({ tipo: 'guard', regra: 'oferta', motivo: `nova oferta de "${div.credorNome}" barrada: ${erro}`, acao: 'bloqueou' });
       throw new AcaoRecusada(`A nova proposta não é válida: ${erro}.`);
@@ -334,7 +338,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     const itens = ofertasComAjustes(estado, cen, acao.ajustes);
     const linhas: string[] = [];
     for (const p of itens) {
-      const erro = conferirOferta(p.div, p.oferta);
+      const erro = conferirOferta(p.div, p.oferta, { dona: p.daDona });
       const total = p.oferta.entrada + p.oferta.parcelas * p.oferta.valorParcela;
       linhas.push(erro ? `- ${p.div.credorNome}: ajuste inválido (${erro}).` : `- ${p.div.credorNome}: ${descreverOferta(paraOferta(p.div.id, p.oferta))}, total ${formatarBRL(total)}. Faixa: ${ROTULO_FAIXA[faixaDaOferta(p.div, p.oferta)]}.`);
     }

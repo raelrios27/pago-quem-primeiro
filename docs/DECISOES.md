@@ -101,6 +101,14 @@ Sim à BrasilAPI.
 
 11:52. Prioridade: "Comece com o que for imprescindível para o case, entendo que 1, 2, 3, 4 e 7. Itens 5 e 6 são parte do 'fator uau' e se a cota não permitir, dá pra deixar como próximos passos. Importante deixar no radar a atualização dos slides com base em tudo o que está sendo proposto." (A numeração é a da tabela de construção do assistente: 1 painel e retrato, 2 pergunta-chave e 2 propostas, 3 credor, 4 pagamento nos dois fluxos, 5 leitor, 6 PWA, 7 documentos, testes e evals.)
 
+12:29. Sobre a interface: "Pra mim, a parte de UI/UX está horrível. Muito texto, muita carga cognitiva." No celular, tocar no número grande deve abrir "um bottom sheet explicativo, sintetizado, indo direto ao ponto, pouco texto, for dummies". No desktop, as abas (Retrato, Plano etc.) são "extremamente confusa e poluída": "Quero que as informações sejam dadas em doses homeopáticas DENTRO do chat de acordo com o que o contexto pede." O conteúdo do chat estava "desformatado, sem espaçamento", em linguagem natural e humana (menos IA). Pediu algo para simular as outras frentes "sem necessariamente ficar aberto", para dar mais espaço ao chat. E: "quero que o produto tenha fator UAU, seja lindo, com as melhores práticas de UX/UI de 2026 [...] vamos aos poucos ajustando."
+
+12:42. "Vamos 'fechar' o lado devedor primeiro."
+
+13:12. Sobre o ajuste da proposta: "Essa parte 'Ajustar cada proposta' ficou bem confusa. A Dona Maria deve ter a possibilidade de: 1. Escolher o valor total que pode pagar. 2. Pagar à vista este valor. 3. Pagar parcelado este valor (quero que me sugira o 'como' dentro da nossa proposta). O 'Conferir Limite e Faixa' acho desnecessário. O valor proposto deve ser herdado nos steps seguintes!" (Na primeira versão da mensagem, o item 1 era "Pagar à vista, mas propondo outro valor.")
+
+Registro do assistente (não são palavras do dono): o 12:29 virou a tela de conversa no centro, os três números com gaveta e o "Simular outro lado" (o credor, a roda da Serasa e o tempo ficam fora da tela principal). O 13:12 virou o editor da proposta: uma escolha por dívida (quanto paga no total, à vista ou parcelado, com até 3 jeitos de parcelar calculados pelo código), sem o botão Conferir. A checagem do limite continua, como uma linha ao vivo. O rótulo "aceite provável / será analisada" (seção B, "Proposta e aprovação") só aparecia no botão Conferir e deixou de ser mostrado antes do envio; a resposta do credor continua vindo depois de enviar. Se o dono quiser o rótulo de volta, é pedir. O valor que a dona escolhe segue como "Você ofereceu", na resposta do credor e no pagamento. Detalhes e premissas em `docs/INFERENCIAS.md`, M14 a M20.
+
 Registro do assistente (não são palavras do dono): a jornada foi construída na branch `jornada-15dez`, fora da `main`. A lista do que muda nos slides e nos documentos está em `docs/ATUALIZACAO_SLIDES_E_DOCS.md`.
 
 ## E. Decisões em aberto

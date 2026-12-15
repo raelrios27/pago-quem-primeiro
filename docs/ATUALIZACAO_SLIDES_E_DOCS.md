@@ -39,6 +39,13 @@ Acrescentar: construção da jornada de 15/12 com o assistente (o que foi pedido
 
 Acrescentar: modelo de taxa em fases e a hipótese do percentual; credor com portal próprio e cadastro verificado (hoje é um clique simulado); confirmação dupla e conciliação para o pagamento por fora; Open Finance e consentimento (LGPD); custo do modelo (ações sem modelo não gastam cota); observabilidade pela trilha. Manter dentro de 1 página.
 
+## Nova interface (15/12, 12:29 e 13:12): vale para os prints do slide 4 e para o roteiro da demo
+
+- Tela principal: um chat no centro, três números grandes no topo (Você deve, Caixa livre, Pode usar; tocar abre uma gaveta curta), e o botão "Simular outro lado" (credor, roda da Serasa, tempo). Não há mais abas. Os prints antigos com abas Retrato e Plano não servem.
+- Proposta: em cada dívida, "Mudar" abre "Quanto você paga no total?", À vista ou Parcelado e "Como parcelar" (até 3 jeitos calculados pelo código, com a sugestão do agente marcada). A linha "Cabe no seu limite do mês" aparece ao vivo. O valor escolhido segue em "Você ofereceu", na resposta do credor e no pagamento.
+- Roteiro da demo (sugestão): conectar; objetivo; "Mudar" no Banco, parcelado R$ 3.600 em 3; o credor contrapõe com juros; mandar outra proposta com o valor cheio; aceita; fechar e pagar.
+- Documento de produto e storytelling: trocar qualquer menção a abas pelo desenho acima. Registro de IA: nada novo (a checagem ao vivo é código, não modelo). Visão de escala: sem mudança.
+
 ## Antes de entregar (lembrete)
 
 - Rodar os evals 4, 5 e 6 uma vez, no fim, na produção, e colar só o JSON. Atualizar `docs/EVALS.md` com o resultado.

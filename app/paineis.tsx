@@ -13,7 +13,7 @@ import type { Evento } from '../src/agent/trilha';
 
 import { ABA_DA_ACAO, ABERTURA, Aba, BotaoAgente, CASO_VAZIO, Caso, CenarioId, DividaResumo, EXEMPLO, Item, Lancamento, Linha, Msg, NOME_CENARIO, NOME_FONTE, NOME_ORIGEM, OBJETIVOS, Rico, brl, curto, maiuscula, numeroBR, quandoBR } from './util';
 
-export type AjusteEnvio = { dividaId: string; entradaReais: number; parcelas: number };
+export type AjusteEnvio = { dividaId: string; entradaReais: number; parcelas: number; totalReais?: number };
 
 export const POR_PAGINA = 5;
 
@@ -277,48 +277,6 @@ export function PainelRetrato({
   );
 }
 
-export function AjusteDoCenario({ cenario, ocupado, aprovar, conferir }: { cenario: CenarioVisivel; ocupado: boolean; aprovar: (a: AjusteEnvio[]) => void; conferir: (a: AjusteEnvio[]) => void }) {
-  const [vals, setVals] = useState<Record<string, { entrada: string; parcelas: string }>>({});
-  const atual = (o: CenarioVisivel['entram'][number]) => vals[o.dividaId] ?? { entrada: String(o.entrada / 100).replace('.', ','), parcelas: String(o.parcelas) };
-  const mudar = (id: string, o: CenarioVisivel['entram'][number], campo: 'entrada' | 'parcelas', v: string) => setVals({ ...vals, [id]: { ...atual(o), [campo]: v } });
-  const ajustes: AjusteEnvio[] = cenario.entram.map((o) => {
-    const a = atual(o);
-    const n = Number(a.parcelas);
-    return { dividaId: o.dividaId, entradaReais: numeroBR(a.entrada), parcelas: Number.isInteger(n) ? n : NaN };
-  });
-  const valido = ajustes.every((a) => Number.isFinite(a.entradaReais) && a.entradaReais >= 0 && Number.isInteger(a.parcelas) && a.parcelas >= 0 && a.parcelas <= 24);
-  return (
-    <details className="ajuste">
-      <summary>Ajustar cada proposta (entrada, parcelas)</summary>
-      {cenario.entram.map((o) => {
-        const a = atual(o);
-        return (
-          <div key={o.dividaId} className="ajuste-linha">
-            <strong>{maiuscula(o.credor)}</strong>
-            <label>
-              Entrada (R$)
-              <input inputMode="decimal" value={a.entrada} disabled={a.parcelas === '0'} onChange={(e) => mudar(o.dividaId, o, 'entrada', e.target.value)} />
-            </label>
-            <label>
-              Parcelas (0 = à vista)
-              <input inputMode="numeric" value={a.parcelas} onChange={(e) => mudar(o.dividaId, o, 'parcelas', e.target.value)} />
-            </label>
-          </div>
-        );
-      })}
-      <p className="nota">A parcela é calculada pelo código, com os juros da dívida. Primeiro mês de pagamento: o mês seguinte ao aceite. Conferir não envia nada.</p>
-      <div className="ajuste-botoes">
-        <button className="opcao" disabled={ocupado || !valido} onClick={() => conferir(ajustes)}>
-          Conferir (limite e faixa)
-        </button>
-        <button className="opcao" disabled={ocupado || !valido} onClick={() => aprovar(ajustes)}>
-          Aprovar com estes ajustes (simulado)
-        </button>
-      </div>
-    </details>
-  );
-}
-
 export function PainelCobertura({ caso, ocupado, responder }: { caso: Caso; ocupado: boolean; responder: (cat: CategoriaId, r: RespostaCobertura, l?: Lancamento) => Promise<void> }) {
   const [aberta, setAberta] = useState<CategoriaId | null>(null);
   const [credor, setCredor] = useState('');
@@ -408,35 +366,6 @@ export function PainelCobertura({ caso, ocupado, responder }: { caso: Caso; ocup
 }
 
 export const ROTULO_ESTADO = { aceita: 'Aceita', contraproposta: 'Contraproposta', recusada: 'Recusada' } as const;
-
-export function NovaProposta({ p, ocupado, enviar }: { p: PropostaVisivel; ocupado: boolean; enviar: (p: PropostaVisivel, entradaReais: number, parcelas: number) => void }) {
-  const [entrada, setEntrada] = useState('');
-  const [parcelas, setParcelas] = useState('');
-  const e = numeroBR(entrada);
-  const n = Number(parcelas);
-  const ok = entrada.trim() !== '' && Number.isFinite(e) && e >= 0 && Number.isInteger(n) && n >= 0 && n <= 24;
-  return (
-    <details className="ajuste">
-      <summary>Mandar uma nova proposta a este credor</summary>
-      <div className="ajuste-linha">
-        <label>
-          Entrada (R$)
-          <input value={entrada} inputMode="decimal" onChange={(ev) => setEntrada(ev.target.value)} disabled={ocupado} />
-        </label>
-        <label>
-          Parcelas (0 = à vista)
-          <input value={parcelas} inputMode="numeric" onChange={(ev) => setParcelas(ev.target.value)} disabled={ocupado} />
-        </label>
-      </div>
-      <div className="ajuste-botoes">
-        <button className="primario" disabled={ocupado || !ok} onClick={() => enviar(p, e, n)}>
-          Enviar nova proposta (simulado)
-        </button>
-      </div>
-      <p className="nota">O valor da parcela é conta do código e a oferta nunca paga menos que a dívida. Recomeça a conversa com este credor.</p>
-    </details>
-  );
-}
 
 export function PainelCredor({ caso, e, ocupado, cadastrados, cadastrar, responder, confirmar, consultar }: { caso: Caso; consultar: (cnpj: string, rotulo: string) => void; e: EstadoCaso | null; ocupado: boolean; cadastrados: string[]; cadastrar: (id: string) => void; confirmar: (m: Movimento, recebeu: boolean) => void; responder: (nomeCredor: string, dividaId: string, decisao: 'aceitar' | 'contrapropor' | 'recusar', entradaReais?: number, parcelas?: number) => void }) {
   const props = caso.propostas;
