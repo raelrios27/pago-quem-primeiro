@@ -251,7 +251,7 @@ describe('ajuste de cada proposta pelo dono', () => {
   it('conferir_ajuste avisa quando não cabe no limite do mês (G1) e não lança erro', async () => {
     const e = await casoComPlano();
     const r = await rodar(e, { tipo: 'conferir_ajuste', cenario: 'prazo_primeiro', ajustes: [{ dividaId: 'banco', entradaReais: 3900, parcelas: 1 }] });
-    expect(r.resposta).toMatch(/Não cabe no limite do mês/);
+    expect(r.resposta).toMatch(/Não cabe: o pior mês usa/);
   });
 
   it('aprovar com ajuste: a proposta enviada usa a entrada e as parcelas do dono, e a trilha registra o ajuste', async () => {

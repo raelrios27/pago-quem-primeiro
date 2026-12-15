@@ -52,7 +52,7 @@ describe('lado do credor (simulado): aceitar, contrapropor, recusar', () => {
     const c = p.resposta.contra!;
     expect(c.entrada + c.parcelas * c.valorParcela).toBeGreaterThanOrEqual(reais(4000)); // nunca paga menos que a dívida
     expect(p.oferta.parcelas).toBe(4); // a proposta original da Dona Maria continua registrada
-    expect(r.resposta).toContain('contrapropôs');
+    expect(r.resposta).toContain('contrapôs');
     expect(r.resposta).not.toMatch(/[—–]/);
     expect(r.botoes?.map((b) => b.acao)).toEqual([
       { tipo: 'contraproposta', dividaId: 'banco', decisao: 'aceitar' },
@@ -77,7 +77,7 @@ describe('lado do credor (simulado): aceitar, contrapropor, recusar', () => {
     const nova = await rodar(rec, { tipo: 'nova_proposta', dividaId: 'banco', entradaReais: 1800, parcelas: 4 });
     expect(doBanco(nova.estado)).toMatchObject({ estado: 'aceita', oferta: { entrada: reais(1800), parcelas: 4 } });
     expect(doBanco(nova.estado).mensagem).toContain('Olá, Banco'); // carta nova, escrita para a nova oferta
-    expect(nova.resposta).toContain('Nova proposta enviada');
+    expect(nova.resposta).toContain('Mandei uma nova proposta');
   });
 
   it('o credor recusa e depois muda de ideia e aceita: o estado acompanha', async () => {

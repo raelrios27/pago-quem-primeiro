@@ -52,7 +52,7 @@ describe('pagar pela conta digital Serasa (fluxo 1)', () => {
     expect(r.estado.acordos.find((a) => a.dividaId === 'enel')!.situacao).toBe('quitado');
     const t = r.resposta.replace(/ /g, ' ');
     expect(t).toContain('R$ 1.080,00');
-    expect(t).toContain('D+1');
+    expect(t).toContain('no dia seguinte');
     expect(t).toContain('hipótese de demonstração');
     expect(t).not.toMatch(/[—–]/);
   });
@@ -75,7 +75,7 @@ describe('pagar por fora (fluxo 2): confirmação dos dois lados', () => {
     await expect(rodar(e, { tipo: 'pagamento', dividaId: 'enel', resultado: 'pago', meio: 'por_fora', comprovante: 'Pix de exemplo', adulterado: true })).rejects.toBeInstanceOf(AcaoRecusada);
     const r = await rodar(e, { tipo: 'pagamento', dividaId: 'enel', resultado: 'pago', meio: 'por_fora', comprovante: 'Pix de exemplo' });
     expect(r.estado.movimentos[0]).toMatchObject({ meio: 'por_fora', status: 'aguardando_credor', taxa: reais(120), liquidoCredor: reais(1080), comprovante: 'Pix de exemplo' });
-    expect(r.resposta).toContain('só vale quando os dois lados confirmam');
+    expect(r.resposta).toContain('Só vale quando');
   });
 
   it('o credor confirma: o pagamento conclui e a taxa fica a repassar à Serasa; não confirma duas vezes', async () => {

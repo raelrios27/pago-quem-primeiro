@@ -13,7 +13,7 @@ export const CONTAS_DONA_MARIA: Conta[] = [
 ];
 
 // Dívidas que fontes REGISTRADAS mostram: o boleto vencido da Enel e o cheque especial do banco.
-// O fiado do Sr. João não aparece em nenhuma fonte: a Dona Maria declara (aba Retrato, "Acrescentar dívida").
+// O fiado do Sr. João não aparece em nenhuma fonte: a Dona Maria declara ("Falta alguma dívida?" no Retrato).
 export function dividasDoRetrato(): Divida[] {
   const enel = donaMaria.dividas.find((d) => d.id === 'enel')!;
   const banco = donaMaria.dividas.find((d) => d.id === 'banco')!;

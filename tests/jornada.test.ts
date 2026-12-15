@@ -81,7 +81,7 @@ describe('objetivo do dono e as 2 sugestões', () => {
   it('o "porquê" é escrito pelo código, sem travessão, e a alternativa diz a troca', () => {
     const s = escolherSugestoes(tres, 'evitar_corte');
     const m = motivosDasSugestoes(tres, s, 'evitar_corte', [{ credorNome: 'Enel', prazoDuro: { data: '2026-12-28', motivo: 'corte' }, critica: false }]);
-    expect(m.prazo_primeiro).toContain('Você disse que o mais importante é evitar que cortem o que é essencial');
+    expect(m.prazo_primeiro).toContain('Como você quer evitar que cortem o que é essencial');
     expect(m.prazo_primeiro).toContain('Enel');
     expect(m.menor_custo).toContain('a menos de juros');
     for (const t of Object.values(m)) expect(t).not.toMatch(/[—–]/);
@@ -110,7 +110,8 @@ describe('conectar (conexão bancária simulada)', () => {
     expect(cx).toBe(reais(3750));
     expect(limite(cx)).toBe(reais(3000));
     expect(r.resposta).toContain('faltam 13 dias');
-    expect(r.resposta).toContain('em atraso há 25 dias');
+    expect(r.resposta).toContain('A mais urgente: Enel');
+    expect(e.dividas.map((d) => situacaoDoVencimento(d.vencimento)?.texto)).toContain('em atraso há 25 dias'); // o atraso aparece no cartão do chat, calculado a partir do estado
     expect(r.resposta).not.toMatch(/[—–]/);
     expect(r.botoes?.map((b) => b.acao)).toEqual([
       { tipo: 'objetivo', objetivo: 'evitar_corte' },

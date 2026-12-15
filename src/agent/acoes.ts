@@ -175,7 +175,7 @@ async function atualizarSugestoes(ctx: CtxAgente, estado: EstadoCaso): Promise<s
   const pr = await planejar(ctx, estado, { usarModelo: false });
   estado.plano = pr.visivel;
   ctx.trilha.emitir({ tipo: 'plan', plano: pr.visivel });
-  return ` Atualizei as sugestões com o novo caixa (só com código, sem modelo): o limite do mês agora é ${formatarBRL(pr.limite)}.`;
+  return ` Atualizei as sugestões com o novo caixa: o limite do mês agora é ${formatarBRL(pr.limite)}.`;
 }
 
 const BOTOES_OBJETIVO: BotaoSugerido[] = (['evitar_corte', 'menor_custo', 'menos_credores', 'decidir_por_mim'] as const).map((o) => ({ rotulo: ROTULO_OBJETIVO[o], acao: { tipo: 'objetivo', objetivo: o } }));
@@ -231,8 +231,9 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     });
     estado.negociacao = { cenario: acao.cenario, propostas };
     const n = (e: PropostaVisivel['estado']) => propostas.filter((p) => p.estado === e).length;
+    const q = (k: number, um: string, varios: string) => `${k} ${k === 1 ? um : varios}`;
     resposta = T(i, {
-      pt: `Cenário "${NOME_CENARIO[acao.cenario]}" aprovado. Enviei ${propostas.length} propostas (simulado, nada saiu de verdade): ${n('aceita')} aceita(s), ${n('contraproposta')} contraproposta(s), ${n('recusada')} recusada(s).${n('contraproposta') > 0 ? ' Decida as contrapropostas na aba Propostas.' : ' Veja as respostas na aba Propostas.'} Para escolher como cada credor responde, use a aba Visão do credor.`,
+      pt: `Mandei ${propostas.length === 1 ? 'a proposta' : `${propostas.length} propostas`}. É tudo simulado, nada saiu de verdade.\nRespostas: ${q(n('aceita'), 'aceita', 'aceitas')}, ${q(n('contraproposta'), 'contraproposta', 'contrapropostas')}, ${q(n('recusada'), 'recusada', 'recusadas')}.${n('contraproposta') > 0 ? '\nFalta você decidir as contrapropostas.' : ''}`,
       en: `Scenario "${NOME_CENARIO[acao.cenario]}" approved. I sent ${propostas.length} proposals (simulated, nothing really left): ${n('aceita')} accepted, ${n('contraproposta')} counteroffer(s), ${n('recusada')} refused.`,
       es: `Escenario "${NOME_CENARIO[acao.cenario]}" aprobado. Envié ${propostas.length} propuestas (simulado, nada salió de verdad): ${n('aceita')} aceptada(s), ${n('contraproposta')} contraoferta(s), ${n('recusada')} rechazada(s).`,
     });
@@ -267,7 +268,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     // Lado do credor (SIMULADO): o dono da demonstração escolhe como o credor responde. A conta da contraproposta é código.
     const neg = estado.negociacao;
     const p = neg?.propostas.find((x) => x.dividaId === acao.dividaId);
-    if (!neg || !p) throw new AcaoRecusada('Ainda não há proposta para este credor. Aprove um cenário na aba Plano para as propostas chegarem.');
+    if (!neg || !p) throw new AcaoRecusada('Ainda não há proposta para este credor. Aprove um cenário para as propostas chegarem.');
     if (p.resposta.tipo === 'contrapoe' && p.estado !== 'contraproposta') throw new AcaoRecusada('A Dona Maria já respondeu a esta contraproposta. Para recomeçar, ela manda uma nova proposta.');
     const div = estado.dividas.find((x) => x.id === p.dividaId);
     if (!div) throw new AcaoRecusada('A dívida não está mais no caso.');
@@ -276,11 +277,11 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       conferirLimite(ctx, [...outras, paraOferta(div.id, simples(p.oferta))], limiteDaOnda(estado), 'aceite do credor');
       p.resposta = { tipo: 'aceita', texto: `Recebemos a proposta e aceitamos: ${p.oferta.oferta}. Registrado no nosso sistema (simulado).`, contra: null };
       p.estado = 'aceita';
-      resposta = `${p.credor} aceitou: ${p.oferta.oferta}. Próximo passo: quando todas as respostas estiverem decididas, feche os acordos na aba Propostas. Aí sai o boleto (simulado) e você escolhe como pagar.`;
+      resposta = `${p.credor} aceitou: ${p.oferta.oferta}.\nQuando todas as respostas estiverem decididas, você fecha os acordos e escolhe como pagar.`;
     } else if (acao.decisao === 'recusar') {
       p.resposta = { tipo: 'recusa', texto: 'Analisamos a proposta e, por ora, não podemos aceitá-la nestas condições (simulado).', contra: null };
       p.estado = 'recusada';
-      resposta = `${p.credor} recusou a proposta. Você pode mandar uma nova proposta (aba Propostas) ou deixar essa dívida para a próxima onda.`;
+      resposta = `${p.credor} recusou. Você pode mandar uma nova proposta ou deixar essa dívida para o mês seguinte.`;
     } else {
       if (acao.entradaReais === undefined || acao.parcelas === undefined) throw new AcaoRecusada('Diga a entrada (em reais) e o número de parcelas da contraproposta.');
       const contra = ofertaAjustada(div, { entrada: Math.round(acao.entradaReais * 100), parcelas: acao.parcelas });
@@ -294,7 +295,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       const v = visivel(div, contra, div.idiomaCredor);
       p.resposta = { tipo: 'contrapoe', texto: `Não conseguimos aceitar como veio, mas topamos: ${v.oferta}.`, contra: v };
       p.estado = 'contraproposta';
-      resposta = `${p.credor} contrapropôs: ${v.oferta}. Só entra se couber no limite do mês. Você pode aceitar, recusar ou mandar uma nova proposta.`;
+      resposta = `${p.credor} contrapôs: ${v.oferta}.\nSó entra se couber no limite do mês. Você pode aceitar, recusar ou mandar outra proposta.`;
       botoes = [
         { rotulo: 'Aceitar a contraproposta', acao: { tipo: 'contraproposta', dividaId: p.dividaId, decisao: 'aceitar' } },
         { rotulo: 'Recusar a contraproposta', acao: { tipo: 'contraproposta', dividaId: p.dividaId, decisao: 'recusar' } },
@@ -305,7 +306,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     // A Dona Maria recomeça a conversa com um credor: nova oferta, mesma checagem (G1), o credor responde de novo.
     const neg = estado.negociacao;
     const idx = neg ? neg.propostas.findIndex((x) => x.dividaId === acao.dividaId) : -1;
-    if (!neg || idx < 0) throw new AcaoRecusada('Ainda não há proposta para este credor. Aprove um cenário na aba Plano.');
+    if (!neg || idx < 0) throw new AcaoRecusada('Ainda não há proposta para este credor. Aprove um cenário primeiro.');
     const anterior = neg.propostas[idx]!;
     if (anterior.estado === 'aceita') throw new AcaoRecusada('Essa proposta já foi aceita. Para mudar, cancele e volte ao plano.');
     const div = estado.dividas.find((x) => x.id === anterior.dividaId);
@@ -324,7 +325,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     const carta = (await redigirCartas(ctx, [{ divida: div, oferta, decisao: dec }])).get(div.id)!;
     const nova = propostaVisivel(div, oferta, dec, carta);
     neg.propostas = neg.propostas.map((x, k) => (k === idx ? nova : x));
-    resposta = `Nova proposta enviada a ${div.credorNome} (simulado): ${nova.oferta.oferta}. Resposta: ${nova.estado === 'aceita' ? 'aceitou' : nova.estado === 'contraproposta' ? 'contrapropôs' : 'recusou'}. ${nova.estado === 'contraproposta' ? 'Decida a contraproposta na aba Propostas.' : nova.estado === 'recusada' ? 'Você pode tentar outra oferta ou deixar para a próxima onda.' : 'Quando todas estiverem decididas, feche os acordos.'}`;
+    resposta = `Mandei uma nova proposta a ${div.credorNome}: ${nova.oferta.oferta}.\n${nova.estado === 'aceita' ? 'Eles aceitaram. Quando todas estiverem decididas, é só fechar os acordos.' : nova.estado === 'contraproposta' ? 'Eles contrapuseram. Falta você decidir.' : 'Eles recusaram. Você pode tentar outra oferta ou deixar para o mês seguinte.'}`;
   } else if (acao.tipo === 'conferir_ajuste') {
     // Só confere: não envia nada e não muda o estado. Mostra se cabe no limite (G1) e a faixa, sem expor o piso do credor.
     const cen = estado.plano?.cenarios.find((c) => c.id === acao.cenario);
@@ -341,7 +342,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     const pior = Math.max(0, ...desembolsoPorMes(pares));
     const cabe = cabeNoLimite(pares, lim);
     trilha.emitir({ tipo: 'tool_result', agente: 'guardiao', ferramenta: 'conferir_limite', resultado: { limite: lim, piorMes: pior, cabe }, origem: 'codigo', ms: 0 });
-    resposta = `Conferi o cenário "${NOME_CENARIO[acao.cenario]}" com os seus ajustes (nada foi enviado):\n${linhas.join('\n')}\n${cabe ? `Cabe no limite do mês: o pior mês usa ${formatarBRL(pior)} de ${formatarBRL(lim)}.` : `Não cabe no limite do mês: o pior mês usa ${formatarBRL(pior)} e o limite é ${formatarBRL(lim)}. Reduza a entrada ou aumente as parcelas.`}`;
+    resposta = `Conferi com os seus ajustes (nada foi enviado):\n${linhas.join('\n')}\n${cabe ? `Cabe no limite: o pior mês usa ${formatarBRL(pior)} de ${formatarBRL(lim)}.` : `Não cabe: o pior mês usa ${formatarBRL(pior)} e o limite é ${formatarBRL(lim)}. Diminua a entrada ou aumente as parcelas.`}`;
   } else if (acao.tipo === 'cobertura') {
     // Cobertura: tudo em código, sem modelo. "tenho" lança a dívida, "não sei" vira lacuna marcada no plano.
     if (estado.negociacao) throw new AcaoRecusada('Há uma negociação aberta. Feche a onda ou volte ao plano antes de mudar as dívidas.');
@@ -392,7 +393,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       const dias = diasEntre(DATA_DA_SIMULACAO, x.prazoDuro!.data);
       return `${x.credorNome}: ${x.prazoDuro!.motivo} em ${dataBR(x.prazoDuro!.data)}${dias >= 0 ? ` (faltam ${dias} dias)` : ' (o prazo já passou)'}`;
     });
-    resposta = `Conectei as suas contas (conexão bancária simulada) e li o que está em aberto.\n- Nas contas você tem ${formatarBRL(totalDasContas(estado.retrato.contas))}. Mas saldo não é o que sobra: depois do que é essencial e das parcelas que você já paga, ficam ${formatarBRL(cx)} livres por mês, e eu só uso até ${formatarBRL(lim)} (80%) para não te deixar sem fôlego.\n- Achei ${estado.dividas.length} dívidas, ${formatarBRL(total)} no total: ${lista}.${urgentes.length > 0 ? `\n- O mais urgente: ${urgentes.join('; ')}.` : ''}\nAntes de sugerir, veja na aba Retrato se falta alguma dívida (fiado, imposto) ou alguma receita (venda em dinheiro). Quando estiver certo, me diga o que pesa mais para você agora:`;
+    resposta = `Conectei as suas contas (simulado) e li o seu mês.\nAchei ${estado.dividas.length} ${estado.dividas.length === 1 ? 'dívida' : 'dívidas'}, ${formatarBRL(total)} no total.${urgentes.length > 0 ? ` A mais urgente: ${urgentes[0]}.` : ''}\nDepois do essencial, sobram ${formatarBRL(cx)} por mês e eu uso até ${formatarBRL(lim)}. Toque nos números lá em cima para ver a conta.\nFalta alguma dívida ou receita? Se não, me diga o que pesa mais para você agora:`;
     botoes = BOTOES_OBJETIVO;
   } else if (acao.tipo === 'editar_caixa') {
     if (!estado.caixa) throw new AcaoRecusada('Ainda não há caixa. Conecte as suas contas ou conte a situação na conversa.');
@@ -431,7 +432,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     registrar(estado, d, 'Entradas do mês (menor dos 3 últimos meses)', antes, menorEntrada(c), RESPONSAVEL.dono, `Receita extra: ${acao.descricao}`);
     trilha.emitir({ tipo: 'tool_result', agente: 'dono', ferramenta: 'adicionar_receita', resultado: { descricao: acao.descricao, valorPorMes: valor }, origem: 'codigo', ms: 0 });
     const cx = caixaLivre(c);
-    resposta = `Somei "${acao.descricao}" (${formatarBRL(valor)} por mês) às suas entradas. Essa receita é dita por você: não vem do banco, e eu não consigo conferir. O caixa livre agora é ${formatarBRL(cx)}, com limite de ${formatarBRL(limite(cx))}.${await atualizarSugestoes(ctx, estado)}`;
+    resposta = `Somei "${acao.descricao}" (${formatarBRL(valor)} por mês) às suas entradas. Como não vem do banco, eu não consigo conferir. O caixa livre agora é ${formatarBRL(cx)}, com limite de ${formatarBRL(limite(cx))}.${await atualizarSugestoes(ctx, estado)}`;
   } else if (acao.tipo === 'objetivo') {
     if (estado.negociacao) throw new AcaoRecusada('Há uma negociação aberta. Feche a onda ou volte ao plano antes de pedir novas sugestões.');
     if (!estado.caixa || estado.dividas.length === 0) throw new AcaoRecusada('Faltam dívidas ou caixa. Conecte as suas contas ou conte a situação na conversa.');
@@ -451,7 +452,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     const pl = pr.visivel;
     const linhas = pl.sugestoes.map((id, k) => `${k + 1}) ${NOME_CENARIO[id]}${k === 0 ? ' (recomendada)' : ''}: ${pl.motivos[id] ?? ''}`);
     const abertura = acao.objetivo === 'decidir_por_mim' ? 'Combinado, eu decido.' : `Entendi: o que pesa mais é ${ROTULO_OBJETIVO[acao.objetivo].toLowerCase()}.`;
-    resposta = `${abertura} ${pl.sugestoes.length > 1 ? 'Estas são as 2 sugestões' : 'Só há uma forma de pagar neste mês'} (as contas são do código; o modelo só escolheu prazo e entrada):\n${linhas.join('\n')}\nVeja os valores na aba Plano. Você pode ajustar cada proposta antes de aprovar. Nada foi enviado.`;
+    resposta = `${abertura}\n${pl.sugestoes.length > 1 ? 'Separei 2 caminhos para você comparar.' : 'Neste mês só há uma forma de pagar.'} Os valores são conta do código. Nada foi enviado ainda.`;
   } else if (acao.tipo === 'voltar_ao_plano') {
     if (!estado.negociacao) throw new AcaoRecusada('Não há negociação aberta.');
     estado.negociacao = null;
@@ -488,7 +489,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     estado.dividas = estado.dividas.filter((x) => !ids.has(x.id));
     estado.negociacao = null;
     estado.plano = null;
-    resposta = `Fechei ${fechadas.length} acordo(s) (simulado). Cada um fica aguardando pagamento e mantém a reserva no caixa do mês:\n${linhas.join('\n')}\nNa aba Pagamentos, simule o pagamento da entrada (ou o não pagamento). Depois avance o mês para as parcelas vencerem.`;
+    resposta = `Fechei ${fechadas.length} ${fechadas.length === 1 ? 'acordo' : 'acordos'}. Agora falta pagar a entrada de cada um. É tudo simulado: nenhum dinheiro se move.\n${linhas.join('\n')}`;
   } else if (acao.tipo === 'pagamento') {
     const a = estado.acordos.find((x) => x.dividaId === acao.dividaId && (x.situacao === 'aguardando_pagamento' || x.vencidaPendente));
     if (!a) throw new AcaoRecusada('Não há pagamento aberto para este acordo.');
@@ -546,10 +547,10 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
         estado.movimentos = [...estado.movimentos, mov];
         trilha.emitir({ tipo: 'tool_result', agente: 'maestro', ferramenta: meio === 'conta_serasa' ? 'dividir_pagamento' : 'registrar_pagamento_por_fora', resultado: { credor: a.credor, valor: formatarBRL(valor), taxa: formatarBRL(taxa), liquidoCredor: formatarBRL(liquidoCredor), taxaPct: ROTULO_TAXA, status: mov.status }, origem: 'simulada', ms: 0 });
         sobreOMeio = meio === 'conta_serasa'
-          ? ` Pela conta digital Serasa, a plataforma divide na hora: ${a.credor} recebe ${formatarBRL(liquidoCredor)} (repasse previsto para o dia seguinte, D+1) e a Serasa fica com ${formatarBRL(taxa)} de taxa, cobrada do credor (${ROTULO_TAXA}). Baixa da dívida registrada.`
-          : ` Pagamento por fora registrado com o comprovante "${acao.comprovante}". Ele só vale quando os dois lados confirmam: falta ${a.credor} confirmar o recebimento (aba Visão do credor). Quando confirmar, a taxa de ${formatarBRL(taxa)} é cobrada do credor (${ROTULO_TAXA}).`;
+          ? ` Pela conta Serasa a divisão é na hora: ${a.credor} recebe ${formatarBRL(liquidoCredor)} (repasse no dia seguinte) e a Serasa fica com ${formatarBRL(taxa)} de taxa, cobrada do credor (${ROTULO_TAXA}). A dívida já baixou.`
+              : ` Pagamento por fora anotado (comprovante: "${acao.comprovante}"). Só vale quando ${a.credor} confirmar que recebeu. Aí a taxa de ${formatarBRL(taxa)} é cobrada do credor (${ROTULO_TAXA}).`;
       }
-      resposta = `Registrei ${nomeItem} de ${a.credor} (${formatarBRL(valor)}) como paga (simulado, nenhum dinheiro se moveu).${sobreOMeio}${a.caminho === 'informal' ? ' Como foi combinado fora da rede, quem confirma é você: o app não consegue conferir.' : ''}${a.situacao === 'quitado' ? (meio === 'por_fora' ? ' Do seu lado o acordo está quitado; a baixa vale quando o credor confirmar.' : ' Acordo quitado.') : item === 'entrada' ? ` Restam ${faltam} parcela(s) de ${formatarBRL(a.valorParcela)}.` : ` Restam ${faltam} parcela(s).`}`;
+      resposta = `Registrei ${nomeItem} de ${a.credor} (${formatarBRL(valor)}) como paga. É simulado: nenhum dinheiro se moveu.${sobreOMeio ? `\n${sobreOMeio.trim()}` : ''}${a.caminho === 'informal' ? '\nComo foi combinado fora da rede, quem confirma é você: o app não consegue conferir.' : ''}\n${a.situacao === 'quitado' ? (meio === 'por_fora' ? 'Do seu lado, o acordo está quitado. A baixa vale quando o credor confirmar.' : 'Acordo quitado.') : item === 'entrada' ? `Restam ${faltam} ${faltam === 1 ? 'parcela' : 'parcelas'} de ${formatarBRL(a.valorParcela)}.` : `Restam ${faltam} ${faltam === 1 ? 'parcela' : 'parcelas'}.`}`;
     }
   } else if (acao.tipo === 'consultar_cnpj') {
     trilha.emitir({ tipo: 'tool_call', agente: 'maestro', ferramenta: 'consultar_cnpj', args: { cnpj: formatarCnpj(acao.cnpj.replace(/\D/g, '')) } });
@@ -562,7 +563,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       resposta = `Esse CNPJ não é válido (${c.detalhe}). Confira os 14 dígitos.`;
     } else if (c.motivo === 'nao_encontrado') {
       resposta = exemplo
-        ? 'Esse é o CNPJ de exemplo do credor desta demonstração (sintético, com dígitos válidos): ele não existe na Receita, e é assim que deve ser numa demo com dados fictícios. No produto real, o cadastro do credor seria validado aqui. Para ver a consulta ao vivo, digite o CNPJ de uma empresa.'
+        ? 'Esse é o CNPJ de exemplo do credor, inventado (com dígitos válidos), então a Receita não o conhece. É assim mesmo numa demo com dados fictícios. Para ver a consulta ao vivo, digite o CNPJ de uma empresa real.'
         : `A Receita não tem esse CNPJ (${c.detalhe}). Confira os dígitos.`;
     } else {
       resposta = `Não consegui consultar a BrasilAPI agora (${c.detalhe}). O cadastro simulado continua valendo e nada foi guardado.`;
@@ -575,10 +576,10 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     if (m.status !== 'aguardando_credor') throw new AcaoRecusada('O credor já respondeu a este pagamento.');
     if (acao.recebeu) {
       m.status = 'concluido';
-      resposta = `${m.credor} confirmou que recebeu ${formatarBRL(m.valor)} (${m.item}) por fora. Os dois lados concordam, então a baixa vale. A taxa de ${formatarBRL(m.taxa)} fica a repassar à Serasa: fatura simulada ao credor (${ROTULO_TAXA}).`;
+      resposta = `${m.credor} confirmou que recebeu ${formatarBRL(m.valor)} (${m.item}). Os dois lados concordam, então a baixa vale. A taxa de ${formatarBRL(m.taxa)} fica para a Serasa cobrar do credor.`;
     } else {
       m.status = 'contestado';
-      resposta = `Divergência: Dona Maria registrou ${formatarBRL(m.valor)} pagos a ${m.credor} (${m.item}), mas o credor diz que não recebeu. No produto real a baixa ficaria suspensa até os dois concordarem; nesta demonstração o acordo segue como pago do lado dela. Confira o comprovante ("${m.comprovante ?? 'sem referência'}") com o credor.`;
+      resposta = `Divergência: a Dona Maria diz que pagou ${formatarBRL(m.valor)} a ${m.credor} (${m.item}), mas o credor diz que não recebeu. No produto real a baixa ficaria suspensa até os dois concordarem; nesta demo o acordo segue como pago do lado dela. Vale conferir o comprovante ("${m.comprovante ?? 'sem referência'}") com o credor.`;
     }
     trilha.emitir({ tipo: 'tool_result', agente: 'credor', ferramenta: 'confirmar_recebimento', resultado: { credor: m.credor, item: m.item, valor: formatarBRL(m.valor), recebeu: acao.recebeu, taxaAApurar: acao.recebeu ? formatarBRL(m.taxa) : null }, origem: 'simulada', ms: 0 });
     if (!acao.recebeu) trilha.emitir({ tipo: 'guard', regra: 'confirmacao_dupla', motivo: `divergência: a Dona Maria diz que pagou ${m.credor} por fora e o credor diz que não recebeu`, acao: 'alerta' });
@@ -602,9 +603,9 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       const pr = await planejar(ctx, estado, { usarModelo: false });
       estado.plano = pr.visivel;
       trilha.emitir({ tipo: 'plan', plano: pr.visivel });
-      extra = ` Montei o plano das dívidas que sobraram para o mês ${estado.onda}, com limite de ${formatarBRL(pr.limite)} (só com código, sem modelo).`;
+      extra = ` Montei o plano das dívidas que sobraram, com limite de ${formatarBRL(pr.limite)}.`;
     }
-    resposta = `Avancei para o mês ${estado.onda}. ${vencem.length > 0 ? `Vencem: ${vencem.join('; ')}. Marque cada uma como paga ou não paga na aba Pagamentos.` : 'Nenhuma parcela vence neste mês.'}${extra}`;
+    resposta = `Avancei para o mês ${estado.onda}. ${vencem.length > 0 ? `Vencem: ${vencem.join('; ')}. Marque cada uma como paga ou não paga.` : 'Nenhuma parcela vence neste mês.'}${extra}`;
   }
 
   estado.historico = [...estado.historico, { papel: 'agente' as const, texto: resposta }].slice(-20);
