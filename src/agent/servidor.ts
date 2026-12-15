@@ -41,7 +41,7 @@ function fluxo(trabalho: (enviar: (o: unknown) => void) => Promise<void>): Reada
 export function streamDoTurno(entrada: EntradaTurno, d: Omit<DepsTurno, 'onEvento'>): ReadableStream<Uint8Array> {
   return fluxo(async (enviar) => {
     const r = await executarTurno(entrada, { ...d, onEvento: enviar });
-    enviar({ tipo: 'resultado', estado: r.estado, resposta: r.resposta, pergunta: r.pergunta, plano: r.plano, modoSeguro: r.modoSeguro, resumo: r.resumo });
+    enviar({ tipo: 'resultado', estado: r.estado, resposta: r.resposta, pergunta: r.pergunta, botoes: r.botoes ?? [], acaoExecutada: r.acaoExecutada, semCartao: r.semCartao, plano: r.plano, modoSeguro: r.modoSeguro, resumo: r.resumo });
   });
 }
 

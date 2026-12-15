@@ -73,7 +73,7 @@ export default function Pagina() {
         dividas: (e.estado.dividas ?? []).map((d: Record<string, any>) => ({ id: d.id, credor: d.credorNome, principal: d.principal })),
       });
       setPlano(e.plano ?? null);
-      const cartao: Cartao | undefined = cartaoDaVez.current ?? (e.plano && !e.estado.negociacao && (e.estado.acordos ?? []).length === 0 ? 'sugestoes' : undefined);
+      const cartao: Cartao | undefined = e.semCartao ? undefined : cartaoDaVez.current ?? (e.acaoExecutada ? CARTAO_DA_ACAO[String(e.acaoExecutada)] : undefined) ?? (e.plano && !e.estado.negociacao && (e.estado.acordos ?? []).length === 0 ? 'sugestoes' : undefined);
       cartaoDaVez.current = null;
       setMsgs((m) => [...m, { de: 'agente', texto: e.resposta, opcoes: e.pergunta?.opcoes, botoes: e.botoes?.length ? e.botoes : undefined, tom: e.modoSeguro ? 'seguro' : undefined, cartao }]);
       return;
