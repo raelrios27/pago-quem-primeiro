@@ -66,6 +66,8 @@ function explicarRecomendacao(cenarios: PlanoVisivel['cenarios'], recomendado: C
   const perde = cenarios.filter((c) => c.id !== recomendado && (c.violaPrazoDuro || c.impossivel)).map((c) => NOME_CENARIO[c.id]);
   if (perde.length > 0) partes.push(`${perde.join(' e ')} ${perde.length > 1 ? 'deixam' : 'deixa'} de cumprir um prazo duro.`);
   if (rec.esperam.length > 0) partes.push(`Ficam para a próxima onda: ${rec.esperam.join(', ')}.`);
+  // Sem agente de cobertura, a lista de dívidas é a que o dono informou: o plano diz isso toda vez e pede para avisar se faltar.
+  partes.push(`Este plano considera só ${dividas.length === 1 ? 'a dívida informada' : `as ${dividas.length} dívidas informadas`} (${dividas.map((d) => d.credorNome).join(', ')}). Se faltar alguma, conte e eu refaço.`);
   return partes.join(' ');
 }
 

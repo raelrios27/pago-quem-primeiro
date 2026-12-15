@@ -298,6 +298,7 @@ describe('Maestro', () => {
     expect(pl.justificativa).toContain('Prazo primeiro cumpre o prazo duro de Enel');
     expect(pl.justificativa).toContain('Menor custo deixa de cumprir um prazo duro');
     expect(pl.justificativa).toContain('Ficam para a próxima onda: Mercadinho do Sr. João');
+    expect(pl.justificativa).toContain('Este plano considera só as 3 dívidas informadas (Enel, Banco, Mercadinho do Sr. João). Se faltar alguma, conte e eu refaço.');
     expect(pl.preferencias).toContain('O banco é parcelado porque cobra a taxa mais alta');
     // os três cenários saem diferentes
     const assinatura = pl.cenarios.map((c) => JSON.stringify(c.entram.map((o) => [o.dividaId, o.entrada, o.parcelas])));
