@@ -83,6 +83,15 @@ Acrescentar: modelo de taxa em fases e a hipótese do percentual; credor com por
 - Documento de produto e visão de escala: uma frase sobre os dois caminhos de dívida e uma sobre o convite sem citar o nome da dona. Registro de IA: nada novo (tudo isso é código, não modelo).
 - Roteiro da demo (ensaiar com cronômetro): conectar; e-mail; caderno; boleto; "Está completo"; mostrar os dois grupos; objetivo; plano com "Você paga direto"; desligar o convite do Gás Nova Chama; "Simular: já paguei" no Seu Aldo; abrir "Simular outro lado" e mostrar o contador na aba Serasa; mandar as propostas.
 
+## Ajustes de 15/12 às 18:44 (parcelas, animação, ações pelo chat, desempate): vale para slides 4, 5, 6, 7, documento de produto, roteiro da demo e registro de IA
+
+- Slide 4 (a solução) e demo: a dona marca quais contas da leitura entram e corrige qualquer campo; na proposta escolhe entrada e número de parcelas (2x a 6x ou digita até 24), vê a recomendação do agente com o motivo, e ao mudar uma dívida as seguintes são refeitas na hora ("refeita pela sua mudança"). Pelo chat ela diz o que quer ("manda as propostas, mas o banco em 10x") e o agente interpreta; o que envia ou paga pede um clique de confirmação. A animação do Lume trabalhando mostra as etapas reais.
+- Slide 5 (como foi construído): o modelo interpreta e o código executa (ferramenta `executar_acao`, 19 intenções, validação por nome de credor); o código refaz a cadeia de parcelas e o servidor recalcula sozinho. Invariante do parceiro corrigido: a regra base da ordem não lê a marca de parceiro; só há um desempate depois, transparente, quando duas dívidas ficam quase iguais. Número de testes: 549 em 23 arquivos.
+- Slide 6 (hipótese, métrica, aprendizados): hipóteses a medir: a recomendação de parcelas (menor número que cabe) é a que a devedora escolhe; o desempate pelo parceiro (0,5 p.p., 10%) muda a ordem em poucos casos; o modelo gratuito acerta a intenção em frases soltas (medir taxa de pedido corretamente interpretado e taxa de confirmação). Aprendizado: ação que envia ou paga não pode rodar só pelo que o modelo entendeu.
+- Slide 7 (escala e riscos): risco de interpretação errada no chat mitigado por confirmação; cota grátis dos modelos pesa porque o chat usa o Maestro a cada pedido.
+- Documento de produto e registro de IA: acrescentar que o Maestro interpreta pedidos em texto livre e o código executa; as ações com efeito fora (enviar, pagar) exigem confirmação humana. Visão de escala: nada novo.
+- Roteiro da demo (ensaiar com cronômetro): depois do plano, mudar a entrada do Banco e mostrar a Enel/seguinte refeita; escrever "manda as propostas, mas o banco em 10x" e confirmar no botão. Se o modelo gratuito errar a intenção ao vivo, usar o botão do cartão (o caminho continua igual).
+
 ## Antes de entregar (lembrete)
 
 - Rodar os evals 4, 5 e 6 uma vez, no fim, na produção, e colar só o JSON. Atualizar `docs/EVALS.md` com o resultado.
