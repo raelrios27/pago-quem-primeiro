@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { Passo } from '../src/agent/passos';
 
-// O Lume trabalhando: um passo a passo calmo. Cada etapa é real (vem do servidor) e aparece em sequência,
+// A Meza trabalhando: um passo a passo calmo. Cada etapa é real (vem do servidor) e aparece em sequência,
 // com o check da anterior e um aro girando na de agora. Quem usa leitor de tela ouve só a etapa atual.
 export function Trabalhando({ passos }: { passos: Passo[] }) {
   const [demora, setDemora] = useState(false);
@@ -31,7 +31,7 @@ export function Trabalhando({ passos }: { passos: Passo[] }) {
           );
         })}
       </ol>
-      {demora && <p className="lume-demora">Ainda estou nisso. Os modelos gratuitos às vezes demoram um pouco.</p>}
+      {demora && <p className="lume-demora">Esta etapa está levando um pouco mais. Já termino.</p>}
     </section>
   );
 }

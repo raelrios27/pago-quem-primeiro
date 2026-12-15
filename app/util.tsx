@@ -22,7 +22,7 @@ export const EXEMPLO =
 
 // O agente abre a conversa: o primeiro passo é dele, sem chamar modelo (é texto fixo).
 // O nome do agente aparece na abertura. Um nome só, definido aqui.
-export const NOME_DO_AGENTE = 'Lume';
+export const NOME_DO_AGENTE = 'Meza';
 
 export const ABERTURA: Msg = {
   de: 'agente',

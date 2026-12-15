@@ -239,7 +239,7 @@ Percorri no navegador, com o modelo real: caso da Dona Maria, plano em 3 cenári
 
 - T1. **As bolinhas "..." saíram.** Eram redundantes com o passo a passo. Pedidos sem etapa nenhuma mostram a resposta direto.
 - T2. **Passo a passo com o dado real.** O texto de cada etapa é montado por código a partir do evento do servidor (`passosDoEvento` em `src/agent/passos.ts`). Não pedi ao modelo para escrever as etapas: custaria cota e latência e poderia inventar etapa que não houve. HIPÓTESE: o ritmo de 2 s por etapa continua bom com 5 a 6 etapas (o envio das propostas leva uns 10 s).
-- T3. **Nomes aguardam a escolha do dono.** Lume e "Não parar o negócio" seguem como estão até ele decidir.
+- T3. (Resolvida às 20:50, ver U1 e U4: Meza e "Evitar cortes primeiro".) **Nomes aguardam a escolha do dono.** Lume e "Não parar o negócio" seguem como estão até ele decidir.
 - T4. **Singular quando há uma proposta só**, no botão do plano, no balão do chat, no rótulo do pedido por texto e no texto do envio.
 - T5. **Sem edição depois de enviar.** "Mudar uma proposta", o editor de nova proposta no cartão e a ação `abrir_propostas` saíram. A ação `nova_proposta` ficou só no servidor e no chat.
 - T6. **"Acordos" = propostas em negociação + acordos que esperam a primeira entrada.** Cancelável: proposta não cancelada e não recusada (depois de vista), e acordo sem pagamento. Não cancelável por aqui: acordo com entrada ou parcela já paga (derrubar um acordo em andamento é o "não paguei", que já existia).
@@ -248,3 +248,12 @@ Percorri no navegador, com o modelo real: caso da Dona Maria, plano em 3 cenári
 - T9. **Cancelar tudo desfaz a negociação.** O plano é refeito só com código, os valores "você paga direto" voltam ao plano e o cartão do plano reaparece.
 - T10. **Recomeço do mês.** O saldo das contas do Open Finance simulado não muda de um mês para o outro (é dado sintético fixo); o que muda é o caixa livre (parcelas dos acordos), o que vence, as dívidas em aberto e as contas recorrentes. O plano do mês 2 em diante sai só do código.
 - T11. **Reinício por texto.** Só frases curtas e claras; qualquer outra frase vai para o chat normal.
+
+## U. Ajustes pontuais de 15/12, 20:50 (branch `jornada-15dez`): o que eu decidi sozinho e você revisa
+
+- U1. **Meza** é o nome do agente, na abertura e no texto da entrada sugerida no editor de proposta. "Eu sou a Meza" fica no feminino, como "a mesa".
+- U2. **O saldo em conta saiu das telas** porque não entra em nenhum cálculo e confundia com os big numbers. Se um dia o saldo virar critério (por exemplo, reserva de emergência), ele volta com o papel dito na tela.
+- U3. **O aviso de demora não cita modelo nem gratuidade.** HIPÓTESE: o aviso após 9 s é suficiente; não medi a latência real.
+- U4. **"Evitar cortes primeiro"** com a ressalva dos juros na linha de apoio.
+- U5. **Destaque em "Fora da Serasa":** negrito e linha própria; singular quando é um credor só.
+- U6. **Aviso por e-mail e push é só plano** (SPEC, seção 17, item 11). Premissas do desenho: um aviso por rodada, sem valor nem nome do credor na notificação, link de uso único sem dado pessoal, consentimento e opção de desligar. Nada disso foi construído nem testado.

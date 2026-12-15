@@ -6,7 +6,7 @@ const chamada = (ferramenta: string, args: unknown = {}, agente = 'maestro'): Ev
 const sp = (t: string | undefined) => (t ?? '').replace(/\u00a0/g, ' ');
 const resultado = (ferramenta: string, agente = 'maestro', r: unknown = {}): Evento => ({ tipo: 'tool_result', agente, ferramenta, resultado: r, origem: 'codigo', ms: 1 });
 
-describe('etapas do Lume trabalhando: português simples, vindas de eventos reais', () => {
+describe('etapas da Meza trabalhando: português simples, vindas de eventos reais', () => {
   it('traduz agentes e ferramentas, sem mostrar nome técnico', () => {
     expect(textoDoPasso({ tipo: 'agent_start', agente: 'estrategista' })?.texto).toBe('Escolhendo prazos e entradas');
     expect(textoDoPasso(chamada('ler_caixa'))?.texto).toBe('Calculando o seu caixa livre');
@@ -21,7 +21,7 @@ describe('etapas do Lume trabalhando: português simples, vindas de eventos reai
     expect(textoDoPasso(chamada('enviar_proposta', { credor: 'Enel', oferta: 'R$ 1.200,00 à vista' }))?.texto).toBe('Enviando a proposta a Enel (simulado): R$ 1.200,00 à vista');
     expect(sp(textoDoPasso(resultado('conferir_limite', 'guardiao', { limite: 300000, piorMes: 120000, cabe: true }))?.texto)).toBe('Conferindo o limite: pior mês R$ 1.200,00 de R$ 3.000,00');
     expect(passosDoEvento(resultado('conectar_open_finance', 'maestro', { contas: 3, dividas: 2, caixaLivre: 375000, limite: 300000 })).map((x) => sp(x.texto))).toEqual([
-      'Lendo 3 contas e 2 dívidas',
+      'Encontrando 2 dívidas nas suas contas',
       'Calculando o caixa livre (R$ 3.750,00) e o limite do mês (R$ 3.000,00)',
     ]);
     expect(textoDoPasso(resultado('separar_por_parceiro', 'maestro', { negocioPelaSerasa: ['a', 'b'], vocePagaDireto: ['c'] }))?.texto).toBe('Separando: 2 negociam pela Serasa, 1 você paga direto');

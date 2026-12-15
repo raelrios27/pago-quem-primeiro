@@ -7,7 +7,7 @@ import { caixaLivre, limite } from '../src/core/cash';
 import { caixaDaOnda } from '../src/core/negociacao';
 import { ROTULO_VIA, ehParceiro, podeVirarLead } from '../src/core/parceiros';
 import { ROTULO_OBJETIVO, type Objetivo } from '../src/core/objetivo';
-import { DATA_DA_SIMULACAO, dataBR, situacaoDoVencimento, totalDasContas } from '../src/core/retrato';
+import { DATA_DA_SIMULACAO, dataBR, situacaoDoVencimento } from '../src/core/retrato';
 import { cenariosCoincidem } from '../src/agent/coincidem';
 import { CATEGORIAS, avisoCobertura, type CategoriaId, type Cobertura, type RespostaCobertura } from '../src/core/cobertura';
 import type { Evento } from '../src/agent/trilha';
@@ -84,29 +84,6 @@ export function PainelRetrato({
         <button type="button" aria-pressed={secao === 'caixa'} onClick={() => setSecao('caixa')}>Caixa</button>
         {e.logCaixa.length > 0 && <button type="button" aria-pressed={secao === 'historico'} onClick={() => setSecao('historico')}>Histórico</button>}
       </div>
-      {e.retrato && secao === 'caixa' && (
-        <div className="cenario">
-          <h3>
-            Dinheiro em conta hoje<span className="chip simulada">Conexão simulada</span>
-          </h3>
-          <ul className="contas">
-            {e.retrato.contas.map((k) => (
-              <li key={k.id}>
-                <span>
-                  {k.instituicao} <small className="nota">({k.tipo})</small>
-                </span>
-                <strong>{brl(k.saldo)}</strong>
-              </li>
-            ))}
-            <li className="total">
-              <span>Total parado em conta</span>
-              <strong>{brl(e.retrato.contas.reduce((t, k) => t + k.saldo, 0))}</strong>
-            </li>
-          </ul>
-          <p className="nota">Esse é o saldo de cada conta hoje (conectado em {quandoBR(e.retrato.conectadoEm)}). Ele não é o valor para pagar dívida e não entra na conta. O que cabe por mês é o caixa livre, que sai das entradas e saídas dos últimos 3 meses (mais abaixo).</p>
-        </div>
-      )}
-
       {secao === 'dividas' && (
       <div className="cenario">
         <h3>O que você deve</h3>

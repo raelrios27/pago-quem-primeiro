@@ -48,7 +48,7 @@ describe('conectar: o agente diz o que puxou e oferece manual, e-mail e anexo', 
   it('lista o que veio do Open Finance e oferece as quatro opções, nesta ordem', async () => {
     const r = await rodar({}, { tipo: 'conectar' });
     expect(r.resposta).toContain('Conectei os seus bancos pelo Open Finance');
-    expect(r.resposta).toMatch(/3 contas, R\$\s6\.310,00 de saldo no total/);
+    expect(r.resposta).not.toMatch(/6\.310/);
     expect(r.resposta).toContain('A mais urgente: Enel, com aviso de corte de energia em 28/12/2026 (faltam 13 dias)');
     expect(r.resposta).toContain('2 dívidas que eu já conheço');
     expect(r.resposta).not.toMatch(/[—–]/);
@@ -372,7 +372,7 @@ describe('jornada completa: banco + e-mail + caderno + boleto, depois o plano', 
     expect(new Set(e.dividas.map((d) => d.id)).size).toBe(10);
     const fechado = await rodar(e, { tipo: 'fechar_levantamento' });
     // as três linhas, na ordem pedida, e a escolha de deixar o agente decidir
-    expect(fechado.botoes?.map((b) => b.rotulo)).toEqual(['Não parar o negócio', 'Menos credores', 'Parar o acúmulo de juros', 'O que sugere?']);
+    expect(fechado.botoes?.map((b) => b.rotulo)).toEqual(['Evitar cortes primeiro', 'Menos credores', 'Parar o acúmulo de juros', 'O que sugere?']);
     expect(fechado.resposta).toContain('O que você escolher pesa mais');
     const plano = await rodar(fechado.estado, { tipo: 'objetivo', objetivo: 'evitar_corte' });
     expect(plano.estado.plano!.cenarios).toHaveLength(3);

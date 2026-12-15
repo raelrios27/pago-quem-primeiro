@@ -2,7 +2,7 @@ import { formatarBRL } from '../core/money';
 import { ROTULO_OBJETIVO } from '../core/objetivo';
 import type { Evento } from './trilha';
 
-// Etapas que a dona vê enquanto o Lume trabalha. Cada uma vem de um evento real do servidor, em português simples:
+// Etapas que a dona vê enquanto a Meza trabalha. Cada uma vem de um evento real do servidor, em português simples:
 // nada aqui é inventado para parecer ocupado, e o nome técnico da ferramenta nunca aparece na tela.
 
 export interface Passo {
@@ -103,7 +103,7 @@ export function passosDoEvento(e: Evento): TextoDePasso[] {
           return []; // já apareceu na chamada
         case 'conectar_open_finance':
           return [
-            { texto: `Lendo ${plural(num(r.contas) ?? 0, 'conta', 'contas')} e ${plural(num(r.dividas) ?? 0, 'dívida', 'dívidas')}` },
+            { texto: `Encontrando ${plural(num(r.dividas) ?? 0, 'dívida', 'dívidas')} nas suas contas` },
             { texto: `Calculando o caixa livre (${brl(r.caixaLivre)}) e o limite do mês (${brl(r.limite)})` },
           ];
         case 'conferir_limite':

@@ -207,7 +207,7 @@ export default function Pagina() {
     agir(decisao === 'aceitar' ? `Aceito a contraproposta de ${p.credor}` : `Recuso a contraproposta de ${p.credor}`, { tipo: 'contraproposta', dividaId: p.dividaId, decisao });
   const movimentos = estadoCaso?.movimentos ?? [];
 
-  // Enquanto o Lume trabalha, a tela acompanha: cada etapa nova fica à vista.
+  // Enquanto a Meza trabalha, a tela acompanha: cada etapa nova fica à vista.
   useEffect(() => {
     if (carregando) fim.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [carregando, passos.length]);

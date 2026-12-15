@@ -122,7 +122,7 @@ export function EditorDaProposta({
             </span>
           </label>
           <p className="nota">
-            {entradaTxt === null || !entradaMexida ? 'Entrada sugerida pelo Lume: a maior que cabe no mês. ' : 'Você escolheu a entrada. '}
+            {entradaTxt === null || !entradaMexida ? 'Entrada sugerida pela Meza: a maior que cabe no mês. ' : 'Você escolheu a entrada. '}
             {entradaTxt !== null && entradaTxt !== mascaraMoeda(String(sugerida)) && (
               <button type="button" className="link" disabled={ocupado} onClick={() => { setEntradaMexida(false); setEntradaTxt(null); }}>Voltar à sugerida ({brl(sugerida)})</button>
             )}

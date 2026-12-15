@@ -5,7 +5,7 @@ import type { Acordo, EstadoCaso } from '../src/agent/estado';
 import { caixaLivre, limite } from '../src/core/cash';
 import { caixaDaOnda } from '../src/core/negociacao';
 import { ROTULO_VIA, ehParceiro } from '../src/core/parceiros';
-import { DATA_DA_SIMULACAO, dataBR, situacaoDoVencimento, totalDasContas } from '../src/core/retrato';
+import { DATA_DA_SIMULACAO, dataBR, situacaoDoVencimento } from '../src/core/retrato';
 import { CartaoDeOrigem } from './origem';
 import { brl, brlCurto, maiuscula } from './util';
 
@@ -148,7 +148,7 @@ export function ConteudoNumero({ q, e, ajustar }: { q: QualNumero; e: EstadoCaso
             </ul>
           </li>
         </ol>
-        <p className="nota">Venda que acontece uma vez só (por exemplo, a de um equipamento usado) não entra: ela não se repete todo mês.{e.retrato ? ` O saldo nas contas (${brl(totalDasContas(e.retrato.contas))}) também não entra: saldo não é caixa livre.` : ''}</p>
+        <p className="nota">Venda que acontece uma vez só (por exemplo, a de um equipamento usado) não entra: ela não se repete todo mês.</p>
         <button type="button" className="link" onClick={() => ajustar('caixa')}>Mudar algum valor</button>
       </>
     );

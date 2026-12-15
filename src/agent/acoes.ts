@@ -4,7 +4,7 @@ import { CategoriaIdSchema, RespostaCoberturaSchema, categoria, dividaDaCobertur
 import { Proveniencia } from '../core/guardian';
 import { formatarBRL, reais, type Cents } from '../core/money';
 import { DETALHE_OBJETIVO, ObjetivoSchema, ROTULO_OBJETIVO, type Objetivo } from '../core/objetivo';
-import { RESPONSAVEL, dataBR, diasEntre, DATA_DA_SIMULACAO, totalDasContas, situacaoDoVencimento } from '../core/retrato';
+import { RESPONSAVEL, dataBR, diasEntre, DATA_DA_SIMULACAO, situacaoDoVencimento } from '../core/retrato';
 import { CAIXA_DO_RETRATO, CONTAS_DONA_MARIA, dividasDoRetrato } from '../fixtures/retrato';
 import { TodosFalharam } from './compat';
 import { cnpjSinteticoDe, cnpjValido, conferirFavorecido, consultarCnpjSimulado, formatarCnpj, soDigitos } from '../core/cnpj';
@@ -414,7 +414,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       pt: [
         `**${propostas.length === 1 ? 'Mandei a proposta' : 'Mandei as propostas'} (simulado)**`,
         `• ${listaE(nomesEnviados)} ${nomesEnviados.length === 1 ? 'recebeu' : 'receberam'} a proposta agora.`,
-        ...(nomesDiretos.length > 0 ? ['', '**Sem proposta (fora da Serasa)**', `• ${listaE(nomesDiretos)}. ${nomesDiretos.length === 1 ? 'Esse credor não está na Serasa' : 'Esses credores não estão na Serasa'}, então não mandei nada. Você paga direto, e o valor fica reservado no seu caixa.`] : []),
+        ...(nomesDiretos.length > 0 ? ['', '**Sem proposta (fora da Serasa)**', `• ${listaE(nomesDiretos)}. ${nomesDiretos.length === 1 ? 'Esse credor não está na Serasa' : 'Esses credores não estão na Serasa'}, então **não mandei nada**. Você paga direto, e o valor fica reservado no seu caixa.`] : []),
         '',
         '**E agora?**',
         '• Os credores respondem depois, não na hora.',
@@ -586,13 +586,9 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       const dias = diasEntre(DATA_DA_SIMULACAO, x.prazoDuro!.data);
       return `${x.credorNome}, com ${x.prazoDuro!.motivo} em ${dataBR(x.prazoDuro!.data)}${dias >= 0 ? ` (faltam ${dias} dias)` : ' (o prazo já passou)'}`;
     });
-    const saldo = totalDasContas(estado.retrato.contas);
     const nDiv = estado.dividas.length;
     resposta = [
       'Conectei os seus bancos pelo Open Finance (simulado).',
-      '',
-      '**O que você tem hoje**',
-      `• ${estado.retrato.contas.length} contas, ${formatarBRL(saldo)} de saldo no total. É dinheiro parado, não o que sobra para pagar dívida.`,
       '',
       '**Quanto cabe por mês**',
       `• Caixa livre: ${formatarBRL(cx)}. É o que sobra depois das contas essenciais e das parcelas que você já paga (${formatarBRL(estado.caixa.parcelasEmCurso)}).`,
@@ -1001,7 +997,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       '',
       pelaSerasa.length > 0 ? `**Negocio pela Serasa** (${pelaSerasa.length}, ${somar(pelaSerasa)})\n${nomes(pelaSerasa)}. A proposta vai para a fila de cada credor parceiro.` : '',
       pelaSerasa.length > 0 && foraDela.length > 0 ? '' : '',
-      foraDela.length > 0 ? `**Fora da Serasa** (${foraDela.length}, ${somar(foraDela)})\n${nomes(foraDela)}. Não mando proposta a esses credores. Você paga direto, no seu tempo.` : '',
+      foraDela.length > 0 ? `**Fora da Serasa** (${foraDela.length}, ${somar(foraDela)})\n${nomes(foraDela)}.\n**${foraDela.length === 1 ? 'Não mando proposta a esse credor.' : 'Não mando proposta a esses credores.'}** Você paga direto, no seu tempo.` : '',
       '',
       '**Por onde começamos?** O que você escolher pesa mais para decidir quem recebe primeiro:',
       `• ${ROTULO_OBJETIVO.evitar_corte}: ${DETALHE_OBJETIVO.evitar_corte.toLowerCase()}`,
@@ -1243,7 +1239,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     const nDiv = estado.dividas.length;
     resposta = [
       `**Mês ${estado.onda}: recomecei com os números atualizados (simulado)**`,
-      ...(estado.retrato ? [`• Puxei de novo as suas contas: ${estado.retrato.contas.length} ${estado.retrato.contas.length === 1 ? 'conta' : 'contas'}, ${formatarBRL(totalDasContas(estado.retrato.contas))} de saldo.`] : []),
+      ...(estado.retrato ? ['• Puxei de novo as suas contas pelo Open Finance.'] : []),
       `• Caixa livre do mês: ${formatarBRL(cxMes)}, já com as parcelas dos acordos. Uso até ${formatarBRL(limMes)}.`,
       '',
       '**Vence este mês**',

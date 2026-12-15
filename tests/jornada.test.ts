@@ -81,7 +81,7 @@ describe('objetivo do dono e as 2 sugestões', () => {
   it('o "porquê" é escrito pelo código, sem travessão, e a alternativa diz a troca', () => {
     const s = escolherSugestoes(tres, 'evitar_corte');
     const m = motivosDasSugestoes(tres, s, 'evitar_corte', [{ credorNome: 'Enel', prazoDuro: { data: '2026-12-28', motivo: 'corte' }, critica: false }]);
-    expect(m.prazo_primeiro).toContain('Como você quer não parar o negócio');
+    expect(m.prazo_primeiro).toContain('Como você quer evitar cortes primeiro');
     expect(m.prazo_primeiro).toContain('Enel');
     expect(m.menor_custo).toContain('a menos de juros');
     for (const t of Object.values(m)) expect(t).not.toMatch(/[—–]/);
@@ -193,7 +193,7 @@ describe('objetivo: o agente monta as 2 sugestões', () => {
     expect(p.sugestoes.length).toBeLessThanOrEqual(2);
     expect(p.sugestoes[0]).toBe('prazo_primeiro');
     expect(p.motivos.prazo_primeiro).toContain('Enel');
-    expect(r.resposta).toContain('vou pesar mais em "não parar o negócio"');
+    expect(r.resposta).toContain('vou pesar mais em "evitar cortes primeiro"');
     expect(r.resposta).toContain('Confira a proposta abaixo');
     expect(r.resposta).not.toMatch(/[—–]/);
     // a regra de ouro continua valendo: a soma das ofertas do cenário recomendado cabe no limite

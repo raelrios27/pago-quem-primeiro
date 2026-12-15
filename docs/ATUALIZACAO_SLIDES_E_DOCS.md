@@ -109,6 +109,13 @@ Acrescentar: modelo de taxa em fases e a hipótese do percentual; credor com por
 - Documento de produto: trocar "mudar proposta" por "ver acordos e cancelar um ou mais, com aviso ao credor"; "Avançar o mês" recomeça o processo (reconecta, refaz o caixa, mostra o que vence e reabre o levantamento) sem apagar a conversa; "limpar o chat" zera tudo.
 - Roteiro da demo: depois de enviar, tocar em "Ver acordos", marcar uma proposta, cancelar e mostrar o aviso ao credor e o limite devolvido; depois seguir com a outra, fechar, pagar e avançar o mês para mostrar o recomeço.
 
+## Ajustes de 15/12 às 20:50 (nome Meza, saldo fora, objetivo renomeado, plano de aviso ao devedor): vale para todos os slides, documento de produto, roteiro da demo e registro de IA
+
+- Todos os slides, o documento de produto e o roteiro: o agente se chama **Meza** (não "Lume"). A linha "o agente tem nome (Lume)" do bloco de 14:17 fica substituída. Razão do nome para o pitch: a mesa de negociação, o intermédio entre a devedora e o credor.
+- Slide 4 (a solução) e prints: o texto de conexão não mostra mais o saldo das contas; o objetivo se chama "Evitar cortes primeiro"; em "Fora da Serasa" a frase "Não mando proposta a esses credores" vem em destaque. Refazer prints só na versão final.
+- Slides 7 e 8 (escala e riscos, próximos passos) e visão de escala: acrescentar o aviso à devedora por e-mail e push quando o credor responde (aceita, contraproposta ou recusa), com link que abre o chat já mostrando as respostas. É plano de produção, não está na POC. Detalhe em `docs/SPEC.md`, seção 17, item 11. Cuidado para dizer "desenho", não "feito".
+- Documento de produto: no pós-envio, dizer que na POC a devedora pergunta se alguém respondeu e que no produto ela é avisada.
+
 ## Antes de entregar (lembrete)
 
 - Rodar os evals 4, 5 e 6 uma vez, no fim, na produção, e colar só o JSON. Atualizar `docs/EVALS.md` com o resultado.

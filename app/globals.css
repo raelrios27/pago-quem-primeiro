@@ -347,7 +347,7 @@ input, select, textarea { background: var(--papel); }
 .outro-n { margin-top: 8px; }
 .outro-n input { width: 100%; min-height: 44px; border: 1px solid var(--linha); border-radius: 12px; padding: 9px 12px; font-size: 16px; color: var(--tinta); }
 
-/* O Lume trabalhando: passo a passo calmo, uma linha do tempo. Só transform e opacity se movem (leve em celular). */
+/* A Meza trabalhando: passo a passo calmo, uma linha do tempo. Só transform e opacity se movem (leve em celular). */
 .lume-passos-card { padding: 14px 16px 14px; background: var(--papel); border: 1px solid var(--linha); border-radius: var(--raio); box-shadow: var(--sombra); animation: aparece 0.25s ease both; scroll-margin-bottom: 120px; }
 .lume-cab { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 12px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--suave); }
 .lume-cab .ponto { width: 8px; height: 8px; border-radius: 50%; background: var(--acento); animation: respira 1.8s ease-in-out infinite; }
