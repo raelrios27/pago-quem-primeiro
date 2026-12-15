@@ -55,6 +55,15 @@ Acrescentar: modelo de taxa em fases e a hipótese do percentual; credor com por
 - Roteiro da demo (sugestão, ensaiar com cronômetro, a jornada ficou mais longa): conectar; "Procurar no meu e-mail"; mostrar o golpe barrado; "Adicionar 4 contas"; foto do caderno (mostrar a dona Nair com valor borrado: o agente pergunta, não inventa); objetivo; 2 sugestões; mandar propostas.
 - Registro de IA (entregável 4): novo prompt do Leitor de documentos; exemplo bom de o código corrigir o modelo (valor ou data que não está no e-mail é descartado, `tests/importacao.test.ts`). Documento de produto: se citar as fontes de dívida, trocar "só Open Finance" por "Open Finance, e-mail e foto". Visão de escala: acrescentar o parágrafo de privacidade acima, mantendo 1 página.
 
+## Nome do agente, três linhas, anexos e conta na mão (15/12, 15:15): vale para slides 4 a 6, roteiro e registro de IA
+
+- Slide 4 (a solução) e demo: o agente tem nome (**Lume**). Depois do banco, o agente oferece quatro caminhos para completar a lista: Manual, Procurar no meu e-mail, Anexar cobrança (foto do caderno ou boleto em PDF) e seguir. Quando o valor de uma conta não dá para ler (a Dona Nair do caderno), o agente **não inventa**: guarda o que leu e a dona completa em um formulário já preenchido. A pergunta-chave virou três linhas (Não parar o negócio, Menos credores, Parar o acúmulo de juros) e a tela mostra **uma proposta** da linha escolhida.
+- Slide 5 (como foi construído): se o modelo não responde, o código lê sozinho o que tem forma fixa e a tela diz "Leitura por regras". É um bom exemplo de degradação segura (G3 continua conferindo cada número). Atualizar também o número de testes (498 após esta leva) e o nome da ferramenta `ler_anexo`.
+- Slide 6 (hipótese, métrica, aprendizados): a conta recorrente é uma hipótese a medir (quantas contas a dona marca como recorrente e quantas voltam com valor diferente). O CNPJ opcional é a ponte para trazer o credor para a rede.
+- Slide 7 (escala e riscos): arquivo real (foto e PDF) exige OCR e leitura de PDF por modelo com visão, aviso de dado pessoal e retenção curta; PDF com senha fica fora (o boleto tem de ser sem senha).
+- Roteiro da demo (sugestão, ensaiar com cronômetro): conectar; "Procurar no meu e-mail" e o golpe barrado; "Anexar cobrança" com a foto do caderno; "Completar Dona Nair" com o valor e a marca de recorrente; "Anexar cobrança" com o boleto em PDF; "Está completo, pode continuar"; escolher "Menos credores" ou "Não parar o negócio"; "Mudar" um credor; mandar as propostas.
+- Registro de IA (entregável 4): o Leitor de documentos agora também extrai o CNPJ quando está escrito (o código descarta CNPJ que não esteja no texto) e a saída do modelo é lida de forma tolerante, com a conferência de código no final. Documento de produto: trocar "e-mail e foto" por "e-mail, foto e PDF" e mencionar a conta manual. Visão de escala: sem mudança.
+
 ## Antes de entregar (lembrete)
 
 - Rodar os evals 4, 5 e 6 uma vez, no fim, na produção, e colar só o JSON. Atualizar `docs/EVALS.md` com o resultado.

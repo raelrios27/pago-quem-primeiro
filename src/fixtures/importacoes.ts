@@ -1,13 +1,14 @@
+import { cnpjSinteticoDe, formatarCnpj } from '../core/cnpj';
 import { DATA_DA_SIMULACAO } from '../core/retrato';
 
-// Documentos SINTÉTICOS que o agente lê além do banco: uma caixa de entrada de exemplo e duas fotos de exemplo.
+// Documentos SINTÉTICOS que o agente lê além do banco: uma caixa de entrada de exemplo, a foto de um caderno e um boleto em PDF.
 // Nomes, endereços e valores são fictícios (domínio .example não existe). Nada vem de gente de verdade.
-// A foto é simulada: o que está aqui é o texto que um leitor de imagem (OCR) devolveria. Ler imagem de verdade fica para a próxima fase.
+// A foto e o PDF são simulados: o que está aqui é o texto que um leitor de imagem (OCR) ou de PDF devolveria. Ler arquivo de verdade fica para a próxima fase.
 
 export interface Documento {
   id: string;
-  origem: 'email' | 'foto';
-  titulo: string; // assunto do e-mail ou nome da foto
+  origem: 'email' | 'foto' | 'pdf';
+  titulo: string; // assunto do e-mail ou nome do arquivo
   de: string; // quem mandou (nome)
   endereco?: string; // endereço do remetente, só para e-mail
   data: string; // AAAA-MM-DD
@@ -120,14 +121,17 @@ Dona Nair (ovos da granja): ficou pendente, R$ 3?0,00 (número borrado)
 Zé das Embalagens (caixas de presente): R$ 215,00. Combinei pagar até 20/12/2026`,
 };
 
-export const FOTO_BOLETO_EXEMPLO: Documento = {
+const CNPJ_DOCE_MEL = formatarCnpj(cnpjSinteticoDe('Distribuidora Doce Mel'));
+
+export const BOLETO_PDF_EXEMPLO: Documento = {
   id: 'f2',
-  origem: 'foto',
-  titulo: 'Foto de um boleto de fornecedor',
-  de: 'Foto enviada por você (exemplo)',
+  origem: 'pdf',
+  titulo: 'boleto-doce-mel-nota-4821.pdf',
+  de: 'Arquivo enviado por você (exemplo)',
   data: DATA_DA_SIMULACAO,
   texto: `BOLETO BANCÁRIO
 Beneficiário: Distribuidora Doce Mel Ltda
+CNPJ do beneficiário: ${CNPJ_DOCE_MEL}
 Pagador: Confeitaria da Dona Maria
 Referência: açúcar, chocolate e embalagens (nota 4821)
 Vencimento: 10/12/2026
@@ -135,4 +139,4 @@ Valor do documento: R$ 1.540,00
 Após o vencimento: multa de 2% e juros de 1% ao mês`,
 };
 
-export const FOTOS_EXEMPLO = { caderno: FOTO_CADERNO_EXEMPLO, boleto: FOTO_BOLETO_EXEMPLO } as const;
+export const ANEXOS_EXEMPLO = { caderno: FOTO_CADERNO_EXEMPLO, boleto_pdf: BOLETO_PDF_EXEMPLO } as const;

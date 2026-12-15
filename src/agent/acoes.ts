@@ -3,19 +3,19 @@ import { caixaLivre, limite } from '../core/cash';
 import { CategoriaIdSchema, RespostaCoberturaSchema, categoria, dividaDaCobertura, dividasDaCategoria } from '../core/cobertura';
 import { Proveniencia } from '../core/guardian';
 import { formatarBRL, reais, type Cents } from '../core/money';
-import { ObjetivoSchema, ROTULO_OBJETIVO, type Objetivo } from '../core/objetivo';
+import { DETALHE_OBJETIVO, ObjetivoSchema, ROTULO_OBJETIVO, type Objetivo } from '../core/objetivo';
 import { RESPONSAVEL, dataBR, diasEntre, DATA_DA_SIMULACAO, totalDasContas, situacaoDoVencimento } from '../core/retrato';
 import { CAIXA_DO_RETRATO, CONTAS_DONA_MARIA, dividasDoRetrato } from '../fixtures/retrato';
 import { TodosFalharam } from './compat';
-import { cnpjSinteticoDe, conferirFavorecido, consultarCnpjSimulado, formatarCnpj } from '../core/cnpj';
+import { cnpjSinteticoDe, cnpjValido, conferirFavorecido, consultarCnpjSimulado, formatarCnpj, soDigitos } from '../core/cnpj';
 import { ROTULO_FAIXA, faixaDaOferta, ofertaAjustada } from '../core/ajuste';
 import { ofertaPorTotal } from '../core/proposta';
 import { caixaDaOnda, conferirOferta, decidirCredor, paraOferta, type OfertaSimples } from '../core/negociacao';
 import { descreverOferta } from '../core/resumo';
-import type { Divida, Idioma } from '../core/types';
+import { DividaSchema, TipoCredorSchema, type Divida, type Idioma } from '../core/types';
 import { cabeNoLimite, desembolsoPorMes } from '../core/wave';
 import { ROTULO_TAXA, dividirPagamento } from '../core/taxa';
-import { EstadoCasoSchema, type EstadoCaso, type OfertaVisivelSchema, type OrigemImportacao, type PlanoVisivel, type PropostaVisivel } from './estado';
+import { EstadoCasoSchema, type ContaIncompleta, type EstadoCaso, type OfertaVisivelSchema, type OrigemImportacao, type PlanoVisivel, type PropostaVisivel } from './estado';
 import { planejar } from './estrategista';
 import type { ClienteLLM } from './llm';
 import type { Deps } from './ferramentas';
@@ -23,8 +23,7 @@ import type { CtxAgente } from './loop';
 import { redigirCartas, descreverOfertaNoIdioma } from './redator';
 import { consultarCnpjBrasilApi } from './receita';
 import { lerDocumentos } from './importacao';
-import { mesmoCredor } from './leitor';
-import { SaidaInvalida } from './subagente';
+import { mesmoCredor, slug } from './leitor';
 import { usarFerramenta } from './loop';
 import type { Documento } from '../fixtures/importacoes';
 import { Trilha, type Evento, type ResumoTurno } from './trilha';
@@ -84,7 +83,23 @@ export const AcaoSchema = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('objetivo'), objetivo: ObjetivoSchema }),
   // Levantamento além do banco (tudo simulado e com confirmação): o agente lê o e-mail ou uma foto de exemplo e propõe contas novas.
   z.object({ tipo: z.literal('ler_email') }),
-  z.object({ tipo: z.literal('ler_foto'), exemplo: z.enum(['caderno', 'boleto']) }),
+  z.object({ tipo: z.literal('ler_anexo'), exemplo: z.enum(['caderno', 'boleto_pdf']) }),
+  // Conta lançada na mão, ou completada: com `indice`, parte do que o agente já leu (conta sem valor legível).
+  z.object({
+    tipo: z.literal('adicionar_conta'),
+    indice: z.number().int().min(0).max(9).optional(),
+    credorNome: z.string().trim().min(1).max(80),
+    descricao: z.string().trim().max(120).optional(),
+    valorReais: z.number().positive().max(10_000_000),
+    vencimento: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+    taxaMesPct: z.number().min(0).max(100).nullable().optional(),
+    credorDoc: z.string().trim().max(24).nullable().optional(),
+    tipoCredor: TipoCredorSchema.optional(),
+    recorrente: z.boolean().optional(),
+  }),
+  // Só abrem uma tela no aparelho (o cliente intercepta). O servidor recusa se chegarem aqui.
+  z.object({ tipo: z.literal('abrir_anexar') }),
+  z.object({ tipo: z.literal('abrir_conta_manual'), indice: z.number().int().min(0).max(9).optional() }),
   z.object({ tipo: z.literal('confirmar_importacao') }),
   z.object({ tipo: z.literal('descartar_importacao') }),
   z.object({ tipo: z.literal('fechar_levantamento') }),
@@ -92,7 +107,15 @@ export const AcaoSchema = z.discriminatedUnion('tipo', [
 export type Acao = z.infer<typeof AcaoSchema>;
 
 // Recusa por regra de negócio: a mensagem é para o dono, em linguagem simples, e o estado não muda.
-export class AcaoRecusada extends Error {}
+// Pode levar botões: o erro aparece no chat com os caminhos para tentar de novo ou seguir de outro jeito.
+export class AcaoRecusada extends Error {
+  constructor(
+    mensagem: string,
+    readonly botoes?: BotaoSugerido[],
+  ) {
+    super(mensagem);
+  }
+}
 
 export interface EntradaAcao {
   estado: unknown;
@@ -192,20 +215,30 @@ async function atualizarSugestoes(ctx: CtxAgente, estado: EstadoCaso): Promise<s
   return ` Atualizei as sugestões com o novo caixa: o limite do mês agora é ${formatarBRL(pr.limite)}.`;
 }
 
-const BOTOES_OBJETIVO: BotaoSugerido[] = (['evitar_corte', 'menor_custo', 'menos_credores', 'decidir_por_mim'] as const).map((o) => ({ rotulo: ROTULO_OBJETIVO[o], acao: { tipo: 'objetivo', objetivo: o } }));
+const BOTOES_OBJETIVO: BotaoSugerido[] = (['evitar_corte', 'menos_credores', 'menor_custo', 'decidir_por_mim'] as const).map((o) => ({ rotulo: ROTULO_OBJETIVO[o], acao: { tipo: 'objetivo', objetivo: o } }));
 
-const ROTULO_ORIGEM: Record<OrigemImportacao, string> = { email: 'Procurar no meu e-mail (simulado)', foto_caderno: 'Foto do meu caderno (exemplo)', foto_boleto: 'Foto de um boleto (exemplo)' };
-const ACAO_DA_ORIGEM: Record<OrigemImportacao, Acao> = { email: { tipo: 'ler_email' }, foto_caderno: { tipo: 'ler_foto', exemplo: 'caderno' }, foto_boleto: { tipo: 'ler_foto', exemplo: 'boleto' } };
-const TITULO_ORIGEM: Record<OrigemImportacao, string> = { email: 'o seu e-mail', foto_caderno: 'a foto do caderno', foto_boleto: 'a foto do boleto' };
+type OrigemLida = Exclude<OrigemImportacao, 'recorrente'>;
+const TITULO_ORIGEM: Record<OrigemLida, string> = { email: 'o seu e-mail', caderno: 'a foto do caderno', boleto_pdf: 'o boleto em PDF' };
+const ACAO_DA_ORIGEM: Record<OrigemLida, Acao> = { email: { tipo: 'ler_email' }, caderno: { tipo: 'ler_anexo', exemplo: 'caderno' }, boleto_pdf: { tipo: 'ler_anexo', exemplo: 'boleto_pdf' } };
 
-// O que ainda dá para a dona pedir ao agente ler, mais a saída "pode seguir".
+// Como a dona complementa o que o banco mostrou, nesta ordem: na mão, e-mail, anexo, ou seguir.
 function botoesDoLevantamento(estado: EstadoCaso): BotaoSugerido[] {
-  const faltam = (['email', 'foto_caderno', 'foto_boleto'] as const).filter((o) => !estado.importacoesFeitas.includes(o));
-  return [
-    ...faltam.map((o) => ({ rotulo: ROTULO_ORIGEM[o], acao: ACAO_DA_ORIGEM[o] })),
-    { rotulo: estado.importacoesFeitas.length > 0 ? 'Está completo, continuar' : 'Não preciso, continuar', acao: { tipo: 'fechar_levantamento' } as Acao },
-  ];
+  const lista: BotaoSugerido[] = [{ rotulo: 'Manual', acao: { tipo: 'abrir_conta_manual' } }];
+  if (!estado.importacoesFeitas.includes('email')) lista.push({ rotulo: 'Procurar no meu e-mail', acao: { tipo: 'ler_email' } });
+  if (!estado.importacoesFeitas.includes('caderno') || !estado.importacoesFeitas.includes('boleto_pdf')) lista.push({ rotulo: 'Anexar cobrança', acao: { tipo: 'abrir_anexar' } });
+  lista.push({ rotulo: estado.importacoesFeitas.length > 0 ? 'Está completo, pode continuar' : 'Não preciso, pode continuar', acao: { tipo: 'fechar_levantamento' } });
+  return lista;
 }
+
+// Contas que o agente achou mas não conseguiu fechar: um botão para completar cada uma, e a saída "agora não".
+function botoesDeCompletar(estado: EstadoCaso): BotaoSugerido[] {
+  const inc = estado.importacao?.incompletas ?? [];
+  return [...inc.slice(0, 3).map((x, k) => ({ rotulo: `Completar ${x.credorNome}`, acao: { tipo: 'abrir_conta_manual', indice: k } as Acao })), { rotulo: 'Agora não', acao: { tipo: 'descartar_importacao' } as Acao }];
+}
+
+// Erro de leitura com saída no chat: tentar de novo e os outros caminhos de sempre.
+const recusaDaLeitura = (msg: string, estado: EstadoCaso, repetir?: Acao) =>
+  new AcaoRecusada(msg, [...(repetir ? [{ rotulo: 'Tentar de novo', acao: repetir }] : []), ...botoesDoLevantamento(estado)]);
 
 const mesmoCredorEValor = (a: Divida, b: Divida) => a.principal === b.principal && mesmoCredor(a.credorNome, b.credorNome);
 const nContas = (k: number) => `${k} ${k === 1 ? 'conta' : 'contas'}`;
@@ -425,12 +458,16 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     });
     const saldo = totalDasContas(estado.retrato.contas);
     resposta = [
-      'Conectei o seu banco pelo Open Finance (simulado). Puxei:',
+      'Conectei os seus bancos pelo Open Finance. Puxei:',
       `• ${estado.retrato.contas.length} contas, com ${formatarBRL(saldo)} de saldo no total`,
       `• entradas e saídas dos últimos 3 meses: sobram ${formatarBRL(cx)} por mês e eu uso até ${formatarBRL(lim)}`,
       `• as parcelas que você já paga: ${formatarBRL(estado.caixa.parcelasEmCurso)} por mês`,
       `• ${estado.dividas.length} ${estado.dividas.length === 1 ? 'dívida que o banco já conhece' : 'dívidas que o banco já conhece'}: ${formatarBRL(total)} no total${urgentes.length > 0 ? `. A mais urgente: ${urgentes[0]}` : ''}`,
-      'Conta de consumo, boleto e caderno nem sempre passam pelo banco. Quer que eu procure o que falta?',
+      'Nem tudo passa pelo banco: conta de consumo, boleto e caderninho muitas vezes ficam de fora. Para não faltar nada, você pode:',
+      '• lançar uma conta na mão;',
+      '• deixar eu procurar cobranças no seu e-mail;',
+      '• anexar uma cobrança: pode ser qualquer coisa, como um boleto em PDF, a foto do caderno ou anotações.',
+      'Ou, se já está tudo aí, é só continuar.',
     ].join('\n');
     botoes = botoesDoLevantamento(estado);
   } else if (acao.tipo === 'editar_caixa') {
@@ -488,60 +525,119 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     estado.plano = pr.visivel;
     trilha.emitir({ tipo: 'plan', plano: pr.visivel });
     const pl = pr.visivel;
-    const linhas = pl.sugestoes.map((id, k) => `${k + 1}) ${NOME_CENARIO[id]}${k === 0 ? ' (recomendada)' : ''}: ${pl.motivos[id] ?? ''}`);
-    const abertura = acao.objetivo === 'decidir_por_mim' ? 'Combinado, eu decido.' : `Entendi: o mais importante para você é ${ROTULO_OBJETIVO[acao.objetivo].toLowerCase()}.`;
-    const jeitos = pl.sugestoes.length > 1 ? 'Montei 2 jeitos de pagar para você comparar.' : 'Pelo seu caixa deste mês, só existe um jeito de pagar.';
-    resposta = `${abertura}\n${jeitos} Os valores são calculados, não chutados, e já cabem no seu limite. Nada foi enviado ainda.`;
-  } else if (acao.tipo === 'ler_email' || acao.tipo === 'ler_foto') {
-    // Leitura simulada de documentos de exemplo. O modelo lê; o código confere; nada entra no caso sem a confirmação da dona.
-    const origem: OrigemImportacao = acao.tipo === 'ler_email' ? 'email' : acao.exemplo === 'caderno' ? 'foto_caderno' : 'foto_boleto';
-    if (!estado.retrato) throw new AcaoRecusada('Primeiro conecte as suas contas. Depois eu procuro o que falta.');
+    const abertura = acao.objetivo === 'decidir_por_mim' ? 'Combinado, eu decido.' : `Combinado: vou pesar mais em "${ROTULO_OBJETIVO[acao.objetivo].toLowerCase()}". Os prazos duros e o seu limite continuam valendo.`;
+    resposta = `${abertura}\n${pl.motivos[pl.recomendado] ?? ''}\nÉ uma proposta para você conferir: você pode mudar o valor de cada credor antes de mandar. Nada foi enviado ainda.`;
+  } else if (acao.tipo === 'ler_email' || acao.tipo === 'ler_anexo') {
+    // Leitura simulada de documentos de exemplo. O modelo lê (ou, sem modelo, o código lê o que tem forma fixa); o código confere;
+    // nada entra no caso sem a confirmação da dona.
+    const origem: OrigemLida = acao.tipo === 'ler_email' ? 'email' : acao.exemplo;
+    const repetir: Acao = ACAO_DA_ORIGEM[origem];
+    if (!estado.retrato) throw new AcaoRecusada('Primeiro conecte os seus bancos. Depois eu procuro o que falta.');
     if (estado.negociacao) throw new AcaoRecusada('Há uma negociação aberta. Feche a onda ou volte ao plano antes de acrescentar dívidas.');
-    if (estado.importacoesFeitas.includes(origem)) throw new AcaoRecusada(`Eu já li ${TITULO_ORIGEM[origem]} neste caso.`);
+    if (estado.importacao) throw recusaDaLeitura('Antes, diga se eu adiciono as contas que já achei.', estado);
+    if (estado.importacoesFeitas.includes(origem)) throw recusaDaLeitura(`Eu já li ${TITULO_ORIGEM[origem]} neste caso.`, estado);
     let docs: Documento[];
-    if (acao.tipo === 'ler_email') {
-      docs = ((await usarFerramenta(ctx, 'leitor', 'ler_caixa_de_entrada', {})).dados as { emails: Documento[] }).emails;
-    } else {
-      docs = [((await usarFerramenta(ctx, 'leitor', 'ler_foto', { exemplo: acao.exemplo })).dados as { documento: Documento }).documento];
-    }
     let r;
     try {
+      if (acao.tipo === 'ler_email') {
+        docs = ((await usarFerramenta(ctx, 'leitor', 'ler_caixa_de_entrada', {})).dados as { emails: Documento[] }).emails;
+      } else {
+        docs = [((await usarFerramenta(ctx, 'leitor', 'ler_anexo', { exemplo: acao.exemplo })).dados as { documento: Documento }).documento];
+      }
       r = await lerDocumentos(ctx, docs, estado.dividas);
     } catch (e) {
-      if (e instanceof TodosFalharam || e instanceof SaidaInvalida) {
-        throw new AcaoRecusada('Não consegui ler agora: os modelos de IA não responderam direito. Nada foi adicionado. Tente de novo em instantes, ou use "Falta alguma dívida?" para lançar na mão.');
-      }
-      throw e;
+      if (e instanceof AcaoRecusada) throw e;
+      // Qualquer outra falha na leitura: nada entra no caso e a dona tem como tentar de novo ou seguir de outro jeito.
+      throw recusaDaLeitura('Não consegui ler agora. Nada foi adicionado. Você pode tentar de novo, lançar a conta na mão ou seguir.', estado, repetir);
     }
-    estado.importacao = { origem, itens: r.itens, ignorados: r.ignorados, repetidas: r.repetidas, duvidas: r.duvidas, leitura: docs.map((x) => ({ titulo: x.titulo, de: x.endereco ? `${x.de} <${x.endereco}>` : x.de, texto: x.texto })) };
-    trilha.emitir({ tipo: 'tool_result', agente: 'leitor', ferramenta: 'propor_contas', resultado: { origem, achei: r.itens.map((x) => x.credorNome), repetidas: r.repetidas, ignorados: r.ignorados.length, duvidas: r.duvidas.length }, origem: 'codigo', ms: 0 });
+    estado.importacao = { origem, itens: r.itens, ignorados: r.ignorados, repetidas: r.repetidas, duvidas: r.duvidas, incompletas: r.incompletas, modo: r.modo, leitura: docs.map((x) => ({ titulo: x.titulo, de: x.endereco ? `${x.de} <${x.endereco}>` : x.de, texto: x.texto })) };
+    trilha.emitir({ tipo: 'tool_result', agente: 'leitor', ferramenta: 'propor_contas', resultado: { origem, modo: r.modo, achei: r.itens.map((x) => x.credorNome), repetidas: r.repetidas, ignorados: r.ignorados.length, semValor: r.incompletas.map((x) => x.credorNome) }, origem: 'codigo', ms: 0 });
     const soma = r.itens.reduce((t, x) => t + x.principal, 0);
     const o = (k: number, um: string, varios: string) => `${k} ${k === 1 ? um : varios}`;
     const ignoradosSuspeitos = r.ignorados.filter((x) => x.suspeito).length;
     const ignoradosOutros = r.ignorados.length - ignoradosSuspeitos;
     const notas = [
+      r.modo === 'regras' ? 'Os modelos de IA não responderam agora, então li só o que tem forma fixa (valor, data e juros). Confira com atenção.' : '',
       r.repetidas.length > 0 ? `Já estava na lista, não repeti: ${r.repetidas.join(', ')}.` : '',
       ignoradosSuspeitos > 0 ? `Barrei ${o(ignoradosSuspeitos, 'mensagem suspeita', 'mensagens suspeitas')} (parece golpe).` : '',
       ignoradosOutros > 0 ? `Deixei de fora ${o(ignoradosOutros, 'item que não é cobrança', 'itens que não são cobrança')}.` : '',
-      r.duvidas.length > 0 ? `${o(r.duvidas.length, 'valor que não consegui ler', 'valores que não consegui ler')}: você pode lançar na mão em "Falta alguma dívida?".` : '',
+      r.incompletas.length > 0 ? `${o(r.incompletas.length, 'conta sem valor claro', 'contas sem valor claro')}: ${r.incompletas.map((x) => x.credorNome).join(', ')}. Eu deixo o que li preenchido e você completa o valor.` : '',
     ].filter(Boolean);
-    if (r.itens.length === 0) {
+    const leu = origem === 'email' ? `Li ${docs.length} e-mails da sua caixa de entrada.` : origem === 'caderno' ? 'Li a foto do caderno.' : 'Li o boleto em PDF.';
+    if (r.itens.length === 0 && r.incompletas.length === 0) {
       estado.importacao = null;
       estado.importacoesFeitas = [...estado.importacoesFeitas, origem];
-      resposta = [`Li ${origem === 'email' ? `${docs.length} e-mails` : 'a foto'} e não achei cobrança nova.`, ...notas, 'Quer que eu procure em outro lugar?'].join('\n');
+      resposta = [`${leu} Não achei cobrança nova.`, ...notas, 'Quer complementar de outro jeito?'].join('\n');
       botoes = botoesDoLevantamento(estado);
     } else {
       resposta = [
-        origem === 'email' ? `Li ${docs.length} e-mails da sua caixa de entrada (de exemplo).` : `Li ${origem === 'foto_caderno' ? 'a foto do caderno' : 'a foto do boleto'} (de exemplo, a leitura é simulada).`,
-        `Achei ${o(r.itens.length, 'cobrança nova', 'cobranças novas')}: ${formatarBRL(soma)} no total.`,
+        leu,
+        r.itens.length > 0 ? `Achei ${o(r.itens.length, 'cobrança nova', 'cobranças novas')}: ${formatarBRL(soma)} no total.` : 'Não achei nenhuma cobrança com valor claro.',
         ...notas,
-        'Só entram na sua lista se você confirmar.',
-      ].join('\n');
-      botoes = [
-        { rotulo: `Adicionar ${nContas(r.itens.length)}`, acao: { tipo: 'confirmar_importacao' } },
-        { rotulo: 'Agora não', acao: { tipo: 'descartar_importacao' } },
-      ];
+        r.itens.length > 0 ? 'Só entram na sua lista se você confirmar.' : '',
+      ].filter(Boolean).join('\n');
+      botoes = [...(r.itens.length > 0 ? [{ rotulo: `Adicionar ${nContas(r.itens.length)}`, acao: { tipo: 'confirmar_importacao' } as Acao }] : []), ...botoesDeCompletar(estado)];
     }
+  } else if (acao.tipo === 'abrir_anexar' || acao.tipo === 'abrir_conta_manual') {
+    throw new AcaoRecusada('Esse botão abre uma tela no seu aparelho. Ele não é uma ação do servidor.');
+  } else if (acao.tipo === 'adicionar_conta') {
+    if (estado.negociacao) throw new AcaoRecusada('Há uma negociação aberta. Feche a onda ou volte ao plano antes de acrescentar dívidas.');
+    if (estado.dividas.length >= 30) throw new AcaoRecusada('O caso passaria do máximo de dívidas.');
+    const imp = estado.importacao;
+    const inc = acao.indice !== undefined ? imp?.incompletas[acao.indice] : undefined;
+    if (acao.indice !== undefined && !inc) throw new AcaoRecusada('Essa conta não está mais esperando ser completada.');
+    const nome = acao.credorNome;
+    const principal = reais(acao.valorReais);
+    if (estado.dividas.some((x) => x.principal === principal && mesmoCredor(x.credorNome, nome))) throw new AcaoRecusada(`${nome} com esse valor já está na sua lista.`);
+    const doc = acao.credorDoc?.trim() || null;
+    if (doc && !cnpjValido(doc)) throw new AcaoRecusada('Esse CNPJ não parece válido. Confira os 14 números ou deixe em branco.');
+    const vencimento = acao.vencimento !== undefined ? acao.vencimento : (inc?.vencimento ?? null);
+    const taxa = acao.taxaMesPct !== undefined ? acao.taxaMesPct : (inc?.taxaMesPct ?? null);
+    const descricao = acao.descricao ?? inc?.descricao ?? '';
+    const base = slug(nome + (descricao ? `-${descricao}` : ''));
+    const ids = new Set(estado.dividas.map((x) => x.id));
+    let id = base;
+    for (let n = 2; ids.has(id); n++) id = `${base}-${n}`;
+    const nova = DividaSchema.safeParse({
+      id,
+      credorId: id,
+      credorNome: nome,
+      // Com CNPJ o credor pode entrar na rede; sem CNPJ (fiado, vizinho) o acordo é combinado por fora.
+      tipoCredor: acao.tipoCredor ?? inc?.tipoCredor ?? (doc ? 'fornecedor' : 'informal'),
+      descricao,
+      principal,
+      taxaMes: taxa === null ? null : taxa / 100,
+      selo: 'dita_pelo_dono',
+      prazoDuro: null,
+      critica: false,
+      vencimento,
+      credorDoc: doc ?? inc?.credorDoc ?? null,
+      fonte: inc ? inc.fonte : 'declarada',
+      origemDetalhe: (inc ? `${inc.origemDetalhe.replace(/\.$/, '')}. O valor foi informado por você.` : 'Lançada por você, na mão.').slice(0, 160),
+      recorrente: (acao.recorrente ?? inc?.recorrente) === true ? true : undefined,
+    });
+    if (!nova.success) throw new AcaoRecusada('Não consegui validar essa conta. Confira os campos.');
+    estado.dividas = [...estado.dividas, nova.data];
+    if (imp && inc) {
+      const restantes = imp.incompletas.filter((_, k) => k !== acao.indice);
+      estado.importacao = restantes.length === 0 && imp.itens.length === 0 ? null : { ...imp, incompletas: restantes };
+      if (!estado.importacao) estado.importacoesFeitas = [...new Set([...estado.importacoesFeitas, imp.origem])];
+    }
+    const descartou = estado.plano !== null;
+    estado.plano = null;
+    trilha.emitir({ tipo: 'tool_result', agente: 'dono', ferramenta: 'adicionar_conta', resultado: { credor: nome, valor: formatarBRL(principal), completou: !!inc, recorrente: nova.data.recorrente === true, comCnpj: !!doc }, origem: 'codigo', ms: 0 });
+    const total = estado.dividas.reduce((t, x) => t + x.principal, 0);
+    resposta = [
+      `Adicionei ${nome}: ${formatarBRL(principal)}${vencimento ? `, com vencimento em ${dataBR(vencimento)}` : ''}.`,
+      nova.data.recorrente ? 'Ela se repete todo mês: no mês seguinte eu trago de volta para você só conferir o valor.' : '',
+      `Agora são ${estado.dividas.length} dívidas, ${formatarBRL(total)} no total.`,
+      descartou ? 'Como as dívidas mudaram, o plano anterior caiu.' : '',
+    ].filter(Boolean).join('\n');
+    if (estado.importacao) botoes = [...(estado.importacao.itens.length > 0 ? [{ rotulo: `Adicionar ${nContas(estado.importacao.itens.length)}`, acao: { tipo: 'confirmar_importacao' } as Acao }] : []), ...botoesDeCompletar(estado)];
+    else if (descartou) {
+      resposta += '\nO que pesa mais para você agora?';
+      botoes = BOTOES_OBJETIVO;
+    } else if (estado.retrato) botoes = botoesDoLevantamento(estado);
   } else if (acao.tipo === 'confirmar_importacao') {
     const imp = estado.importacao;
     if (!imp || imp.itens.length === 0) throw new AcaoRecusada('Não há contas esperando a sua confirmação.');
@@ -559,8 +655,12 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       });
     if (novas.length === 0) throw new AcaoRecusada('Essas contas já estão na lista.');
     estado.dividas = [...estado.dividas, ...novas];
-    estado.importacoesFeitas = [...new Set([...estado.importacoesFeitas, imp.origem])];
-    estado.importacao = null;
+    // Se sobrou conta para completar, a leitura continua aberta; senão, esta origem está feita.
+    if (imp.incompletas.length > 0) estado.importacao = { ...imp, itens: [] };
+    else {
+      estado.importacoesFeitas = [...new Set([...estado.importacoesFeitas, imp.origem])];
+      estado.importacao = null;
+    }
     const descartou = estado.plano !== null;
     estado.plano = null;
     trilha.emitir({ tipo: 'tool_result', agente: 'dono', ferramenta: 'confirmar_importacao', resultado: { origem: imp.origem, adicionadas: novas.map((x) => x.credorNome) }, origem: 'codigo', ms: 0 });
@@ -570,9 +670,9 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       `Adicionei ${nContas(novas.length)}. Agora são ${estado.dividas.length} dívidas, ${formatarBRL(total)} no total.`,
       urgente?.prazoDuro ? `${urgente.credorNome} tem prazo duro: ${urgente.prazoDuro.motivo} em ${dataBR(urgente.prazoDuro.data)}.` : '',
       descartou ? 'Como as dívidas mudaram, o plano anterior caiu.' : '',
-      botoesDoLevantamento(estado).length > 1 ? 'Quer que eu procure em mais algum lugar?' : 'Já olhei tudo o que eu sabia olhar.',
+      estado.importacao ? 'Falta completar o valor de ' + estado.importacao.incompletas.map((x) => x.credorNome).join(', ') + '.' : 'Quer complementar de outro jeito?',
     ].filter(Boolean).join('\n');
-    botoes = botoesDoLevantamento(estado);
+    botoes = estado.importacao ? botoesDeCompletar(estado) : botoesDoLevantamento(estado);
   } else if (acao.tipo === 'descartar_importacao') {
     if (!estado.importacao) throw new AcaoRecusada('Não há contas esperando a sua confirmação.');
     estado.importacao = null;
@@ -584,7 +684,13 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     if (estado.importacao) throw new AcaoRecusada('Antes, diga se eu adiciono as contas que achei.');
     const cx = caixaLivre(estado.caixa);
     const total = estado.dividas.reduce((t, x) => t + x.principal, 0);
-    resposta = `Fechado o levantamento: ${estado.dividas.length} dívidas, ${formatarBRL(total)} no total. Eu uso até ${formatarBRL(limite(cx))} por mês.\nO que pesa mais para você agora?`;
+    resposta = [
+      `Fechado o levantamento: ${estado.dividas.length} dívidas, ${formatarBRL(total)} no total. Eu uso até ${formatarBRL(limite(cx))} por mês.`,
+      'Por onde começamos? Nenhuma linha ignora as outras: a que você escolher só pesa mais na hora de decidir quem recebe primeiro. Prazo duro e limite do mês continuam valendo.',
+      `• ${ROTULO_OBJETIVO.evitar_corte}: ${DETALHE_OBJETIVO.evitar_corte.toLowerCase()}.`,
+      `• ${ROTULO_OBJETIVO.menos_credores}: ${DETALHE_OBJETIVO.menos_credores.toLowerCase()}.`,
+      `• ${ROTULO_OBJETIVO.menor_custo}: ${DETALHE_OBJETIVO.menor_custo.toLowerCase()}.`,
+    ].join('\n');
     botoes = BOTOES_OBJETIVO;
   } else if (acao.tipo === 'voltar_ao_plano') {
     if (!estado.negociacao) throw new AcaoRecusada('Não há negociação aberta.');
@@ -601,7 +707,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       const div = estado.dividas.find((x) => x.id === p.dividaId);
       if (!div) throw new AcaoRecusada('A dívida de um acordo não está mais no caso.');
       const rede = div.tipoCredor !== 'informal';
-      const cnpj = cnpjSinteticoDe(div.credorNome);
+      const cnpj = div.credorDoc && cnpjValido(div.credorDoc) ? soDigitos(div.credorDoc) : cnpjSinteticoDe(div.credorNome);
       const semEntrada = p.oferta.entrada === 0;
       estado.acordos.push({
         dividaId: div.id, credor: p.credor, entrada: p.oferta.entrada, parcelas: p.oferta.parcelas, valorParcela: p.oferta.valorParcela, onda: estado.onda,
@@ -738,7 +844,36 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       trilha.emitir({ tipo: 'plan', plano: pr.visivel });
       extra = ` Montei o plano das dívidas que sobraram, com limite de ${formatarBRL(pr.limite)}.`;
     }
-    resposta = `Avancei para o mês ${estado.onda}. ${vencem.length > 0 ? `Vencem: ${vencem.join('; ')}. Marque cada uma como paga ou não paga.` : 'Nenhuma parcela vence neste mês.'}${extra}`;
+    // Conta marcada como "se repete todo mês" e já negociada volta como conta a conferir (só o valor muda). Não entra sozinha.
+    let voltam = '';
+    if (!estado.importacao) {
+      const vistos = new Set<string>();
+      const volta: ContaIncompleta[] = [];
+      for (const x of [...estado.acordos].reverse()) {
+        const dv = x.divida;
+        if (!dv?.recorrente || vistos.has(dv.credorId) || estado.dividas.some((y) => mesmoCredor(y.credorNome, dv.credorNome))) continue;
+        vistos.add(dv.credorId);
+        volta.push({
+          credorNome: dv.credorNome,
+          tipoCredor: dv.tipoCredor,
+          descricao: dv.descricao,
+          vencimento: null,
+          taxaMesPct: dv.taxaMes === null ? null : Math.round(dv.taxaMes * 10000) / 100,
+          credorDoc: dv.credorDoc && cnpjValido(dv.credorDoc) ? dv.credorDoc : null,
+          fonte: dv.fonte ?? 'declarada',
+          origemDetalhe: `Conta que você marcou como recorrente. No mês passado: ${formatarBRL(dv.principal)}.`.slice(0, 160),
+          motivo: 'confira o valor deste mês',
+          ultimoValorReais: dv.principal / 100,
+          recorrente: true,
+        });
+      }
+      if (volta.length > 0) {
+        estado.importacao = { origem: 'recorrente', itens: [], ignorados: [], repetidas: [], duvidas: [], incompletas: volta.slice(0, 10), modo: 'regras', leitura: [] };
+        voltam = ` Contas que se repetem: ${volta.map((v) => `${v.credorNome} (mês passado, ${formatarBRL((v.ultimoValorReais ?? 0) * 100)})`).join(', ')}. Confira o valor deste mês.`;
+        botoes = botoesDeCompletar(estado);
+      }
+    }
+    resposta = `Avancei para o mês ${estado.onda}. ${vencem.length > 0 ? `Vencem: ${vencem.join('; ')}. Marque cada uma como paga ou não paga.` : 'Nenhuma parcela vence neste mês.'}${extra}${voltam}`;
   }
 
   estado.historico = [...estado.historico, { papel: 'agente' as const, texto: resposta }].slice(-20);

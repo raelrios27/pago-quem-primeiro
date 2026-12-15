@@ -48,15 +48,15 @@ h1, h2, h3 { font-family: var(--titulo); margin: 0; line-height: 1.2; text-wrap:
 .menu button:hover { background: var(--fundo); }
 .menu hr { border: 0; border-top: 1px solid var(--linha); margin: 4px 0; width: 100%; }
 
-.numeros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-bottom: 10px; }
-.num { text-align: left; background: var(--papel); border: 1px solid var(--linha); border-radius: 14px; padding: 8px 10px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.numeros { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding-bottom: 10px; } /* Você deve é o número mais longo */
+.num { position: relative; text-align: left; background: var(--papel); border: 1px solid var(--linha); border-radius: 14px; padding: 8px 20px 8px 10px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .num:hover { border-color: var(--acento); }
 .num small { color: var(--suave); font-size: 12px; line-height: 1.2; white-space: nowrap; }
 .topo-num { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
-.seta { flex: none; width: 12px; height: 12px; color: var(--acento); opacity: 0.85; transition: transform 0.15s ease; }
+.seta { position: absolute; right: 6px; top: 50%; width: 12px; height: 12px; margin-top: -6px; color: var(--acento); opacity: 0.85; transition: transform 0.15s ease; }
 .num:hover .seta { transform: translateX(2px); }
 @media (prefers-reduced-motion: reduce) { .num:hover .seta { transform: none; } }
-.num strong { font-family: var(--titulo); font-size: 18px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.15; white-space: nowrap; }
+.num strong { font-family: var(--titulo); font-size: clamp(13.5px, 4.2vw, 18px); font-weight: 700; letter-spacing: -0.01em; line-height: 1.15; white-space: nowrap; }
 .num strong.vazio-num { color: var(--suave); font-size: 14px; font-weight: 500; font-family: var(--corpo); }
 .num.destaque { border-color: var(--acento); background: var(--acento-claro); }
 
@@ -235,8 +235,9 @@ input, select, textarea { background: var(--papel); }
 @keyframes pontos { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
 
 @media (min-width: 900px) {
+  .numeros { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .num strong { font-size: 22px; }
-  .num { padding: 10px 14px; }
+  .num { padding: 10px 26px 10px 14px; }
   .chat { padding-top: 28px; gap: 22px; }
 }
 @media (max-width: 380px) {
@@ -244,11 +245,9 @@ input, select, textarea { background: var(--papel); }
   .btn-suave .longo { display: none; }
   .btn-suave .curto { display: inline; }
   .topo h1 { font-size: 16px; }
-  .num strong { font-size: 15px; }
 }
 @media (max-width: 520px) {
-  .num strong { font-size: 16px; }
-  .num { padding: 7px 9px; }
+  .num { padding: 7px 18px 7px 9px; }
   .topo .data-sim { display: none; }
   .topo h1 { font-size: 17px; }
   .btn-suave { padding: 6px 12px; font-size: 13px; }
@@ -264,7 +263,7 @@ input, select, textarea { background: var(--papel); }
 .origem { display: flex; align-items: center; gap: 10px; flex-basis: 100%; width: 100%; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--linha); border-radius: 12px; background: var(--fundo); }
 .origem-icone { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--azul-claro); color: var(--azul); }
 .origem-email .origem-icone { background: var(--acento-claro); color: var(--acento-forte); }
-.origem-foto .origem-icone { background: var(--aviso-claro); color: var(--aviso); }
+.origem-foto .origem-icone, .origem-pdf .origem-icone { background: var(--aviso-claro); color: var(--aviso); }
 .origem-texto { min-width: 0; flex: 1; display: flex; flex-direction: column; line-height: 1.3; }
 .origem-texto strong { font-size: 13px; font-weight: 700; }
 .origem-texto small { font-size: 12px; color: var(--suave); overflow-wrap: anywhere; }
@@ -272,7 +271,7 @@ input, select, textarea { background: var(--papel); }
 .origem-mini { display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--suave); }
 .origem-mini svg { width: 14px; height: 14px; }
 .origem-mini.origem-email svg { color: var(--acento-forte); }
-.origem-mini.origem-foto svg { color: var(--aviso); }
+.origem-mini.origem-foto svg, .origem-mini.origem-pdf svg { color: var(--aviso); }
 .divida .origem { margin-top: 6px; }
 @media (max-width: 380px) { .origem { flex-wrap: wrap; } .origem-selo { margin-left: 40px; } }
 
@@ -287,8 +286,36 @@ input, select, textarea { background: var(--papel); }
 .leitura summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--acento-forte); min-height: 32px; display: flex; align-items: center; }
 .leitura-item { display: flex; flex-direction: column; padding: 4px 0; font-size: 13px; }
 .leitura-item small { overflow-wrap: anywhere; }
-.foto-exemplo { margin: 8px 0 4px; }
-.foto-exemplo figcaption { font-size: 12px; font-weight: 600; color: var(--suave); margin-bottom: 6px; }
-.foto-exemplo pre { margin: 0; padding: 12px 14px; font-family: var(--corpo); font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 6px; box-shadow: 0 1px 3px rgba(29, 26, 59, 0.18); }
-.papel-caderno { background-color: #fffdf3; background-image: repeating-linear-gradient(transparent 0, transparent 20px, #cfd8ee 20px, #cfd8ee 21px); border-left: 3px solid #e7a0a0; transform: rotate(-0.6deg); }
-.papel-boleto { background: #ffffff; border: 1px dashed #b9b6cc; font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important; font-size: 12px !important; transform: rotate(0.4deg); }
+/* Ficha do que o agente leu: campo a campo, sem repetir a foto nem o PDF */
+.ficha-conta { border: 1px solid var(--linha); border-radius: 14px; padding: 10px 12px; margin-top: 10px; background: var(--fundo); }
+.ficha { margin: 0; display: grid; gap: 0; }
+.campo-ficha { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--linha); font-size: 14px; }
+.campo-ficha:last-child { border-bottom: 0; }
+.campo-ficha dt { color: var(--suave); font-size: 13px; }
+.campo-ficha dd { margin: 0; overflow-wrap: anywhere; }
+.campo-ficha dd.sem-dado { color: var(--suave); }
+.campo-ficha dd small { display: block; }
+.ficha-conta .aviso-linha { margin: 8px 0 0; }
+.ficha-conta .opcao { margin-top: 8px; }
+.texto-lido { margin: 4px 0 6px; padding: 8px 10px; background: var(--fundo); border-radius: 8px; font-family: var(--corpo); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cartao-chat h3 .etiqueta { margin-left: 8px; vertical-align: 2px; }
+
+/* Anexar cobrança e conta na mão */
+.escolhas { display: grid; gap: 8px; }
+.escolha { display: flex; flex-direction: column; gap: 2px; text-align: left; border: 1.5px solid var(--linha); background: var(--papel); border-radius: 14px; padding: 12px 14px; min-height: 56px; }
+.escolha:hover:not(:disabled) { border-color: var(--acento); background: var(--acento-claro); }
+.escolha:disabled { opacity: 0.5; cursor: not-allowed; }
+.escolha small { color: var(--suave); font-size: 13px; }
+.form-conta { display: grid; gap: 12px; }
+.form-conta label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--suave); }
+.form-conta label > span { font-weight: 600; color: var(--tinta); font-size: 14px; }
+.form-conta input:not([type='checkbox']) { border: 1px solid var(--linha); border-radius: 12px; padding: 9px 12px; min-height: 44px; width: 100%; color: var(--tinta); font-size: 16px; }
+.form-conta input[aria-invalid='true'] { border-color: var(--alerta); }
+.form-conta .duas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.form-conta .marca { flex-direction: row; align-items: flex-start; gap: 10px; }
+.form-conta .marca input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--acento); flex: none; }
+.form-conta .marca small { display: block; font-weight: 400; }
+.erro-campo { color: var(--alerta); font-size: 13px; }
+.conta-passos { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.conta-passos h4 { margin: 0 0 4px; font-size: 14px; font-weight: 700; }
+@media (max-width: 340px) { .num { padding: 7px 15px 7px 8px; } .num strong { font-size: 12.5px; } .seta { right: 3px; width: 10px; height: 10px; margin-top: -5px; } }

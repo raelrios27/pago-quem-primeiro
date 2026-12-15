@@ -17,7 +17,7 @@ function erroParaEvento(e: unknown): Record<string, unknown> {
       detalhe: e.falhas.map((f) => `${f.provedor}/${f.modelo}: ${f.motivo}`),
     };
   }
-  if (e instanceof AcaoRecusada) return { tipo: 'erro', codigo: 'acao_recusada', mensagem: e.message };
+  if (e instanceof AcaoRecusada) return { tipo: 'erro', codigo: 'acao_recusada', mensagem: e.message, ...(e.botoes ? { botoes: e.botoes } : {}) };
   if (e instanceof ZodError) return { tipo: 'erro', codigo: 'estado_invalido', mensagem: 'O estado do caso veio inválido. Comece um novo caso.' };
   return { tipo: 'erro', codigo: 'erro_interno', mensagem: 'Algo deu errado do nosso lado. Nada foi enviado a ninguém.' };
 }

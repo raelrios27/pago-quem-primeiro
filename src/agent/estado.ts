@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { CoberturaSchema } from '../core/cobertura';
 import { ObjetivoSchema } from '../core/objetivo';
 import { LogCaixaSchema, ReceitaExtraSchema, RetratoSchema } from '../core/retrato';
-import { DividaSchema, IdiomaSchema } from '../core/types';
+import { DividaSchema, FonteDividaSchema, IdiomaSchema, TipoCredorSchema } from '../core/types';
 
 // O estado do caso mora no cliente. O servidor é sem estado e revalida tudo a cada turno.
 // O plano é só cache de exibição: o servidor o descarta na entrada e recalcula a partir de dívidas e caixa.
@@ -38,7 +38,7 @@ export const PlanoVisivelSchema = z.object({
   cenarios: z.array(CenarioVisivelSchema).length(3),
   justificativa: z.string(), // escrita pelo código, a partir dos números dos cenários
   preferencias: z.string().default(''), // o que o Estrategista (modelo) disse priorizar, antes da conta do código
-  // As 2 sugestões que a tela mostra (a recomendada primeiro). Vazio = o plano veio de um estado antigo: a tela mostra os 3.
+  // As sugestões calculadas pelo motor (a recomendada primeiro). A tela mostra só a primeira, a da linha escolhida. Vazio = o plano veio de um estado antigo: a tela mostra os 3.
   sugestoes: z.array(CenarioIdSchema).max(2).default([]),
   motivos: z.partialRecord(CenarioIdSchema, z.string()).default({}), // "por que" de cada sugestão, escrito pelo código
   objetivo: ObjetivoSchema.nullable().default(null), // o que o dono disse que pesa mais
@@ -98,16 +98,34 @@ export const MovimentoSchema = z.object({
 export type Movimento = z.infer<typeof MovimentoSchema>;
 
 // Fontes que a dona pode pedir para o agente ler além do banco. Cada uma vale uma vez por caso.
-export const OrigemImportacaoSchema = z.enum(['email', 'foto_caderno', 'foto_boleto']);
+export const OrigemImportacaoSchema = z.enum(['email', 'caderno', 'boleto_pdf', 'recorrente']); // recorrente: contas que a dona marcou como mensais e voltam no mês seguinte
 export type OrigemImportacao = z.infer<typeof OrigemImportacaoSchema>;
 
 // O que o agente achou num documento e ainda NÃO entrou no caso: só entra se a dona confirmar.
+// Conta que o agente achou mas não conseguiu fechar (valor borrado, por exemplo). Tem o que ele leu, a dona completa o resto.
+export const ContaIncompletaSchema = z.object({
+  credorNome: z.string().max(80),
+  tipoCredor: TipoCredorSchema,
+  descricao: z.string().max(120).default(''),
+  vencimento: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null),
+  taxaMesPct: z.number().min(0).max(100).nullable().default(null),
+  credorDoc: z.string().max(24).nullable().default(null),
+  fonte: FonteDividaSchema,
+  origemDetalhe: z.string().max(160),
+  motivo: z.string().max(200).default(''),
+  ultimoValorReais: z.number().positive().nullable().default(null), // conta recorrente: o valor do mês passado, para a dona só conferir
+  recorrente: z.boolean().default(false),
+});
+export type ContaIncompleta = z.infer<typeof ContaIncompletaSchema>;
+
 export const ImportacaoPendenteSchema = z.object({
   origem: OrigemImportacaoSchema,
   itens: z.array(DividaSchema).max(20),
   ignorados: z.array(z.object({ titulo: z.string().max(160), motivo: z.string().max(220), suspeito: z.boolean().default(false) })).max(20),
   repetidas: z.array(z.string().max(80)).max(20).default([]),
   duvidas: z.array(z.string().max(240)).max(20).default([]),
+  incompletas: z.array(ContaIncompletaSchema).max(10).default([]),
+  modo: z.enum(['modelo', 'regras']).default('modelo'), // regras: os modelos não responderam e o código leu os campos conhecidos
   leitura: z.array(z.object({ titulo: z.string().max(160), de: z.string().max(120), texto: z.string().max(1800) })).max(10).default([]), // o texto que o agente leu, para a dona conferir
 });
 export type ImportacaoPendente = z.infer<typeof ImportacaoPendenteSchema>;

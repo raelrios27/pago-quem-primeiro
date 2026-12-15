@@ -11,15 +11,22 @@ export const ObjetivoSchema = z.enum(['evitar_corte', 'menor_custo', 'menos_cred
 export type Objetivo = z.infer<typeof ObjetivoSchema>;
 
 export const ROTULO_OBJETIVO: Record<Objetivo, string> = {
-  evitar_corte: 'Evitar que cortem o que é essencial',
-  menor_custo: 'Pagar o menos possível no total',
-  menos_credores: 'Falar com menos credores',
+  evitar_corte: 'Não parar o negócio',
+  menor_custo: 'Parar o acúmulo de juros',
+  menos_credores: 'Menos credores',
   decidir_por_mim: 'Decide por mim',
 };
+// Uma linha que diz o que a escolha muda na prática (aparece sob o botão).
+export const DETALHE_OBJETIVO: Record<Objetivo, string> = {
+  evitar_corte: 'Paga primeiro o que pode cortar luz, água, gás ou insumo',
+  menor_custo: 'Paga primeiro o que mais cresce por mês',
+  menos_credores: 'Resolve o maior número de dívidas de uma vez',
+  decidir_por_mim: 'Eu escolho a que gasta menos com juros e cumpre os prazos',
+};
 const FRASE_OBJETIVO: Record<Exclude<Objetivo, 'decidir_por_mim'>, string> = {
-  evitar_corte: 'evitar que cortem o que é essencial',
-  menor_custo: 'pagar o menos possível no total',
-  menos_credores: 'falar com menos credores',
+  evitar_corte: 'não parar o negócio',
+  menor_custo: 'parar o acúmulo de juros',
+  menos_credores: 'fechar com menos credores',
 };
 export const CENARIO_DO_OBJETIVO: Record<Exclude<Objetivo, 'decidir_por_mim'>, Cenario> = {
   evitar_corte: 'prazo_primeiro',

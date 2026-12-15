@@ -16,7 +16,7 @@ export const TipoCredorSchema = z.enum([
 ]);
 
 // De onde a dívida veio. Só a tela usa: o código de plano não muda por causa disso.
-export const FonteDividaSchema = z.enum(['open_finance', 'base_serasa', 'boleto', 'declarada', 'email', 'foto']);
+export const FonteDividaSchema = z.enum(['open_finance', 'base_serasa', 'boleto', 'declarada', 'email', 'foto', 'pdf']);
 export type FonteDivida = z.infer<typeof FonteDividaSchema>;
 
 // Contrato de saída do Leitor e entrada do código de plano. Valida na fronteira com o modelo.
@@ -38,6 +38,7 @@ export const DividaSchema = z.object({
   credorDoc: z.string().nullable().optional(), // identificação do dono da dívida (CNPJ de exemplo ou "pessoa física")
   fonte: FonteDividaSchema.nullable().optional(),
   origemDetalhe: z.string().max(160).nullable().optional(), // uma linha para o cartão de origem: de onde veio e quando
+  recorrente: z.boolean().optional(), // a dona marcou: a conta se repete todo mês (só o valor muda)
 });
 export type Divida = z.infer<typeof DividaSchema>;
 

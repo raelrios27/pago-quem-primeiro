@@ -81,7 +81,7 @@ describe('objetivo do dono e as 2 sugestões', () => {
   it('o "porquê" é escrito pelo código, sem travessão, e a alternativa diz a troca', () => {
     const s = escolherSugestoes(tres, 'evitar_corte');
     const m = motivosDasSugestoes(tres, s, 'evitar_corte', [{ credorNome: 'Enel', prazoDuro: { data: '2026-12-28', motivo: 'corte' }, critica: false }]);
-    expect(m.prazo_primeiro).toContain('Como você quer evitar que cortem o que é essencial');
+    expect(m.prazo_primeiro).toContain('Como você quer não parar o negócio');
     expect(m.prazo_primeiro).toContain('Enel');
     expect(m.menor_custo).toContain('a menos de juros');
     for (const t of Object.values(m)) expect(t).not.toMatch(/[—–]/);
@@ -114,12 +114,12 @@ describe('conectar (conexão bancária simulada)', () => {
     expect(e.dividas.map((d) => situacaoDoVencimento(d.vencimento)?.texto)).toContain('em atraso há 25 dias'); // o atraso aparece no cartão do chat, calculado a partir do estado
     expect(r.resposta).not.toMatch(/[—–]/);
     // 15/12 14:17: depois do banco o agente oferece e-mail e foto; a pergunta-chave vem em "continuar" (fechar_levantamento)
-    expect(r.botoes?.map((b) => b.acao)).toEqual([{ tipo: 'ler_email' }, { tipo: 'ler_foto', exemplo: 'caderno' }, { tipo: 'ler_foto', exemplo: 'boleto' }, { tipo: 'fechar_levantamento' }]);
+    expect(r.botoes?.map((b) => b.acao)).toEqual([{ tipo: 'abrir_conta_manual' }, { tipo: 'ler_email' }, { tipo: 'abrir_anexar' }, { tipo: 'fechar_levantamento' }]);
     const seguir = await rodar(e, { tipo: 'fechar_levantamento' });
     expect(seguir.botoes?.map((b) => b.acao)).toEqual([
       { tipo: 'objetivo', objetivo: 'evitar_corte' },
-      { tipo: 'objetivo', objetivo: 'menor_custo' },
       { tipo: 'objetivo', objetivo: 'menos_credores' },
+      { tipo: 'objetivo', objetivo: 'menor_custo' },
       { tipo: 'objetivo', objetivo: 'decidir_por_mim' },
     ]);
     expect(e.logCaixa).toHaveLength(3);
@@ -193,7 +193,8 @@ describe('objetivo: o agente monta as 2 sugestões', () => {
     expect(p.sugestoes.length).toBeLessThanOrEqual(2);
     expect(p.sugestoes[0]).toBe('prazo_primeiro');
     expect(p.motivos.prazo_primeiro).toContain('Enel');
-    expect(r.resposta).toContain('Entendi');
+    expect(r.resposta).toContain('vou pesar mais em "não parar o negócio"');
+    expect(r.resposta).toContain('continuam valendo');
     expect(r.resposta).not.toMatch(/[—–]/);
     // a regra de ouro continua valendo: a soma das ofertas do cenário recomendado cabe no limite
     const rec = p.cenarios.find((c) => c.id === p.recomendado)!;

@@ -114,28 +114,55 @@ export function ConteudoNumero({ q, e, ajustar }: { q: QualNumero; e: EstadoCaso
   }
   if (!e?.caixa || v.caixa === null) return <p className="lead">Ainda não sei o seu caixa. Conecte as suas contas no chat e eu calculo.</p>;
   if (q === 'caixa') {
-    const entra = Math.min(...e.caixa.entradasUltimos3Meses);
+    const entradas = e.caixa.entradasUltimos3Meses;
+    const entra = Math.min(...entradas);
+    const [ano, mes] = DATA_DA_SIMULACAO.split('-').map(Number);
+    // Com o banco conectado, os meses têm nome; sem ele, ficam relativos ao hoje.
+    const nomes = e.retrato ? [3, 2, 1].map((k) => maiuscula(new Date(ano, mes - 1 - k, 1).toLocaleDateString('pt-BR', { month: 'long' }))) : ['Há 3 meses', 'Há 2 meses', 'Mês passado'];
+    const todosIguais = entradas.every((x) => x === entradas[0]);
     return (
       <>
-        <p className="lead">É o que sobra no mês depois de pagar o essencial.</p>
+        <p className="lead">É o dinheiro que sobra no mês depois de pagar o que não dá para atrasar. É com ele que eu pago as dívidas.</p>
         <div className="num-grande">{brl(v.caixa)}</div>
-        <ul className="linhas">
-          <li><span>Entra no mês (o menor dos 3 últimos meses)</span><strong>{brl(entra)}</strong></li>
-          <li><span>Sai: contas essenciais</span><strong>{brl(e.caixa.saidasEssenciais)}</strong></li>
-          <li><span>Sai: parcelas que você já paga</span><strong>{brl(e.caixa.parcelasEmCurso)}</strong></li>
-          <li className="total"><span>Sobra</span><strong>{brl(v.caixa)}</strong></li>
-        </ul>
-        {e.retrato && <p className="nota">O saldo nas contas ({brl(totalDasContas(e.retrato.contas))}) não entra na conta: saldo não é caixa livre.</p>}
+        <ol className="conta-passos">
+          <li>
+            <h4>1. Quanto você vendeu</h4>
+            <ul className="linhas">
+              {entradas.map((x, k) => <li key={k}><span>{nomes[k]}</span><strong>{brl(x)}</strong></li>)}
+            </ul>
+            <p className="nota">{todosIguais ? `Conto com ${brl(entra)} por mês.` : `Eu conto com o mês mais fraco, ${brl(entra)}. É de propósito: assim o plano não depende de um mês bom que talvez não se repita.`}</p>
+          </li>
+          <li>
+            <h4>2. O que sai todo mês</h4>
+            <ul className="linhas">
+              <li><span>Contas essenciais do negócio</span><strong>− {brl(e.caixa.saidasEssenciais)}</strong></li>
+              <li><span>Parcelas que você já paga</span><strong>− {brl(e.caixa.parcelasEmCurso)}</strong></li>
+            </ul>
+          </li>
+          <li>
+            <h4>3. O que sobra</h4>
+            <ul className="linhas">
+              <li className="total"><span>{brl(entra)} − {brl(e.caixa.saidasEssenciais)} − {brl(e.caixa.parcelasEmCurso)}</span><strong>{brl(v.caixa)}</strong></li>
+            </ul>
+          </li>
+        </ol>
+        <p className="nota">Venda que acontece uma vez só (por exemplo, a de um equipamento usado) não entra: ela não se repete todo mês.{e.retrato ? ` O saldo nas contas (${brl(totalDasContas(e.retrato.contas))}) também não entra: saldo não é caixa livre.` : ''}</p>
         <button type="button" className="link" onClick={() => ajustar('caixa')}>Mudar algum valor</button>
       </>
     );
   }
+  const lim = v.limite ?? 0;
   return (
     <>
-      <p className="lead">É o máximo que eu uso para dívidas neste mês: 80% do caixa livre.</p>
-      <div className="num-grande">{brl(v.limite ?? 0)}</div>
-      <div className="barra" role="img" aria-label="80% para dívidas, 20% de folga"><span style={{ width: '80%' }} /></div>
-      <p className="nota">Os outros 20% ({brl(v.caixa - (v.limite ?? 0))}) ficam de folga, para você não ficar sem fôlego. O 80% é uma hipótese deste protótipo.</p>
+      <p className="lead">É o máximo que eu uso por mês para pagar dívidas.</p>
+      <div className="num-grande">{brl(lim)}</div>
+      <ul className="linhas">
+        <li><span>Caixa livre</span><strong>{brl(v.caixa)}</strong></li>
+        <li><span>Uso até 80%</span><strong>{brl(lim)}</strong></li>
+        <li><span>Fica de reserva (20%)</span><strong>{brl(v.caixa - lim)}</strong></li>
+      </ul>
+      <div className="barra" role="img" aria-label="80% para dívidas, 20% de reserva"><span style={{ width: '80%' }} /></div>
+      <p className="nota">A reserva existe para um imprevisto não derrubar o seu mês. O 80% é uma escolha deste protótipo, e dá para mudar.</p>
     </>
   );
 }

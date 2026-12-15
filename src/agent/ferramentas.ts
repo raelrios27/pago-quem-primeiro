@@ -4,7 +4,7 @@ import { acumulado, custoDeEsperar, parcelaPrice, taxaAnualParaMensal } from '..
 import { limite } from '../core/cash';
 import { regrasEditais } from '../core/editais';
 import { TAXAS_SALVAS } from '../dados/taxas';
-import { CAIXA_DE_ENTRADA_EXEMPLO, FOTOS_EXEMPLO } from '../fixtures/importacoes';
+import { CAIXA_DE_ENTRADA_EXEMPLO, ANEXOS_EXEMPLO } from '../fixtures/importacoes';
 import type { Ferramenta } from './llm';
 import type { Origem } from './trilha';
 
@@ -159,8 +159,8 @@ const lerExtrato: DefFerramenta = {
   },
 };
 
-// ---------- ler_caixa_de_entrada e ler_foto (simulados: documentos sintéticos) ----------
-// A caixa de entrada e as fotos são de exemplo. O que elas devolvem é texto de terceiro: o Leitor o recebe delimitado.
+// ---------- ler_caixa_de_entrada e ler_anexo (simulados: documentos sintéticos) ----------
+// A caixa de entrada, a foto do caderno e o boleto em PDF são de exemplo. O que elas devolvem é texto de terceiro: o Leitor o recebe delimitado.
 
 const lerCaixaDeEntrada: DefFerramenta = {
   nome: 'ler_caixa_de_entrada',
@@ -171,12 +171,12 @@ const lerCaixaDeEntrada: DefFerramenta = {
   },
 };
 
-const lerFoto: DefFerramenta = {
-  nome: 'ler_foto',
-  descricao: 'Devolve o texto que um leitor de imagem (OCR) tiraria de uma foto de exemplo: o caderno do fiado ou um boleto.',
-  schema: z.object({ exemplo: z.enum(['caderno', 'boleto']) }),
-  async executar(a: { exemplo: 'caderno' | 'boleto' }) {
-    return { dados: { documento: FOTOS_EXEMPLO[a.exemplo] }, origem: 'simulada' };
+const lerAnexo: DefFerramenta = {
+  nome: 'ler_anexo',
+  descricao: 'Devolve o texto que um leitor de arquivo (OCR de foto ou leitor de PDF) tiraria de um anexo de exemplo: a foto do caderno do fiado ou um boleto em PDF.',
+  schema: z.object({ exemplo: z.enum(['caderno', 'boleto_pdf']) }),
+  async executar(a: { exemplo: 'caderno' | 'boleto_pdf' }) {
+    return { dados: { documento: ANEXOS_EXEMPLO[a.exemplo] }, origem: 'simulada' };
   },
 };
 
@@ -199,6 +199,6 @@ export const REGISTRO: Record<string, DefFerramenta> = {
   taxa_mercado: taxaMercado,
   ler_extrato: lerExtrato,
   ler_caixa_de_entrada: lerCaixaDeEntrada,
-  ler_foto: lerFoto,
+  ler_anexo: lerAnexo,
   regras_editais,
 };

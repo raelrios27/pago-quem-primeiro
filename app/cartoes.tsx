@@ -64,7 +64,9 @@ export function CartoesSugestoes({
     return lista.length > 0 ? lista : undefined;
   };
   const iguais = cenariosCoincidem(plano.cenarios);
-  const mostrados = plano.sugestoes.length > 0 ? plano.sugestoes.map((id) => plano.cenarios.find((c) => c.id === id)).filter((c): c is CenarioVisivel => !!c) : iguais ? plano.cenarios.filter((c) => c.id === plano.recomendado) : plano.cenarios;
+  // Uma proposta só, a da linha que a dona escolheu. Para ver outra, ela escolhe outra linha (o motor calcula as três).
+  const todos = plano.sugestoes.length > 0 ? plano.sugestoes.map((id) => plano.cenarios.find((c) => c.id === id)).filter((c): c is CenarioVisivel => !!c) : iguais ? plano.cenarios.filter((c) => c.id === plano.recomendado) : plano.cenarios;
+  const mostrados = todos.slice(0, 1);
   const enviadas = caso.propostas !== null;
   return (
     <>
@@ -137,7 +139,7 @@ export function CartoesSugestoes({
       })}
       {!enviadas && (
         <details className="mais">
-          <summary>Mudar o que pesa mais</summary>
+          <summary>Seguir outra linha</summary>
           <div className="opcoes">
             {OBJETIVOS.map((o) => (
               <button key={o} type="button" className="opcao suave" disabled={ocupado} onClick={() => pedirObjetivo(o)}>

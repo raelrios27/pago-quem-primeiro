@@ -10,11 +10,11 @@ import type { Evento } from '../src/agent/trilha';
 import { ABA_DA_ACAO, ABERTURA, CARTAO_DA_ACAO, CASO_VAZIO, EXEMPLO, Rico, brl, curto, type Caso, type Cartao, type Item, type Lancamento, type Msg } from './util';
 import { PainelCobertura, PainelCredor, PainelRetrato, PainelTrilha, Roda, type OpcoesPagamento } from './paineis';
 import { CartaoPagamentos, CartaoPropostas, CartaoRetrato, CartoesSugestoes } from './cartoes';
-import { CartaoImportacao } from './origem';
+import { CartaoImportacao, FolhaAnexar, FormularioConta, type DadosDaConta } from './origem';
 import { textoDaOferta } from './proposta';
 import { ConteudoNumero, Numeros, Sheet, TITULO_NUMERO, type QualNumero } from './ui';
 
-type QualSheet = QualNumero | 'bastidores' | 'ajustar' | 'cobertura' | 'trilha';
+type QualSheet = QualNumero | 'bastidores' | 'ajustar' | 'cobertura' | 'trilha' | 'anexar' | 'conta';
 
 export default function Pagina() {
   const [msgs, setMsgs] = useState<Msg[]>([ABERTURA]);
@@ -24,6 +24,7 @@ export default function Pagina() {
   const [plano, setPlano] = useState<PlanoVisivel | null>(null);
   const [trilha, setTrilha] = useState<Item[]>([]);
   const [sheet, setSheet] = useState<QualSheet | null>(null);
+  const [contaIndice, setContaIndice] = useState<number | undefined>(undefined); // conta incompleta que o formulário está completando
   const [menu, setMenu] = useState(false);
   const [lado, setLado] = useState<'credor' | 'serasa' | 'tempo'>('credor');
   const cartaoDaVez = useRef<Cartao | null>(null);
@@ -76,7 +77,7 @@ export default function Pagina() {
     }
     if (e.tipo === 'erro') {
       cartaoDaVez.current = null;
-      setMsgs((m) => [...m, { de: 'agente', texto: e.mensagem, tom: 'erro' }]);
+      setMsgs((m) => [...m, { de: 'agente', texto: e.mensagem, tom: 'erro', botoes: e.botoes?.length ? e.botoes : undefined }]);
       if (e.detalhe) setTrilha((t) => [...t, { tipo: 'guard', regra: 'modelos', motivo: (e.detalhe as string[]).join(' | '), acao: 'alerta' }]);
       return;
     }
@@ -109,7 +110,8 @@ export default function Pagina() {
         }
       }
     } catch {
-      setMsgs((m) => [...m, { de: 'agente', texto: 'A conexão caiu no meio do caminho. Nada foi enviado a ninguém. Tente de novo.', tom: 'erro' }]);
+      const acaoPerdida = (corpo as { acao?: Record<string, unknown> } | null)?.acao;
+      setMsgs((m) => [...m, { de: 'agente', texto: 'A conexão caiu no meio do caminho. Nada foi enviado a ninguém.', tom: 'erro', botoes: acaoPerdida ? [{ rotulo: 'Tentar de novo', acao: acaoPerdida }] : undefined }]);
     }
   }
 
@@ -137,6 +139,9 @@ export default function Pagina() {
   };
 
   const agir = (rotulo: string, acao: Record<string, unknown>, _depois?: string) => {
+    // Estes botões só abrem uma tela aqui no aparelho: não vão ao servidor.
+    if (acao.tipo === 'abrir_anexar') return setSheet('anexar');
+    if (acao.tipo === 'abrir_conta_manual') { setContaIndice(typeof acao.indice === 'number' ? acao.indice : undefined); return setSheet('conta'); }
     if (!carregando) cartaoDaVez.current = CARTAO_DA_ACAO[String(acao.tipo)] ?? null;
     return iniciar(rotulo, '/api/acao', { estado: estado.current, acao });
   };
@@ -224,7 +229,7 @@ export default function Pagina() {
               <div className="fala-agente">
                 <div><Rico texto={m.texto} /></div>
                 {m.cartao === 'retrato' && ultimo('retrato') === i && estadoCaso && <CartaoRetrato e={estadoCaso} ajustar={() => abrirAjuste('dividas')} />}
-                {m.cartao === 'importacao' && ultimo('importacao') === i && <CartaoImportacao imp={estadoCaso?.importacao ?? null} />}
+                {m.cartao === 'importacao' && ultimo('importacao') === i && <CartaoImportacao imp={estadoCaso?.importacao ?? null} completar={(k) => agir('Completar', { tipo: 'abrir_conta_manual', indice: k })} />}
                 {m.cartao === 'sugestoes' && ultimo('sugestoes') === i && plano && <CartoesSugestoes plano={plano} caso={caso} e={estadoCaso} ocupado={ocupado} aprovar={aprovarCenario} pedirObjetivo={pedirObjetivo} />}
                 {m.cartao === 'propostas' && ultimo('propostas') === i && (
                   <CartaoPropostas
@@ -287,6 +292,41 @@ export default function Pagina() {
 
       <Sheet aberto={sheet === 'deve' || sheet === 'caixa' || sheet === 'limite'} aoFechar={() => setSheet(null)} titulo={sheet === 'deve' || sheet === 'caixa' || sheet === 'limite' ? TITULO_NUMERO[sheet] : ''}>
         {(sheet === 'deve' || sheet === 'caixa' || sheet === 'limite') && <ConteudoNumero q={sheet} e={estadoCaso} ajustar={abrirAjuste} />}
+      </Sheet>
+
+      <Sheet aberto={sheet === 'anexar'} aoFechar={() => setSheet(null)} titulo="Anexar cobrança">
+        {sheet === 'anexar' && (
+          <FolhaAnexar
+            feitas={estadoCaso?.importacoesFeitas ?? []}
+            ocupado={carregando}
+            escolher={(exemplo) => { setSheet(null); agir(exemplo === 'caderno' ? 'Anexo a foto do caderno (exemplo)' : 'Anexo o boleto em PDF (exemplo)', { tipo: 'ler_anexo', exemplo }); }}
+          />
+        )}
+      </Sheet>
+
+      <Sheet aberto={sheet === 'conta'} aoFechar={() => setSheet(null)} titulo={contaIndice !== undefined ? 'Completar esta conta' : 'Lançar uma conta'}>
+        {sheet === 'conta' && (
+          <FormularioConta
+            key={contaIndice ?? 'nova'}
+            pre={contaIndice !== undefined ? (estadoCaso?.importacao?.incompletas[contaIndice] ?? null) : null}
+            indice={contaIndice}
+            ocupado={carregando}
+            enviar={(d: DadosDaConta) => {
+              setSheet(null);
+              agir(`Lanço ${d.credorNome}: ${brl(Math.round(d.valorReais * 100))}`, {
+                tipo: 'adicionar_conta',
+                ...(d.indice !== undefined ? { indice: d.indice } : {}),
+                credorNome: d.credorNome,
+                descricao: d.descricao,
+                valorReais: d.valorReais,
+                vencimento: d.vencimento,
+                taxaMesPct: d.taxaMesPct,
+                credorDoc: d.credorDoc,
+                recorrente: d.recorrente,
+              });
+            }}
+          />
+        )}
       </Sheet>
 
       <Sheet aberto={sheet === 'ajustar'} aoFechar={() => setSheet(null)} titulo="Ajustar dívidas e caixa" largo>
