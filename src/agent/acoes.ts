@@ -20,6 +20,7 @@ import type { ClienteLLM } from './llm';
 import type { Deps } from './ferramentas';
 import type { CtxAgente } from './loop';
 import { redigirCartas, descreverOfertaNoIdioma } from './redator';
+import { consultarCnpjBrasilApi } from './receita';
 import { Trilha, type Evento, type ResumoTurno } from './trilha';
 
 // Ações do dono por botão. A decisão e as contas são código; o modelo só escreve os textos (Redator).
@@ -49,6 +50,8 @@ export const AcaoSchema = z.discriminatedUnion('tipo', [
     meio: z.enum(['conta_serasa', 'por_fora']).optional(),
     comprovante: z.string().trim().min(3).max(80).optional(),
   }),
+  // Cadastro do credor: consulta o CNPJ na BrasilAPI (API real, dados públicos). Não guarda nada no estado.
+  z.object({ tipo: z.literal('consultar_cnpj'), cnpj: z.string().trim().min(1).max(24) }),
   // O credor confirma (ou nega) que recebeu um pagamento feito por fora.
   z.object({ tipo: z.literal('credor_confirma'), movimentoId: z.string().min(1).max(40), recebeu: z.boolean() }),
   z.object({ tipo: z.literal('avancar_mes') }),
@@ -547,6 +550,22 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
           : ` Pagamento por fora registrado com o comprovante "${acao.comprovante}". Ele só vale quando os dois lados confirmam: falta ${a.credor} confirmar o recebimento (aba Visão do credor). Quando confirmar, a taxa de ${formatarBRL(taxa)} é cobrada do credor (${ROTULO_TAXA}).`;
       }
       resposta = `Registrei ${nomeItem} de ${a.credor} (${formatarBRL(valor)}) como paga (simulado, nenhum dinheiro se moveu).${sobreOMeio}${a.caminho === 'informal' ? ' Como foi combinado fora da rede, quem confirma é você: o app não consegue conferir.' : ''}${a.situacao === 'quitado' ? (meio === 'por_fora' ? ' Do seu lado o acordo está quitado; a baixa vale quando o credor confirmar.' : ' Acordo quitado.') : item === 'entrada' ? ` Restam ${faltam} parcela(s) de ${formatarBRL(a.valorParcela)}.` : ` Restam ${faltam} parcela(s).`}`;
+    }
+  } else if (acao.tipo === 'consultar_cnpj') {
+    trilha.emitir({ tipo: 'tool_call', agente: 'maestro', ferramenta: 'consultar_cnpj', args: { cnpj: formatarCnpj(acao.cnpj.replace(/\D/g, '')) } });
+    const c = await consultarCnpjBrasilApi(acao.cnpj, d.deps);
+    const exemplo = estado.dividas.some((x) => (x.credorDoc ?? '').replace(/\D/g, '') === acao.cnpj.replace(/\D/g, ''));
+    trilha.emitir({ tipo: 'tool_result', agente: 'maestro', ferramenta: 'consultar_cnpj', resultado: c, origem: c.ok ? 'real' : 'simulada', ms: 0 });
+    if (c.ok) {
+      resposta = `Consultei o CNPJ ${c.cnpj} na BrasilAPI (dados públicos da Receita Federal): ${c.nomeOmitido ? 'empresa individual, nome omitido por privacidade' : (c.razaoSocial ?? 'razão social não informada')}, situação cadastral ${c.situacao ?? 'não informada'}${c.atividade ? `, atividade principal: ${c.atividade}` : ''}${c.local ? `, em ${c.local}` : ''}. Só leio esses campos e não guardo nada.`;
+    } else if (c.motivo === 'cnpj_invalido') {
+      resposta = `Esse CNPJ não é válido (${c.detalhe}). Confira os 14 dígitos.`;
+    } else if (c.motivo === 'nao_encontrado') {
+      resposta = exemplo
+        ? 'Esse é o CNPJ de exemplo do credor desta demonstração (sintético, com dígitos válidos): ele não existe na Receita, e é assim que deve ser numa demo com dados fictícios. No produto real, o cadastro do credor seria validado aqui. Para ver a consulta ao vivo, digite o CNPJ de uma empresa.'
+        : `A Receita não tem esse CNPJ (${c.detalhe}). Confira os dígitos.`;
+    } else {
+      resposta = `Não consegui consultar a BrasilAPI agora (${c.detalhe}). O cadastro simulado continua valendo e nada foi guardado.`;
     }
   } else if (acao.tipo === 'credor_confirma') {
     // Confirmação dupla do pagamento por fora: a Dona Maria disse que pagou; só vale quando o credor confirma.

@@ -1,0 +1,48 @@
+# O que muda em slides e documentos por causa da jornada nova (15/12/2026)
+
+Estado: **lista de trabalho, nada foi editado.** Regra do dono: os slides só mudam depois que ele declarar a versão final do app. Ao editar, ler antes o conteúdo atual de cada artefato (o dono pode ter mexido), não sobrescrever as edições dele e dizer o que foi removido.
+
+Base desta lista: `docs/DECISOES.md`, seção F, e o app da branch `jornada-15dez`. Números conferidos em 15/12 no app local, só com código (sem modelo): caixa livre R$ 3.750,00, limite R$ 3.000,00, saldo nas contas R$ 5.300,00, dívidas Enel R$ 1.200 e banco R$ 4.000 (mais o fiado de R$ 800 quando a dona o declara). Sugestão "prazo primeiro": Enel R$ 1.200 à vista e banco com entrada de R$ 1.800 e 4 parcelas de R$ 755,05, e o Sr. João fica para a onda seguinte (custo de esperar R$ 14,72 por mês). Com modelo real, prazo e piso de entrada podem variar: **refazer a conferência na produção antes de imprimir qualquer número em slide**.
+
+## Slides (8, ordem do desafio)
+
+| Slide | Muda? | O quê |
+|---|---|---|
+| 1. Capa | Pouco | Opcional: dizer "protótipo do case". Sem logotipo nem marca da Serasa |
+| 2. A dor | Não | |
+| 3. Tamanho e impacto | Não | |
+| 4. A solução | **Sim** | Trocar o fluxo para a jornada nova: conectar contas (simulado), retrato, pergunta-chave, 2 sugestões com o porquê, visão do credor, pagamento de dois jeitos. Prints novos tirados na produção, na versão final |
+| 5. Como foi construído | **Sim** | Híbrido código e modelo (o objetivo muda a recomendação, o código faz a conta); duas APIs reais (Banco Central e BrasilAPI, se provada ao vivo); ações sem modelo; Guardião G1 a G12 mais confirmação dupla; nº de testes (460 na branch); como a IA ajudou a construir (ver registro de IA) |
+| 6. Hipótese, métrica e aprendizados | **Sim** | Novas hipóteses a rotular como HIPÓTESE: taxa de 10% igual nos dois jeitos de pagar; a pergunta-chave melhora a aceitação do plano; pagar por fora com confirmação dupla segura a receita. Métricas acionáveis: % de planos aprovados, % de propostas aceitas, % de pagamento pela conta Serasa vs por fora, divergências por 100 pagamentos. Aprendizado a contar: a pergunta sobre o objetivo mudou o desenho (antes o padrão era "prazo primeiro" para todos) |
+| 7. Escala e riscos | **Sim** | Risco do "por fora" com a resposta honesta (nenhuma trava técnica impede acordo fora do app; mitigação: fase 1 sem comissão, contrato com direito de verificação, confirmação dos dois lados, sinal do lado do devedor com consentimento; precisa de validação jurídica). Dependência da Open Finance (a conexão no app de consumo da Serasa aparece como "temporariamente indisponível" na pesquisa). Fase de preço |
+| 8. Próximos passos | **Sim** | Leitor de boleto ou foto (OCR) para absorver dívida, app instalável (PWA), objetivo em texto livre com confirmação, portal próprio do credor, BrasilAPI com credores reais, início das parcelas escolhido pela dona |
+
+## Roteiro falado dos slides 4 a 7 (`/home/claude/out/Ajustes_slides_e_roteiros_4_a_7.md` ou o arquivo do dono)
+
+Reescrever a parte da demo na ordem da jornada nova: o agente abre e propõe conectar as contas; retrato (saldo não é caixa livre); a pergunta-chave; as 2 sugestões; ajustar e aprovar; virar o credor (cadastro simulado, contrapor); a dona manda nova proposta ou aceita; pagar pela conta Serasa; pagar por fora com a confirmação do credor; a roda. Cabe nos 10 minutos de demo? **Ensaiar com cronômetro**: a jornada nova é mais longa que a antiga.
+
+## Storytelling (Claude Docs, id no HANDOFF)
+
+- As 16 sugestões deixadas em 15/12 continuam à espera do dono. Duas ficam desatualizadas: a que diz que a BrasilAPI não foi ligada (agora está ligada, a confirmar ao vivo) e as que dizem que a POC não tem credor controlável nem dois jeitos de pagar.
+- Seções do pagamento e do credor: acrescentar o pagamento por fora com confirmação dupla e a taxa igual nos dois jeitos. A seção B de `docs/DECISOES.md` dizia que receber exige "pagamento pela plataforma"; o dono mudou isso em 15/12 (seção F, ponto 4).
+- Acrescentar o retrato e a pergunta-chave à jornada da Dona Maria.
+
+## Documento de produto (máximo 2 páginas)
+
+Atualizar escopo, jornada e números. Atenção ao limite de 2 páginas: se estourar, cortar texto, não o conteúdo exigido pelo desafio. Itens a acrescentar: a pergunta-chave, o retrato, a visão do credor, os dois jeitos de pagar, as hipóteses de taxa e de "por fora" rotuladas como HIPÓTESE.
+
+## Registro de uso de IA
+
+Acrescentar: construção da jornada de 15/12 com o assistente (o que foi pedido, o que foi decidido pelo dono, o que foi corrigido); o erro registrado em `docs/INFERENCIAS.md` M13 (teste sobrescrito e restaurado); a decisão de colocar a pergunta-chave antes da proposta; o que o código decide e o que o modelo só escreve. A correção do dono de que o "prazo primeiro" não pode ser padrão para todos é um bom exemplo de correção humana.
+
+## Visão de escala (máximo 1 página)
+
+Acrescentar: modelo de taxa em fases e a hipótese do percentual; credor com portal próprio e cadastro verificado (hoje é um clique simulado); confirmação dupla e conciliação para o pagamento por fora; Open Finance e consentimento (LGPD); custo do modelo (ações sem modelo não gastam cota); observabilidade pela trilha. Manter dentro de 1 página.
+
+## Antes de entregar (lembrete)
+
+- Rodar os evals 4, 5 e 6 uma vez, no fim, na produção, e colar só o JSON. Atualizar `docs/EVALS.md` com o resultado.
+- Conferir que o repositório está público e o que fica visível.
+- Confirmar o edital da PGFN na página oficial.
+- Exportar os slides em PDF e preparar o rascunho do e-mail no Gmail (o dono envia).
+- Depois da entrega, trocar `ADMIN_TOKEN` e as chaves do Gemini e do Groq (só com aprovação explícita do dono).

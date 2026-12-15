@@ -84,6 +84,25 @@ Consequência de horas, que o dono ainda não resolveu: o escopo passou a somar 
 - Dona Maria como fio da história. Pitch com 8 slides conforme o desafio; slides 1 a 3 prontos.
 - Stack escolhida por mérito (Next.js, TypeScript, Vercel, GitHub). Dono: "Vá me falando o 'próximo passo' antes de rodá-lo". "Vamos passo a passo, quero que você mesmo conecte no que precisa. Quando for chave de API, me leve para a respectiva página com o passo a passo de como criar." "Pode criar o repositório sim. Não vou carregar creditos adicionais, já pago o Claude conta básica." Tudo grátis: Gemini e Groq.
 
+## F. Decisões de 15/12/2026, em ordem
+
+10:33. Correção da duplicidade de dívidas: "Pode sim publicar a correção." Slides: "Faça isso somente com base na versão final." Nada de prints nem edição dos slides até o dono declarar a versão final.
+
+10:49 e 11:12. O dono pediu uma jornada de ponta a ponta para os três atores (Dona Maria, credor, Serasa): ver saldo pela Open Finance simulada, ver as dívidas, acrescentar receitas e dívidas, receber só 2 propostas didáticas, aceitar ou editar, o credor receber e aceitar ou contrapor, nova proposta se houver contraproposta, e pagar de dois jeitos, ambos simulados.
+
+11:48. Respostas do dono aos seis pontos do plano:
+1. Fundir o recorte da jornada de ponta a ponta com o lado da Dona Maria, realista, para que o próprio usuário atue como ela.
+2. Modelo híbrido (código e modelo), e o coração da demo: o agente faz uma pergunta-chave sobre o objetivo antes de propor. "não precisa ser necessariamente uma só proposta, mas as propostas devem fazer sentido de acordo com o objetivo do usuário". Isto muda o padrão antigo "prazo primeiro" (seção A): ele só vale quando o dono não diz o objetivo ou escolhe "decide por mim". O objetivo nunca passa por cima de um prazo duro nem do limite de 80%.
+3. Visão do credor como aba no mesmo app ("Gosto da sua recomendação").
+4. Pagamento nos dois fluxos, com o mesmo percentual de taxa nos dois (rotulado HIPÓTESE) e dupla confirmação no pagamento por fora. Princípio do dono: "o usuário não ficar limitado em pagar dentro ou fora da Serasa, o importante é ele pagar para que toda a roda 'gire'". ATUALIZA a seção B (Pagamento, credor da rede), que dizia que receber dinheiro exige "pagamento pela plataforma": agora o devedor pode pagar por fora, e a plataforma se protege com a confirmação dos dois lados e a taxa cobrada do credor. Limite honesto: nenhuma trava técnica impede um acordo feito inteiramente fora do app.
+5. Leitor simples por foto ou arquivo (OCR) para "absorver" a dívida, conectado ao retrato. Reabre o corte do leitor de boletos (seção C, 21:58). Ficou como "fator uau".
+6. Painel fixo com números grandes e a interação do agente no chat, com o agente propositivo e abrindo a conversa. Aplicação responsiva e, se der, PWA (também "fator uau").
+Sim à BrasilAPI.
+
+11:52. Prioridade: "Comece com o que for imprescindível para o case, entendo que 1, 2, 3, 4 e 7. Itens 5 e 6 são parte do 'fator uau' e se a cota não permitir, dá pra deixar como próximos passos. Importante deixar no radar a atualização dos slides com base em tudo o que está sendo proposto." (A numeração é a da tabela de construção do assistente: 1 painel e retrato, 2 pergunta-chave e 2 propostas, 3 credor, 4 pagamento nos dois fluxos, 5 leitor, 6 PWA, 7 documentos, testes e evals.)
+
+Registro do assistente (não são palavras do dono): a jornada foi construída na branch `jornada-15dez`, fora da `main`. A lista do que muda nos slides e nos documentos está em `docs/ATUALIZACAO_SLIDES_E_DOCS.md`.
+
 ## E. Decisões em aberto
 
 Ver `docs/SPEC.md`, seção 16, e `docs/HANDOFF.md`, seção 4.

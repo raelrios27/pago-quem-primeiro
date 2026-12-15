@@ -114,3 +114,14 @@ O app real precisa, na Vercel, de `GEMINI_API_KEY`, `GROQ_API_KEY` e `ADMIN_TOKE
 2. Ler o storytelling e o artefato dos slides (somente leitura).
 3. Dizer ao dono, em poucas linhas, o que entendeu e o que ainda está em aberto (seção 4), sem propor nada que contrarie `docs/DECISOES.md`.
 4. Começar pelo README. Depois seguir a sequência decidida às 22h29 (seção 4: fase 1, fase 2, fase 3), anunciando o próximo passo antes de cada um.
+
+## 12. Estado em 15/12/2026, tarde: jornada nova na branch `jornada-15dez` (NÃO está na `main`)
+
+- A `main` (produção) continua no commit `f47ab87` (correção da duplicidade, 411 testes). Tudo desta seção está só na branch local `jornada-15dez` e **não foi publicado**: publicar na `main` exige o OK do dono depois de um teste ao vivo.
+- Construído (decisões do dono de 15/12, em `docs/DECISOES.md`, seção F): conexão bancária simulada e Retrato; faixa fixa de números; caixa editável com histórico; receita extra e dívida acrescentada; pergunta-chave com 4 objetivos e 2 sugestões com o porquê; agente abrindo a conversa; aba "Visão do credor" (cadastro simulado, aceitar, recusar, contrapor, nova proposta da dona); pagamento pela conta Serasa e por fora, com taxa hipótese, confirmação dos dois lados e "a roda"; consulta de CNPJ na BrasilAPI no cadastro do credor; `/api/acao` sem 503 quando não há chave. 460 testes em 17 arquivos, `tsc` e `next build` limpos.
+- Não construído (próximos passos, "fator uau"): leitor de boleto ou foto (OCR), manifesto PWA, objetivo em texto livre com confirmação, início das parcelas escolhido pela dona.
+- Conferido em navegador local (sem chave de modelo): desktop e celular, conectar, retrato, objetivo, aprovar, contraproposta do credor, pagamento por fora com confirmação e pagamento pela conta Serasa. Não conferido: modelo real nesta branch, BrasilAPI ao vivo, aba Trilha em detalhe.
+- Pendências do dono antes de publicar: testar a branch (preview da Vercel pede login), decidir se publica na `main`, rodar os evals 4, 5 e 6 uma vez no fim, aplicar ou recusar as 16 sugestões do storytelling, declarar a versão final dos slides.
+- Lista do que muda em slides e documentos: `docs/ATUALIZACAO_SLIDES_E_DOCS.md`. Slides: nada foi editado e nada será até o dono declarar a versão final.
+- Linha de corte combinada: 17h (se a branch não estiver pronta, vale a `main` atual), congelamento às 18h, depois documentos, evals e e-mail.
+

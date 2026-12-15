@@ -14,7 +14,7 @@ import type { Evento } from '../src/agent/trilha';
 type BotaoAgente = { rotulo: string; acao: Record<string, unknown> };
 type Msg = { de: 'dono' | 'agente'; texto: string; opcoes?: string[]; botoes?: BotaoAgente[]; tom?: 'erro' | 'seguro' };
 type Aba = 'retrato' | 'plano' | 'cobertura' | 'propostas' | 'credor' | 'pagamentos' | 'trilha';
-const ABA_DA_ACAO: Record<string, Aba> = { conectar: 'retrato', editar_caixa: 'retrato', adicionar_receita: 'retrato', objetivo: 'plano', contraproposta: 'propostas', nova_proposta: 'propostas', credor_responde: 'propostas', credor_confirma: 'credor', pagamento: 'pagamentos' };
+const ABA_DA_ACAO: Record<string, Aba> = { conectar: 'retrato', editar_caixa: 'retrato', adicionar_receita: 'retrato', objetivo: 'plano', contraproposta: 'propostas', nova_proposta: 'propostas', credor_responde: 'propostas', credor_confirma: 'credor', consultar_cnpj: 'credor', pagamento: 'pagamentos' };
 type Item = Evento | { tipo: 'turno'; n: number; texto: string };
 type CenarioId = 'prazo_primeiro' | 'menor_custo' | 'menos_credores';
 type DividaResumo = { id: string; credor: string; principal: number };
@@ -25,6 +25,13 @@ const numeroBR = (t: string) => Number(t.trim().replace(/\./g, '').replace(',', 
 
 const EXEMPLO =
   'Oi, sou a Maria e tenho uma confeitaria. Estou com contas atrasadas: a luz da Enel, R$ 1.200, com juros de 3% ao mês, e eles avisaram que cortam a energia dia 28/12/2026. O cheque especial do banco, R$ 4.000, a 14% ao mês. E o fiado com o Sr. João do mercadinho, R$ 800. Não sei por onde começar.';
+
+// O agente abre a conversa: o primeiro passo é dele, sem chamar modelo (é texto fixo).
+const ABERTURA: Msg = {
+  de: 'agente',
+  texto: 'Oi, Dona Maria! Eu sou o agente do Pago Quem Primeiro. Vou ajudar a organizar as dívidas da sua confeitaria e a escolher o que pagar primeiro, sem passar do que cabe no seu caixa.\nPara começar, posso conectar as suas contas (simulado, com dados de exemplo) e ver o seu mês?',
+  botoes: [{ rotulo: 'Conectar minhas contas (simulado)', acao: { tipo: 'conectar' } }],
+};
 
 const brl = (centavos: number) => (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const NOME_CENARIO = { prazo_primeiro: 'Prazo primeiro', menor_custo: 'Menor custo', menos_credores: 'Menos credores' } as const;
@@ -62,7 +69,7 @@ const curto = (v: unknown, n = 220) => {
 };
 
 export default function Pagina() {
-  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [msgs, setMsgs] = useState<Msg[]>([ABERTURA]);
   const [texto, setTexto] = useState('');
   const [carregando, setCarregando] = useState(false);
   const [status, setStatus] = useState('');
@@ -81,7 +88,7 @@ export default function Pagina() {
   function novoCaso() {
     estado.current = {};
     turno.current = 0;
-    setMsgs([]);
+    setMsgs([ABERTURA]);
     setCaso(CASO_VAZIO);
     setEstadoCaso(null);
     setCadastrados([]);
@@ -198,23 +205,17 @@ export default function Pagina() {
         <section className="cartao" aria-label="Conversa">
           <header>
             <strong>Conversa</strong>
-            <button className="link" onClick={novoCaso} disabled={carregando}>
-              Novo caso
-            </button>
+            <span>
+              <button className="link" onClick={() => setTexto(EXEMPLO)} disabled={carregando} title="Preenche a caixa de texto com o caso da Dona Maria, para contar por texto em vez de conectar as contas">
+                Contar por texto
+              </button>
+              {' · '}
+              <button className="link" onClick={novoCaso} disabled={carregando}>
+                Novo caso
+              </button>
+            </span>
           </header>
           <div className="rolagem">
-            {msgs.length === 0 && (
-              <div className="vazio">
-                <p>Você é a Dona Maria, dona de uma confeitaria. Comece conectando as suas contas (simulado) e eu mostro o retrato do seu mês.</p>
-                <button className="primario" disabled={carregando} onClick={conectar}>
-                  Conectar minhas contas (simulado)
-                </button>
-                <p className="nota">Ou conte as contas atrasadas do seu negócio, em português:</p>
-                <button className="opcao" onClick={() => setTexto(EXEMPLO)}>
-                  Usar o caso da Dona Maria por texto
-                </button>
-              </div>
-            )}
             {msgs.map((m, i) => (
               <div key={i} className={`msg ${m.de} ${m.tom ?? ''}`}>
                 <Rico texto={m.texto} />
@@ -318,7 +319,7 @@ export default function Pagina() {
                 novaProposta={(p, entradaReais, parcelas) => novaProposta(p.credor, p.dividaId, entradaReais, parcelas)}
               />
             )}
-            {aba === 'credor' && <PainelCredor caso={caso} e={estadoCaso} ocupado={carregando} cadastrados={cadastrados} cadastrar={(id) => setCadastrados((c) => (c.includes(id) ? c : [...c, id]))} responder={credorResponde} confirmar={(m, recebeu) => agir(recebeu ? `Como ${m.credor}: confirmo que recebi ${brl(m.valor)} (${m.item})` : `Como ${m.credor}: não recebi o pagamento de ${brl(m.valor)} (${m.item})`, { tipo: 'credor_confirma', movimentoId: m.id, recebeu }, 'credor')} />}
+            {aba === 'credor' && <PainelCredor caso={caso} e={estadoCaso} ocupado={carregando} cadastrados={cadastrados} cadastrar={(id) => setCadastrados((c) => (c.includes(id) ? c : [...c, id]))} responder={credorResponde} consultar={(cnpj, rotulo) => agir(rotulo, { tipo: 'consultar_cnpj', cnpj }, 'credor')} confirmar={(m, recebeu) => agir(recebeu ? `Como ${m.credor}: confirmo que recebi ${brl(m.valor)} (${m.item})` : `Como ${m.credor}: não recebi o pagamento de ${brl(m.valor)} (${m.item})`, { tipo: 'credor_confirma', movimentoId: m.id, recebeu }, 'credor')} />}
             {aba === 'pagamentos' && (
               <PainelPagamentos
                 caso={caso}
@@ -353,10 +354,10 @@ type AjusteEnvio = { dividaId: string; entradaReais: number; parcelas: number };
 function Faixa({ e }: { e: EstadoCaso | null }) {
   const caixa = e?.caixa ? caixaLivre(caixaDaOnda(e.caixa, e.acordos, e.onda)) : null;
   const itens = [
-    { rotulo: 'Saldo nas contas', valor: e?.retrato ? brl(totalDasContas(e.retrato.contas)) : '—', dica: 'Só informação: saldo não é caixa livre' },
-    { rotulo: 'Dívidas (valor original)', valor: e && e.dividas.length > 0 ? brl(e.dividas.reduce((t, d) => t + d.principal, 0)) : '—', dica: `${e?.dividas.length ?? 0} ${(e?.dividas.length ?? 0) === 1 ? 'dívida' : 'dívidas'}` },
-    { rotulo: 'Caixa livre no mês', valor: caixa === null ? '—' : brl(caixa), dica: 'O que sobra depois das contas essenciais' },
-    { rotulo: 'Limite para dívidas', valor: caixa === null ? '—' : brl(limite(caixa)), dica: '80% do caixa livre, o resto fica de folga' },
+    { rotulo: 'Saldo nas contas', valor: e?.retrato ? brl(totalDasContas(e.retrato.contas)) : 'a conectar', dica: 'Só informação: saldo não é caixa livre' },
+    { rotulo: 'Dívidas (valor original)', valor: e && e.dividas.length > 0 ? brl(e.dividas.reduce((t, d) => t + d.principal, 0)) : 'nenhuma', dica: `${e?.dividas.length ?? 0} ${(e?.dividas.length ?? 0) === 1 ? 'dívida' : 'dívidas'}` },
+    { rotulo: 'Caixa livre no mês', valor: caixa === null ? 'a calcular' : brl(caixa), dica: 'O que sobra depois das contas essenciais' },
+    { rotulo: 'Limite para dívidas', valor: caixa === null ? 'a calcular' : brl(limite(caixa)), dica: '80% do caixa livre, o resto fica de folga' },
   ];
   return (
     <div className="faixa" role="region" aria-label="Resumo do seu mês">
@@ -938,11 +939,12 @@ function NovaProposta({ p, ocupado, enviar }: { p: PropostaVisivel; ocupado: boo
   );
 }
 
-function PainelCredor({ caso, e, ocupado, cadastrados, cadastrar, responder, confirmar }: { caso: Caso; e: EstadoCaso | null; ocupado: boolean; cadastrados: string[]; cadastrar: (id: string) => void; confirmar: (m: Movimento, recebeu: boolean) => void; responder: (nomeCredor: string, dividaId: string, decisao: 'aceitar' | 'contrapropor' | 'recusar', entradaReais?: number, parcelas?: number) => void }) {
+function PainelCredor({ caso, e, ocupado, cadastrados, cadastrar, responder, confirmar, consultar }: { caso: Caso; consultar: (cnpj: string, rotulo: string) => void; e: EstadoCaso | null; ocupado: boolean; cadastrados: string[]; cadastrar: (id: string) => void; confirmar: (m: Movimento, recebeu: boolean) => void; responder: (nomeCredor: string, dividaId: string, decisao: 'aceitar' | 'contrapropor' | 'recusar', entradaReais?: number, parcelas?: number) => void }) {
   const props = caso.propostas;
   const [escolhido, setEscolhido] = useState<string | null>(null);
   const [entrada, setEntrada] = useState('');
   const [parcelas, setParcelas] = useState('');
+  const [cnpjLivre, setCnpjLivre] = useState('');
   const recebimentos = (e?.movimentos ?? []).filter((m) => m.meio === 'por_fora');
   const blocoRecebimentos = recebimentos.length > 0 && (
     <div className="cenario">
@@ -1014,6 +1016,28 @@ function PainelCredor({ caso, e, ocupado, cadastrados, cadastrar, responder, con
         ) : (
           <p className="nota">Cadastro confirmado nesta demonstração. Agora o credor pode responder.</p>
         )}
+        <details className="ajuste">
+          <summary>Conferir CNPJ na Receita (consulta ao vivo na BrasilAPI)</summary>
+          <div className="ajuste-botoes">
+            {div?.credorDoc && (
+              <button className="opcao" disabled={ocupado} onClick={() => consultar(div.credorDoc!, `Consulto o CNPJ de exemplo de ${p.credor} na BrasilAPI`)}>
+                Conferir o CNPJ de exemplo deste credor
+              </button>
+            )}
+          </div>
+          <div className="ajuste-linha">
+            <label>
+              Ou digite o CNPJ de uma empresa
+              <input value={cnpjLivre} inputMode="numeric" placeholder="00.000.000/0000-00" onChange={(ev) => setCnpjLivre(ev.target.value)} disabled={ocupado} maxLength={24} />
+            </label>
+          </div>
+          <div className="ajuste-botoes">
+            <button className="primario" disabled={ocupado || cnpjLivre.replace(/\D/g, '').length !== 14} onClick={() => { consultar(cnpjLivre, `Consulto o CNPJ ${cnpjLivre} na BrasilAPI`); setCnpjLivre(''); }}>
+              Consultar na BrasilAPI
+            </button>
+          </div>
+          <p className="nota">Digite só CNPJ de empresa. Eu leio razão social, situação, atividade e cidade, e não guardo nada. O CNPJ de exemplo do credor é sintético e não existe na Receita.</p>
+        </details>
       </div>
 
       <div className={`cenario ${p.estado === 'aceita' ? 'rec' : ''}`}>

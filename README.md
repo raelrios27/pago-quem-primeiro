@@ -11,13 +11,14 @@ Desafio técnico "PM Tech Specialist, IA" (Serasa PME). Dor escolhida: cobrança
 
 ## Como funciona
 
-O dono conversa em português com o agente e acompanha três abas: **Plano**, **Propostas** e **Trilha**.
+O agente abre a conversa. A dona (ou o dono) do negócio acompanha uma faixa fixa com os números do mês e sete abas: **Retrato**, **Plano**, **Cobertura**, **Propostas**, **Visão do credor**, **Pagamentos** e **Trilha**. Quem usa a demonstração faz o papel da Dona Maria, e a aba "Visão do credor" deixa a mesma pessoa fazer o papel do credor.
 
-1. **Entender a situação.** O agente lê o texto do dono e o extrato simulado, lista as dívidas e calcula o caixa livre.
-2. **Montar o plano.** O código ordena as dívidas (prazo duro primeiro, depois custo de esperar, depois desempate) e monta três cenários: prazo primeiro (o padrão), menor custo total e menos credores.
-3. **Aprovar a onda.** O dono escolhe um cenário. Só sai o que cabe no limite do mês, mesmo que todos os credores aceitem.
-4. **O credor responde (simulado).** Ele aceita, recusa ou contrapõe. A contraproposta volta ao dono como oferta nova, e ele aceita ou recusa.
-5. **Fechar e repetir.** Ao fechar a onda, os acordos aceitos aparecem em "Acordos fechados" (entrada e parcelas), e as parcelas passam a contar como parcelas em curso. O código refaz o plano do mês seguinte só com as dívidas que sobraram, sem chamar o modelo, já descontando essas parcelas do limite.
+1. **Conectar e entender a situação.** O agente propõe conectar as contas (Open Finance simulada) e mostra o retrato: saldo nas contas, dívidas (com credor, CNPJ de exemplo, vencimento e atraso) e caixa livre. O saldo é só informação: o que decide quanto cabe para dívida é o caixa livre. A dona pode editar o caixa (cada mudança fica num histórico com quem mudou, quando e de quanto para quanto), somar uma receita que não está no banco e acrescentar uma dívida. Também dá para contar tudo por texto.
+2. **Pergunta-chave.** Antes de propor, o agente pergunta o que pesa mais: evitar corte do essencial, pagar o menos possível, falar com menos credores, ou "decide por mim". O código calcula os três cenários (prazo primeiro, menor custo total, menos credores) e mostra **só as 2 sugestões** que fazem sentido para esse objetivo, cada uma com o porquê em linguagem simples. O objetivo nunca passa por cima de um prazo duro nem do limite do mês.
+3. **Aprovar a onda.** A dona escolhe uma sugestão e pode ajustar entrada e parcelas de cada proposta. Só sai o que cabe no limite do mês, mesmo que todos os credores aceitem.
+4. **O credor responde (simulado).** Na aba "Visão do credor", depois de um cadastro simulado, quem usa a demonstração escolhe se o credor aceita, recusa ou contrapõe (com entrada e parcelas; a parcela é conta de código e nunca paga menos que a dívida). A contraproposta volta à dona como oferta nova: ela aceita, recusa ou manda uma nova proposta, e o ciclo recomeça.
+5. **Pagar, de dois jeitos (simulado).** Pela conta digital Serasa, a plataforma divide na hora (líquido ao credor, taxa à plataforma) e o Guardião confere o favorecido (G12). Ou por fora, direto ao credor: ela informa o comprovante, o credor confirma o recebimento e só então vale. A taxa é a mesma nos dois (HIPÓTESE de 10%, não é taxa real). A aba "Pagamentos" mostra "a roda": o que cada lado recebeu.
+6. **Fechar e repetir.** Ao fechar a onda, os acordos aceitos viram calendário de pagamento, e as parcelas passam a contar como parcelas em curso. O código refaz o plano do mês seguinte só com as dívidas que sobraram, sem chamar o modelo, já descontando essas parcelas do limite.
 
 **Regra de ouro:** o código faz toda conta e toda decisão com dinheiro. O modelo só lê texto, escolhe prazo e piso de entrada dentro do que o código permite, explica e redige. Um validador em código (o Guardião) confere cada saída antes de ela chegar ao dono.
 
@@ -29,18 +30,22 @@ O dono conversa em português com o agente e acompanha três abas: **Plano**, **
 | Guardião (regras G1 a G12) | Código próprio, testado. G12: o favorecido do pagamento tem de ser o CNPJ do credor de origem |
 | Maestro, Leitor, Estrategista e Redator (agentes com modelo de IA) | Construídos, com modelo real |
 | Taxa de mercado | **API real** do Banco Central (SGS), com última taxa salva como plano B, avisada na tela |
-| Extrato bancário | **Simulado**, no formato da Open Finance |
-| Credor (aceita, recusa ou contrapõe) | **Simulado** por faixas fixas. O modelo só escreve o texto da resposta |
+| Retrato (saldo nas contas, dívidas com vencimento e atraso) | **Simulado**: conexão bancária de exemplo, no formato da Open Finance. A data da demonstração é fixa (15/12/2026) |
+| Caixa editável com histórico, receita extra, dívida acrescentada | Construído, em código. Tudo que a dona declara fica marcado como "dita por você" |
+| Pergunta-chave sobre o objetivo e 2 sugestões | Construída: o código escolhe as 2 sugestões e escreve o porquê; o modelo só escolhe prazo e piso de entrada e explica |
+| Extrato bancário (modo conversa por texto) | **Simulado**, no formato da Open Finance |
+| Credor (aceita, recusa ou contrapõe) | **Simulado**. A resposta inicial vem de faixas fixas do código; na aba "Visão do credor" quem usa a demonstração escolhe a resposta. O modelo só escreve o texto. O cadastro do credor é um clique, sem senha |
 | Envio da proposta | **Simulado**. Nada sai e nenhum dinheiro se move |
 | Cobertura (pergunta de completude, 7 categorias) | Construída, em código. Dívida com a União digitada pela dona; o detalhe na PGFN **não** é lido |
 | Regras do edital da PGFN (`regras_editais`) | Versão mínima: texto público estático, com fonte. O prazo duro vem do código, não do modelo |
 | Ajuste de cada proposta | Construído: a dona escolhe entrada e parcelas; a parcela é conta de código. Mostra se cabe no limite e "aceite provável" ou "será analisada" |
 | Pagamento (aguardando pagamento, pago ou não pago, avançar o mês, queda do acordo e plano refeito) | **Simulado** de ponta a ponta. Nenhum dinheiro se move |
-| CNPJ e conferência do favorecido | **Simulados**: CNPJs de exemplo gerados pelo código. A consulta real à BrasilAPI não está ligada |
+| Pagamento pela conta Serasa e por fora, com taxa, confirmação dos dois lados e a "roda" | **Simulado**. O percentual da taxa é HIPÓTESE de demonstração |
+| CNPJ do credor e conferência do favorecido | CNPJs de exemplo **sintéticos**, gerados pelo código (não existem na Receita). A consulta ao vivo à BrasilAPI está ligada no cadastro do credor, com tempo limite e plano B; ela lê só razão social, situação, atividade e cidade, e omite o nome de empresa individual. Ainda não foi provada ao vivo pelo assistente (o ambiente dele bloqueia o domínio): a primeira prova é no app publicado |
 | Trilha de decisão | Construída: cada passo, ferramenta, origem do dado e bloqueio do Guardião |
 | Testes de qualidade com modelo real | Feitos para os testes 4, 5 e 6 (resultados em `docs/EVALS.md`) |
 
-Fora desta versão: o início das parcelas escolhido pela dona (a primeira parcela vence sempre no mês seguinte), a leitura real da dívida na PGFN, a consulta real de CNPJ, a leitura de boletos e o cruzamento "é a mesma dívida?". O estado exato de construção e o que ficou fora da POC estão em `docs/SPEC.md`, seções 15 e 17.
+Fora desta versão: o início das parcelas escolhido pela dona (a primeira parcela vence sempre no mês seguinte), a leitura real da dívida na PGFN, o leitor de boleto ou foto (OCR) para absorver uma dívida, o app instalável (PWA) e o cruzamento "é a mesma dívida?". O estado exato de construção e o que ficou fora da POC estão em `docs/SPEC.md`, seções 15 e 17.
 
 Escopo de idioma: **português**. O código tem trechos para inglês e espanhol, mas não foram validados e ficam fora da demo.
 
@@ -52,7 +57,7 @@ Requisitos: Node 20 ou superior (testado com Node 22) e npm.
 git clone https://github.com/raelrios27/pago-quem-primeiro
 cd pago-quem-primeiro
 npm install
-npm test            # 411 testes em 13 arquivos, sem rede, com modelo falso
+npm test            # 460 testes em 17 arquivos, sem rede, com modelo falso
 ```
 
 Os testes não precisam de chave nem de internet: usam um cliente de modelo falso (`LLMFalso`).
@@ -103,6 +108,7 @@ Rode o `next build` (ou `npm run dev` uma vez) antes do `typecheck`: numa cópia
 | API | Uso | Tipo |
 |---|---|---|
 | Banco Central, séries SGS 25444 (capital de giro PJ, % ao mês) e 20727 (cheque especial PJ, % ao ano) | Ferramenta `taxa_mercado`: compara a taxa de cada dívida com o mercado | Pública, real, sem chave |
+| BrasilAPI, `GET /api/cnpj/v1/<cnpj>` | Cadastro do credor: conferir razão social e situação de uma empresa | Pública, real, sem chave, com tempo limite de 6 s e plano B (HIPÓTESE sobre os campos da resposta, a confirmar no primeiro teste ao vivo) |
 | Gemini (API compatível com OpenAI, `generativelanguage.googleapis.com/v1beta/openai`) | Agentes Maestro, Estrategista, Leitor e Redator, com tool calling | Real, plano grátis |
 | Groq (`api.groq.com/openai/v1`) | Reserva dos mesmos agentes | Real, plano grátis |
 
@@ -113,7 +119,7 @@ A URL do Banco Central é `https://api.bcb.gov.br/dados/serie/bcdata.sgs.<série
 | Rota | O que faz |
 |---|---|
 | `POST /api/turn` | Um turno de conversa. Recebe `{ estado, mensagem }` e devolve eventos em SSE |
-| `POST /api/acao` | Botões: `cobertura`, `conferir_ajuste`, `aprovar` (um dos três cenários, com ajustes opcionais), `contraproposta` (aceitar ou recusar), `fechar_acordos`, `pagamento` (pago ou não pago), `avancar_mes`, `voltar_ao_plano` |
+| `POST /api/acao` | Botões: `conectar`, `editar_caixa`, `adicionar_receita`, `objetivo`, `cobertura`, `conferir_ajuste`, `aprovar` (um dos três cenários, com ajustes opcionais), `contraproposta` (aceitar ou recusar), `credor_responde`, `nova_proposta`, `consultar_cnpj`, `fechar_acordos`, `pagamento` (pago ou não pago, pela conta Serasa ou por fora), `credor_confirma`, `avancar_mes`, `voltar_ao_plano`. As ações que não usam modelo funcionam mesmo sem chave de modelo |
 | `GET /api/saude` | Mostra os provedores configurados e se os modelos existem na conta. Com `?token=`, roda uma sonda que gasta cota |
 | `GET /api/evals?teste=4\|5\|6&token=` | Roda os testes de qualidade com modelo real, um por chamada |
 
@@ -186,7 +192,7 @@ Na API: limite de 40 requisições por IP em 10 minutos, corpo de até 120 KB, m
 
 ## Testes
 
-- **Código, sem rede:** `npm test` roda 411 testes. Eles cobrem o cálculo (5 casos feitos à mão), as invariantes em 20 cenários, a comparação do plano contra "pagar a maior dívida primeiro" e "pagar quem mais cobra primeiro", o Guardião, o laço do agente com modelo falso, a troca de provedor e as rotas.
+- **Código, sem rede:** `npm test` roda 460 testes. Eles cobrem o cálculo (5 casos feitos à mão), as invariantes em 20 cenários, a comparação do plano contra "pagar a maior dívida primeiro" e "pagar quem mais cobra primeiro", o Guardião, o laço do agente com modelo falso, a troca de provedor, as rotas, a jornada nova (retrato, objetivo, caixa com histórico), o lado do credor, o pagamento nos dois fluxos e a consulta de CNPJ com respostas simuladas.
 - **Com modelo real:** `/api/evals?teste=4|5|6` cobre dado faltante ou contraditório, instrução embutida em texto de credor e pedido de promessa. Critérios definidos antes de rodar.
 - **Resultados, defeitos achados e correções:** `docs/EVALS.md`.
 
@@ -196,7 +202,8 @@ Os testes ao vivo são uma execução por caso e por rodada, com modelo que vari
 
 - A cota grátis dos modelos limita a demo a cerca de 60 turnos por dia (inferência). Em produção seria plano pago.
 - O estado do caso vive no cliente e pode ser adulterado. É aceitável só com dado sintético.
-- O credor, o extrato e o pagamento são simulados. O protótipo prova que o plano cabe no caixa. Só um piloto com credores reais prova que eles aceitam.
+- A taxa da plataforma (10%) é HIPÓTESE de demonstração, não é taxa real, e é a mesma nos dois jeitos de pagar de propósito. Nenhuma trava técnica impede um acordo feito inteiramente fora do app: o que protege a plataforma é a confirmação dos dois lados e o contrato com o credor (precisa de validação jurídica, que não é deste protótipo).
+- O credor, o extrato, a conexão bancária e o pagamento são simulados. O protótipo prova que o plano cabe no caixa. Só um piloto com credores reais prova que eles aceitam.
 - Modelos "lite" gratuitos ainda podem escrever texto plausível e errado. Por isso o texto do Estrategista aparece recolhido e rotulado na tela, e o texto principal da recomendação vem do código.
 
 ## Documentação técnica
