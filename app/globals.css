@@ -146,8 +146,6 @@ h1, h2, h3 { font-family: var(--titulo); margin: 0; line-height: 1.2; text-wrap:
 .roda { margin-top: 10px; background: var(--fundo); border-radius: 14px; padding: 10px 12px; font-size: 15px; }
 .roda ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; }
 
-.status { max-width: 720px; margin: 0 auto; padding: 0 16px; color: var(--suave); font-size: 14px; min-height: 22px; }
-.status.ativo::after { content: ''; display: inline-block; width: 1.2em; text-align: left; animation: pontos 1.2s steps(4, end) infinite; }
 
 /* Compositor fixo embaixo */
 .compositor { position: sticky; bottom: 0; background: linear-gradient(to top, var(--fundo) 70%, rgba(247, 246, 251, 0)); padding-top: 12px; }
@@ -233,7 +231,6 @@ input, select, textarea { background: var(--papel); }
 @keyframes aparece { from { opacity: 0; } to { opacity: 1; } }
 @keyframes gaveta-sobe { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes gaveta-entra { from { transform: translateX(100%); } to { transform: none; } }
-@keyframes pontos { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
 
 @media (min-width: 900px) {
   .numeros { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -349,3 +346,37 @@ input, select, textarea { background: var(--papel); }
 .porque-parcelas { margin: 8px 0 0; font-size: 14px; color: var(--suave); }
 .outro-n { margin-top: 8px; }
 .outro-n input { width: 100%; min-height: 44px; border: 1px solid var(--linha); border-radius: 12px; padding: 9px 12px; font-size: 16px; color: var(--tinta); }
+
+/* O Lume trabalhando: orbe animado + etapas reais. Só transform e opacity se movem (leve em celular). */
+.lume-trabalha { display: flex; align-items: center; gap: 16px; padding: 14px 16px; background: var(--papel); border: 1px solid var(--linha); border-radius: var(--raio); box-shadow: var(--sombra); animation: aparece 0.3s ease 0.35s both; scroll-margin-bottom: 120px; }
+.orbe { position: relative; flex: none; width: 80px; height: 80px; }
+.orbe::before { content: ''; position: absolute; inset: 2px; border-radius: 50%; border: 1px solid rgba(74, 69, 176, 0.2); }
+.orbe i { position: absolute; display: block; border-radius: 50%; }
+.orbe .halo { inset: -10px; background: radial-gradient(circle, rgba(196, 20, 124, 0.34), rgba(74, 69, 176, 0.14) 55%, transparent 72%); animation: orbe-respira 2.8s ease-in-out infinite; }
+.orbe .onda { inset: 14px; border: 2px solid var(--acento); opacity: 0; animation: orbe-onda 2.8s ease-out infinite; }
+.orbe .onda.b { animation-delay: 1.4s; border-color: var(--azul); }
+.orbe .anel { inset: 5px; background: conic-gradient(from 0deg, var(--acento), #8a5cff 30%, #ff8cc6 55%, transparent 75%, var(--acento)); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); animation: orbe-gira 2.2s linear infinite; }
+.orbe .sat { inset: 0; animation: orbe-gira 3.4s linear infinite; }
+.orbe .sat::after { content: ''; position: absolute; top: 0; left: 50%; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--azul); box-shadow: 0 0 8px rgba(74, 69, 176, 0.6); }
+.orbe .sat.dois { inset: 13px; animation-duration: 5.2s; animation-direction: reverse; }
+.orbe .sat.dois::after { width: 6px; height: 6px; margin-left: -3px; background: #ff8cc6; box-shadow: 0 0 8px rgba(255, 140, 198, 0.9); }
+.orbe .nucleo { inset: 26px; background: radial-gradient(circle at 35% 30%, #ffd9ee, var(--acento) 55%, var(--acento-forte)); box-shadow: 0 0 18px rgba(196, 20, 124, 0.5); animation: orbe-bate 1.7s ease-in-out infinite; }
+.lume-texto { min-width: 0; flex: 1; }
+.lume-titulo { margin: 0; font-family: var(--titulo); font-size: 17px; font-weight: 600; line-height: 1.3; }
+.lume-titulo .brilho { background: linear-gradient(100deg, var(--tinta) 35%, var(--acento) 50%, var(--tinta) 65%) 0 0 / 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; animation: brilho 2.2s linear infinite; }
+.lume-passos { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; }
+.lume-passos li { display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--suave); animation: sobe 0.25s ease-out both; }
+.lume-passos li svg { flex: none; color: var(--ok); }
+.lume-passos li.alerta svg { color: var(--alerta); }
+.lume-demora { margin: 8px 0 0; font-size: 13px; color: var(--suave); animation: aparece 0.4s ease both; }
+@keyframes orbe-gira { to { transform: rotate(360deg); } }
+@keyframes orbe-bate { 0%, 100% { transform: scale(0.9); } 50% { transform: scale(1.08); } }
+@keyframes orbe-respira { 0%, 100% { opacity: 0.65; transform: scale(0.94); } 50% { opacity: 1; transform: scale(1.06); } }
+@keyframes orbe-onda { 0% { opacity: 0.55; transform: scale(0.7); } 100% { opacity: 0; transform: scale(1.5); } }
+@keyframes brilho { to { background-position: -150% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .lume-trabalha { animation: none; }
+  .orbe .onda, .orbe .sat { display: none; }
+  .orbe .halo { opacity: 0.8; }
+  .lume-titulo .brilho { background: none; color: var(--tinta); -webkit-text-fill-color: currentColor; }
+}

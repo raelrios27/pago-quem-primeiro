@@ -7,6 +7,8 @@ import { totalDaProposta, type OfertaDaDona } from '../src/core/proposta';
 import { DATA_DA_SIMULACAO, dataBR } from '../src/core/retrato';
 import { CATEGORIAS, type CategoriaId, type RespostaCobertura } from '../src/core/cobertura';
 import type { Evento } from '../src/agent/trilha';
+import { somarPasso, type Passo } from '../src/agent/passos';
+import { Trabalhando } from './trabalhando';
 import { ABA_DA_ACAO, ABERTURA, CARTAO_DA_ACAO, CASO_VAZIO, EXEMPLO, Rico, brl, curto, type Caso, type Cartao, type Item, type Lancamento, type Msg } from './util';
 import { Demanda, PainelCobertura, PainelCredor, PainelRetrato, PainelTrilha, Roda, type OpcoesPagamento } from './paineis';
 import { CartaoPagamentos, CartaoPropostas, CartaoRetrato, CartoesSugestoes } from './cartoes';
@@ -20,7 +22,7 @@ export default function Pagina() {
   const [msgs, setMsgs] = useState<Msg[]>([ABERTURA]);
   const [texto, setTexto] = useState('');
   const [carregando, setCarregando] = useState(false);
-  const [status, setStatus] = useState('');
+  const [passos, setPassos] = useState<Passo[]>([]);
   const [plano, setPlano] = useState<PlanoVisivel | null>(null);
   const [trilha, setTrilha] = useState<Item[]>([]);
   const [sheet, setSheet] = useState<QualSheet | null>(null);
@@ -55,7 +57,7 @@ export default function Pagina() {
     setMenu(false);
     setPlano(null);
     setTrilha([]);
-    setStatus('');
+    setPassos([]);
     setTexto('');
   }
 
@@ -83,8 +85,7 @@ export default function Pagina() {
       return;
     }
     if (e.tipo === 'plan') setPlano(e.plano);
-    if (e.tipo === 'agent_start') setStatus(`${e.agente} começou a trabalhar…`);
-    if (e.tipo === 'tool_call') setStatus(`${e.agente} chamando ${e.ferramenta}…`);
+    setPassos((p) => somarPasso(p, e as Evento));
     setTrilha((t) => [...t, e as Evento]);
   }
 
@@ -122,12 +123,12 @@ export default function Pagina() {
     turno.current += 1;
     setMsgs((m) => [...m.map((x) => ({ ...x, opcoes: undefined, botoes: undefined })), { de: 'dono', texto: rotuloDono }]);
     setTrilha((x) => [...x, { tipo: 'turno', n: turno.current, texto: curto(rotuloDono, 80) }]);
+    setPassos([]);
     setCarregando(true);
-    setStatus('Trabalhando…');
     rolar();
     await transmitir(url, corpo);
     setCarregando(false);
-    setStatus('');
+    setPassos([]);
     aoTerminar?.();
     rolar(true);
   }
@@ -280,11 +281,11 @@ export default function Pagina() {
             )}
           </div>
         ))}
+        {carregando && <Trabalhando passos={passos} />}
         <div ref={fim} />
       </main>
 
       <div className="compositor">
-        <div className={`status${carregando ? ' ativo' : ''}`} aria-live="polite">{status}</div>
         <form onSubmit={(ev) => { ev.preventDefault(); enviar(texto); }}>
           <textarea
             value={texto}
