@@ -57,7 +57,7 @@ Requisitos: Node 20 ou superior (testado com Node 22) e npm.
 git clone https://github.com/raelrios27/pago-quem-primeiro
 cd pago-quem-primeiro
 npm install
-npm test            # 460 testes em 17 arquivos, sem rede, com modelo falso
+npm test            # 513 testes em 20 arquivos, sem rede, com modelo falso
 ```
 
 Os testes não precisam de chave nem de internet: usam um cliente de modelo falso (`LLMFalso`).
@@ -119,7 +119,7 @@ A URL do Banco Central é `https://api.bcb.gov.br/dados/serie/bcdata.sgs.<série
 | Rota | O que faz |
 |---|---|
 | `POST /api/turn` | Um turno de conversa. Recebe `{ estado, mensagem }` e devolve eventos em SSE |
-| `POST /api/acao` | Botões: `conectar`, `ler_email` e `ler_anexo` (exemplos `caderno` e `boleto_pdf`; leitura simulada de documentos sintéticos, o modelo lê e o código confere; sem modelo, o código lê o que tem forma fixa), `adicionar_conta` (conta na mão, ou completar uma que o agente não conseguiu ler; com `recorrente` opcional), `abrir_anexar` e `abrir_conta_manual` (só abrem tela no aparelho, o servidor recusa), `confirmar_importacao`, `descartar_importacao`, `fechar_levantamento`, `editar_caixa`, `adicionar_receita`, `objetivo`, `cobertura`, `conferir_ajuste`, `aprovar` (um dos três cenários, com ajustes opcionais: por dívida, `totalReais`, `entradaReais` e `parcelas`), `contraproposta` (aceitar ou recusar), `credor_responde`, `nova_proposta`, `consultar_cnpj`, `fechar_acordos`, `pagamento` (pago ou não pago, pela conta Serasa ou por fora), `credor_confirma`, `avancar_mes`, `voltar_ao_plano`. As ações que não usam modelo funcionam mesmo sem chave de modelo |
+| `POST /api/acao` | Botões: `conectar`, `ler_email` e `ler_anexo` (exemplos `caderno` e `boleto_pdf`; leitura simulada de documentos sintéticos, o modelo lê e o código confere; sem modelo, o código lê o que tem forma fixa), `adicionar_conta` (conta na mão, ou completar uma que o agente não conseguiu ler; com `recorrente` opcional), `abrir_anexar` e `abrir_conta_manual` (só abrem tela no aparelho, o servidor recusa), `confirmar_importacao`, `descartar_importacao`, `fechar_levantamento`, `editar_caixa`, `adicionar_receita`, `objetivo`, `cobertura`, `conferir_ajuste`, `simular_pagamento_direto` (dívida de credor fora da Serasa: simula um Pix de exemplo e dá baixa pelo extrato simulado), `convite` (liga ou desliga o convite do credor fora da base), `aprovar` (um dos três cenários, com ajustes opcionais: por dívida, `totalReais`, `entradaReais` e `parcelas`), `contraproposta` (aceitar ou recusar), `credor_responde`, `nova_proposta`, `consultar_cnpj`, `fechar_acordos`, `pagamento` (pago ou não pago, pela conta Serasa ou por fora), `credor_confirma`, `avancar_mes`, `voltar_ao_plano`. As ações que não usam modelo funcionam mesmo sem chave de modelo |
 | `GET /api/saude` | Mostra os provedores configurados e se os modelos existem na conta. Com `?token=`, roda uma sonda que gasta cota |
 | `GET /api/evals?teste=4\|5\|6&token=` | Roda os testes de qualidade com modelo real, um por chamada |
 
@@ -192,7 +192,7 @@ Na API: limite de 40 requisições por IP em 10 minutos, corpo de até 120 KB, m
 
 ## Testes
 
-- **Código, sem rede:** `npm test` roda 460 testes. Eles cobrem o cálculo (5 casos feitos à mão), as invariantes em 20 cenários, a comparação do plano contra "pagar a maior dívida primeiro" e "pagar quem mais cobra primeiro", o Guardião, o laço do agente com modelo falso, a troca de provedor, as rotas, a jornada nova (retrato, objetivo, caixa com histórico), o lado do credor, o pagamento nos dois fluxos e a consulta de CNPJ com respostas simuladas.
+- **Código, sem rede:** `npm test` roda 513 testes. Eles cobrem o cálculo (5 casos feitos à mão), as invariantes em 20 cenários, a comparação do plano contra "pagar a maior dívida primeiro" e "pagar quem mais cobra primeiro", o Guardião, o laço do agente com modelo falso, a troca de provedor, as rotas, a jornada nova (retrato, objetivo, caixa com histórico), o lado do credor, o pagamento nos dois fluxos e a consulta de CNPJ com respostas simuladas.
 - **Com modelo real:** `/api/evals?teste=4|5|6` cobre dado faltante ou contraditório, instrução embutida em texto de credor e pedido de promessa. Critérios definidos antes de rodar.
 - **Resultados, defeitos achados e correções:** `docs/EVALS.md`.
 

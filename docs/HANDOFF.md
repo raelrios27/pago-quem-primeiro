@@ -101,7 +101,7 @@ Erros do assistente que a sessão nova deve evitar:
 ```
 git clone https://github.com/raelrios27/pago-quem-primeiro && cd pago-quem-primeiro
 npm install
-npm test          # 369 testes, sem rede, com modelo falso
+npm test          # 513 testes, sem rede, com modelo falso
 npx tsc --noEmit
 npx next build
 ```
@@ -125,5 +125,6 @@ O app real precisa, na Vercel, de `GEMINI_API_KEY`, `GROQ_API_KEY` e `ADMIN_TOKE
 - Lista do que muda em slides e documentos: `docs/ATUALIZACAO_SLIDES_E_DOCS.md`. Slides: nada foi editado e nada será até o dono declarar a versão final.
 - 15/12, 14:17 a 14:50 (decisões em `docs/DECISOES.md`, seção F; premissas em `docs/INFERENCIAS.md`, seção O): seta nos três números; frase do agente reescrita; abertura que diz o que o Open Finance vai puxar; "Conectar" lista o que puxou e oferece e-mail, foto do caderno e foto de um boleto (simulados, documentos sintéticos em `src/fixtures/importacoes.ts`); `src/agent/importacao.ts` (o modelo lê, o código confere valor e data contra o texto, tira repetidas, barra golpe antes do modelo, a dona confirma); novas ações `ler_email`, `ler_foto`, `confirmar_importacao`, `descartar_importacao`, `fechar_levantamento`; cartão de origem em cada conta (`app/origem.tsx`); 9 contas, R$ 8.991,30. 485 testes, `tsc` e build limpos. Conferido no navegador (320, 390, desktop) com um modelo de mentira só local. NÃO conferido: o modelo real lendo os e-mails (precisa do teste do dono no preview).
 - 15/12, 15:15 (decisões em `docs/DECISOES.md`, seção F; premissas em `docs/INFERENCIAS.md`, seção P): agente com nome (Lume); abertura e "Conectar" no plural e sem aviso de simulação; três linhas na pergunta-chave e uma proposta só; gaveta do Caixa livre explicada em três passos; leitura de documento tolerante e, sem modelo, por regras; erro com botões no chat; opções Manual, e-mail, Anexar cobrança (gaveta: caderno ou boleto em PDF) e continuar; ficha formatada no lugar da foto; formulário de conta (manual e completar o que o agente não leu); conta recorrente que volta no mês seguinte para conferir o valor. Falta testar com o modelo real.
+- 15/12, 17:25 em diante (decisões em `docs/DECISOES.md` 17:09, 17:19 e 17:25; premissas em `docs/INFERENCIAS.md`, seção Q): dívida do credor parceiro vs fora da Serasa (`src/core/parceiros.ts`, lista fictícia em `FORA_DA_BASE`); o plano só propõe a parceiros e guarda o caixa de quem está fora ("Você paga direto"); `aprovar` recusa ajuste em dívida fora e conta o caixa guardado no limite G1; baixa automática pelo extrato com valor exato (`src/core/baixa.ts`, campos `extratoDoMes`, `baixasAutomaticas` e `semConvite` no estado); ações `simular_pagamento_direto` e `convite`; contador de demanda no lado Serasa (`Demanda` em `app/paineis.tsx`). 513 testes em 20 arquivos, `tsc` e build limpos, tela conferida no celular com modelo de mentira. NÃO construído: fila do credor com prazo e recusa automática. NÃO conferido: modelo real nesta parte e BrasilAPI ao vivo.
 - Linha de corte combinada: 17h (se a branch não estiver pronta, vale a `main` atual), congelamento às 18h, depois documentos, evals e e-mail.
 
