@@ -51,7 +51,11 @@ h1, h2, h3 { font-family: var(--titulo); margin: 0; line-height: 1.2; text-wrap:
 .numeros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-bottom: 10px; }
 .num { text-align: left; background: var(--papel); border: 1px solid var(--linha); border-radius: 14px; padding: 8px 10px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .num:hover { border-color: var(--acento); }
-.num small { color: var(--suave); font-size: 12px; line-height: 1.2; }
+.num small { color: var(--suave); font-size: 12px; line-height: 1.2; white-space: nowrap; }
+.topo-num { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.seta { flex: none; width: 12px; height: 12px; color: var(--acento); opacity: 0.85; transition: transform 0.15s ease; }
+.num:hover .seta { transform: translateX(2px); }
+@media (prefers-reduced-motion: reduce) { .num:hover .seta { transform: none; } }
 .num strong { font-family: var(--titulo); font-size: 18px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.15; white-space: nowrap; }
 .num strong.vazio-num { color: var(--suave); font-size: 14px; font-weight: 500; font-family: var(--corpo); }
 .num.destaque { border-color: var(--acento); background: var(--acento-claro); }
@@ -253,3 +257,4 @@ input, select, textarea { background: var(--papel); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+@media (max-width: 380px) { .num small { font-size: 11px; } .seta { width: 10px; height: 10px; } .topo-num { gap: 2px; } }

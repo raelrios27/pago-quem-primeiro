@@ -60,7 +60,10 @@ export function Numeros({ e, abrir }: { e: EstadoCaso | null; abrir: (q: QualNum
     <div className="numeros" role="group" aria-label="Resumo do seu mês">
       {itens.map((i) => (
         <button key={i.q} type="button" className="num" onClick={() => abrir(i.q)} aria-label={`${i.rotulo}: ${i.valor === null ? i.vazio : brl(i.valor)}. Toque para entender.`}>
-          <small>{i.rotulo}</small>
+          <span className="topo-num">
+            <small>{i.rotulo}</small>
+            <svg className="seta" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M4 2.5 7.5 6 4 9.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </span>
           <strong className={i.valor === null ? 'vazio-num' : ''}>{i.valor === null ? i.vazio : brlCurto(i.valor)}</strong>
         </button>
       ))}

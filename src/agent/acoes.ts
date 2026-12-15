@@ -455,8 +455,9 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     trilha.emitir({ tipo: 'plan', plano: pr.visivel });
     const pl = pr.visivel;
     const linhas = pl.sugestoes.map((id, k) => `${k + 1}) ${NOME_CENARIO[id]}${k === 0 ? ' (recomendada)' : ''}: ${pl.motivos[id] ?? ''}`);
-    const abertura = acao.objetivo === 'decidir_por_mim' ? 'Combinado, eu decido.' : `Entendi: o que pesa mais é ${ROTULO_OBJETIVO[acao.objetivo].toLowerCase()}.`;
-    resposta = `${abertura}\n${pl.sugestoes.length > 1 ? 'Separei 2 caminhos para você comparar.' : 'Neste mês só há uma forma de pagar.'} Os valores são conta do código. Nada foi enviado ainda.`;
+    const abertura = acao.objetivo === 'decidir_por_mim' ? 'Combinado, eu decido.' : `Entendi: o mais importante para você é ${ROTULO_OBJETIVO[acao.objetivo].toLowerCase()}.`;
+    const jeitos = pl.sugestoes.length > 1 ? 'Montei 2 jeitos de pagar para você comparar.' : 'Pelo seu caixa deste mês, só existe um jeito de pagar.';
+    resposta = `${abertura}\n${jeitos} Os valores são calculados, não chutados, e já cabem no seu limite. Nada foi enviado ainda.`;
   } else if (acao.tipo === 'voltar_ao_plano') {
     if (!estado.negociacao) throw new AcaoRecusada('Não há negociação aberta.');
     estado.negociacao = null;

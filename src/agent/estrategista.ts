@@ -58,7 +58,7 @@ function explicarRecomendacao(cenarios: PlanoVisivel['cenarios'], recomendado: C
   const prazos = dividas.filter((d) => d.prazoDuro !== null || d.critica).map((d) => d.credorNome);
   const partes: string[] = [];
   if (cenariosCoincidem(cenarios) && !rec.violaPrazoDuro && !rec.impossivel) {
-    partes.push('Nesta onda só há uma forma de pagar: os três cenários dão o mesmo resultado.');
+    partes.push('Neste mês só há uma forma de pagar: os três cenários dão o mesmo resultado.');
   } else if (rec.violaPrazoDuro || rec.impossivel) {
     partes.push(`${NOME_CENARIO[recomendado]} é o que mais se aproxima de cumprir os prazos duros, mas eles não cabem no limite do mês.`);
   } else if (prazos.length > 0) {
