@@ -125,6 +125,10 @@ Registro do assistente (não são palavras do dono): o 15:15 virou o seguinte. *
 
 Registro do assistente (não são palavras do dono): (a) o prazo da fila usa o estado `expirada`, que já existe no núcleo e libera a reserva de caixa; o valor do prazo continua a definir (HIPÓTESE). (b) A premissa de que a Serasa ganha de qualquer jeito depende da cláusula da fase 2 (comissão sobre todo acordo originado na plataforma, qualquer que seja o canal), que a SPEC, seção 12 (mitigação do risco de desintermediação, seção 13) trata como HIPÓTESE e exige validação jurídica. (c) Risco anotado: o prazo do credor não pode passar do prazo duro da dívida sem plano B. (d) Não está construído na POC: a fila com prazo e recusa automática (hoje o credor simulado responde na hora). (e) Pendente de confirmação do dono: se a Serasa pode contatar o credor pequeno pelo número oficial; isso mudaria "a plataforma não fala com ele" (seção B), e nada foi alterado.
 
+16:21. Resposta do dono à pergunta do assistente sobre contato com o credor pequeno: "1. Pode". Ou seja, a Serasa pode enviar uma campainha oficial (sem link de login e sem aceite) ao contato que a dona informar, e isso passa a valer no lugar de "a plataforma não fala com ele" (seção B) para esse credor. O dono também pediu poucas alternativas, bem escolhidas, para chegar ao credor estruturado (empresa com canal próprio, muitas vezes chatbot); estratégia ainda em aberto. A pergunta 2 do assistente (se isso fica como desenho, sem construir antes das 17h) não foi respondida.
+
+Registro do assistente (não são palavras do dono): a campainha não aceita proposta nem pede senha ou pagamento; qualquer ação acontece num ambiente que o credor abre sozinho. Por causa da política de opt-in do WhatsApp para mensagens iniciadas pela empresa, o primeiro toque deve ser por e-mail ou SMS, com o WhatsApp só quando o credor inicia a conversa. Isso precisa de validação jurídica e da política da Meta. Nada disso está construído na POC.
+
 ## E. Decisões em aberto
 
 Ver `docs/SPEC.md`, seção 16, e `docs/HANDOFF.md`, seção 4.
