@@ -26,6 +26,18 @@ const slug = (s: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'credor';
 
+// Mesmo credor mesmo que o nome venha escrito de outro jeito ("PGFN" e "PGFN (imposto federal)", "Sr. João" e
+// "Mercadinho do Sr. João"). O id não serve: a Cobertura usa outro padrão de id e o modelo reescreve a descrição.
+const PALAVRAS_VAZIAS = new Set(['de', 'da', 'do', 'dos', 'das', 'e']);
+const palavrasDoNome = (s: string) => new Set(slug(s).split('-').filter((p) => p.length > 1 && !PALAVRAS_VAZIAS.has(p)));
+export function mesmoCredor(a: string, b: string): boolean {
+  const A = palavrasDoNome(a);
+  const B = palavrasDoNome(b);
+  if (A.size === 0 || B.size === 0) return false;
+  const [menor, maior] = A.size <= B.size ? [A, B] : [B, A];
+  return [...menor].every((p) => maior.has(p));
+}
+
 // ---------- dívidas a partir de texto livre ----------
 
 const DividaLida = z.object({
@@ -91,6 +103,13 @@ export async function lerDividas(
   const ids = new Set(existentes.map((d) => d.id));
 
   for (const l of saida.dividas) {
+    // Já registrada (pela conversa ou pela Cobertura)? Mesmo credor e mesmo valor é a mesma dívida. Se o credor já existe e o
+    // valor que o modelo trouxe não está no que o dono escreveu, é a dívida que já temos: não pergunta de novo.
+    const doMesmoCredor = existentes.concat(novas).filter((d) => mesmoCredor(d.credorNome, l.credorNome));
+    if (doMesmoCredor.some((d) => d.principal === reais(l.principalReais)) || (doMesmoCredor.length > 0 && !suportado(l.principalReais, apoio))) {
+      repetidas.push(l.credorNome);
+      continue;
+    }
     if (!suportado(l.principalReais, apoio)) {
       duvidas.push(`Não encontrei o valor da dívida "${l.credorNome}" no que o dono escreveu. Qual é o valor?`);
       ctx.trilha.emitir({ tipo: 'guard', regra: 'G3', motivo: `valor lido para "${l.credorNome}" sem origem no texto do dono`, acao: 'bloqueou' });

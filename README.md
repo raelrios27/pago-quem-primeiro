@@ -52,7 +52,7 @@ Requisitos: Node 20 ou superior (testado com Node 22) e npm.
 git clone https://github.com/raelrios27/pago-quem-primeiro
 cd pago-quem-primeiro
 npm install
-npm test            # 407 testes em 13 arquivos, sem rede, com modelo falso
+npm test            # 411 testes em 13 arquivos, sem rede, com modelo falso
 ```
 
 Os testes não precisam de chave nem de internet: usam um cliente de modelo falso (`LLMFalso`).
@@ -186,7 +186,7 @@ Na API: limite de 40 requisições por IP em 10 minutos, corpo de até 120 KB, m
 
 ## Testes
 
-- **Código, sem rede:** `npm test` roda 407 testes. Eles cobrem o cálculo (5 casos feitos à mão), as invariantes em 20 cenários, a comparação do plano contra "pagar a maior dívida primeiro" e "pagar quem mais cobra primeiro", o Guardião, o laço do agente com modelo falso, a troca de provedor e as rotas.
+- **Código, sem rede:** `npm test` roda 411 testes. Eles cobrem o cálculo (5 casos feitos à mão), as invariantes em 20 cenários, a comparação do plano contra "pagar a maior dívida primeiro" e "pagar quem mais cobra primeiro", o Guardião, o laço do agente com modelo falso, a troca de provedor e as rotas.
 - **Com modelo real:** `/api/evals?teste=4|5|6` cobre dado faltante ou contraditório, instrução embutida em texto de credor e pedido de promessa. Critérios definidos antes de rodar.
 - **Resultados, defeitos achados e correções:** `docs/EVALS.md`.
 

@@ -107,7 +107,7 @@ Fluxo na tela: Propostas, "Fechar os acordos aceitos" (cada acordo fica **aguard
 - I7. Caminho informal (Sr. João, fiado): sem boleto e sem G12. O botão é "Paguei", e o app diz que quem confirma é você.
 - I8. O texto dessas respostas é fixo, em português (o multilíngue está congelado). Nenhuma delas chama modelo.
 
-## J. Estado da noite e o que falta (resumo)
+## J. Estado da noite e o que falta (resumo, escrito antes do teste na produção: veja a seção L)
 
 - Na branch `noite-14dez`: 407 testes passando, `tsc` e `next build` ok. **Nada disso foi aberto no navegador** e nada foi testado com modelo real (sem rede e sem chaves aqui).
 - Estimativa de tempo da SPEC (Cobertura cerca de 2h, ajuste 1,5 a 2h, pagamento e CNPJ o restante): gastei bem menos de uma noite, mas sem teste manual. **Amanhã o risco é de interface**, não de regra: abrir cada aba, testar a jornada inteira com a Dona Maria e ver se o texto cabe na tela.
@@ -121,3 +121,17 @@ Fluxo na tela: Propostas, "Fechar os acordos aceitos" (cada acordo fica **aguard
 - K3. **Slides:** não mexi no artefato dos slides (você pode estar editando, e os slides 4, 5 e 7 ainda precisam de tela e link). Está pronto, para colar, o texto novo dos slides 4, 5, 7 e os roteiros falados dos slides 4 a 7, no arquivo `Ajustes_slides_e_roteiros_4_a_7.md`. Os resultados dos testes que entram no slide 5 vêm de `docs/EVALS.md`. O "exemplo de correção da IA" do slide 5 fica para você escolher.
 - K4. **Registro de IA (Claude Docs):** acrescentei um parágrafo sobre o código da noite. Não escrevi quem achou cada defeito, porque isso não está registrado.
 - K5. **Reconfirmação do edital da PGFN:** ver G6. Fontes secundárias, não a página oficial.
+
+## L. Teste na produção com modelo real (15/12, manhã)
+
+A branch `noite-14dez` entrou na `main` às 10h22 por avanço direto (você autorizou). A tag `pre-noite-14dez` na `main` antiga **não foi criada no GitHub**: o envio da tag falhou duas vezes por desconexão e eu não contornei. O commit antigo da `main` é `b5e6c20`, e o Instant Rollback da Vercel serve igual.
+
+Percorri no navegador, com o modelo real: caso da Dona Maria, plano em 3 cenários, Cobertura, ajuste de proposta, aprovação, fechar acordos, boleto adulterado (G12), pagamento da entrada, avançar o mês, não pagamento da parcela. Tudo funcionou, sem erro de console.
+
+- L1. **Números conferidos no app:** caixa livre R$ 3.750,00 e limite R$ 3.000,00 no mês 1. Ajuste do cheque especial com entrada de R$ 1.800 e 4 parcelas: R$ 755,05 por parcela, total R$ 4.820,20. Em uma das rodadas o próprio Estrategista escolheu entrada de R$ 1.800 e 6 parcelas de R$ 565,75. Limite do mês 2: R$ 2.395,96 (R$ 2.396). Se a parcela não é paga, a dívida volta com saldo de R$ 2.200,00 e o limite volta a R$ 3.000,00 (a reserva é liberada).
+- L2. **O plano varia entre rodadas** (o modelo escolhe prazo e entrada): na primeira rodada o recomendado foi Enel e Sr. João à vista, e na segunda Enel à vista mais cheque especial parcelado. Os números do storytelling só aparecem se o modelo escolher assim ou se a dona usar o ajuste (entrada de R$ 1.800 e 4 parcelas dá sempre R$ 755,05, porque a parcela é código).
+- L3. **Defeito encontrado: dívida duplicada.** Depois de lançar uma dívida pela Cobertura, o app manda pedir um plano novo. Ao pedir, o plano veio com 6 dívidas em vez de 4 (Enel e PGFN duas vezes), e o agente perguntou de novo o valor da PGFN, que já estava lançado. Causa: o Leitor só tratava como repetida a dívida de mesmo id e mesmo valor. O id depende do nome e da descrição (o modelo reescreve a descrição) e a Cobertura usa outro padrão de id. **Correção (branch `fix-duplicidade`):** mesmo credor (nome compatível, sem acento e maiúscula, um contém o outro) e mesmo valor é a mesma dívida; se o credor já existe e o valor trazido pelo modelo não está no que o dono escreveu, ignora em vez de perguntar. 5 testes novos (3 deles falham sem a correção). **Limite conhecido:** duas contas diferentes do mesmo credor com o mesmo valor (ex.: dois boletos de R$ 500 da Enel) viram uma só; o Leitor avisa que achou repetida. Aceitei porque duplicar uma dívida estraga o plano e é pior.
+- L4. **Texto do modelo:** o chat às vezes escreve "com taxa sem taxa informada" (Sr. João). É o texto do modelo, antes da conta do código; a tela já avisa que pode diferir do plano.
+- L5. **Ainda aberto, decisão sua:** a tela inicial diz "em português, inglês ou espanhol", e o storytelling diz só português. Não mexi.
+- L6. **Não testado:** evals (exigem o `ADMIN_TOKEN`, que não tenho), aba Trilha em detalhe, celular, e a jornada com os dois cenários alternativos.
+

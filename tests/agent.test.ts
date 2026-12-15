@@ -200,6 +200,54 @@ describe('Leitor', () => {
     expect(segunda.repetidas).toHaveLength(3);
   });
 
+  describe('mesma dívida com outro id ou outro nome (Cobertura + conversa)', () => {
+    const lidas = (...d: { credorNome: string; descricao?: string; principalReais: number }[]) =>
+      JSON.stringify({
+        dividas: d.map((x) => ({ tipoCredor: 'banco', descricao: '', taxaMesPct: null, prazoDuro: null, critica: false, idiomaCredor: 'pt', ...x })),
+        duvidas: [],
+      });
+    // Dívida já no caso, com id de outro padrão (como a Cobertura lança) e nome mais longo.
+    const existenteDa = async (credorNome: string, valorReais: number) => {
+      const [d] = (await lerDividas(ctxDe(new LLMFalso(() => lidas({ credorNome: 'x', principalReais: valorReais }))), `${valorReais} reais`, `${valorReais} reais`, [])).novas;
+      return { ...d, id: 'impostos-1', credorId: 'impostos-1', credorNome };
+    };
+
+    it('"PGFN" com o mesmo valor é a "PGFN (imposto federal)" que já existe', async () => {
+      const existente = await existenteDa('PGFN (imposto federal)', 2500);
+      const r = await lerDividas(ctxDe(new LLMFalso(() => lidas({ credorNome: 'PGFN', principalReais: 2500 }))), 'R$ 2.500', 'R$ 2.500', [existente]);
+      expect(r.novas).toHaveLength(0);
+      expect(r.repetidas).toEqual(['PGFN']);
+    });
+
+    it('descrição reescrita pelo modelo não cria uma segunda Enel', async () => {
+      const [enel] = (await lerDividas(ctxDe(new LLMFalso(() => DIVIDAS_DONA)), TEXTO_DONA, TEXTO_DONA, [])).novas;
+      const outra = lidas({ credorNome: 'Enel', descricao: 'energia elétrica em atraso', principalReais: 1200 });
+      const r = await lerDividas(ctxDe(new LLMFalso(() => outra)), TEXTO_DONA, TEXTO_DONA, [enel]);
+      expect(r.novas).toHaveLength(0);
+      expect(r.repetidas).toEqual(['Enel']);
+    });
+
+    it('credor que já existe, com valor que o dono não escreveu: ignora, não pergunta de novo', async () => {
+      const existente = await existenteDa('PGFN (imposto federal)', 2500);
+      const r = await lerDividas(ctxDe(new LLMFalso(() => lidas({ credorNome: 'PGFN', principalReais: 999 }))), 'Pode refazer o plano incluindo a dívida da PGFN.', 'R$ 2.500', [existente]);
+      expect(r.novas).toHaveLength(0);
+      expect(r.duvidas).toEqual([]);
+    });
+
+    it('mesmo credor com outro valor que o dono escreveu continua sendo uma dívida nova', async () => {
+      const existente = await existenteDa('PGFN (imposto federal)', 2500);
+      const r = await lerDividas(ctxDe(new LLMFalso(() => lidas({ credorNome: 'PGFN', principalReais: 900 }))), 'Tenho mais 900 reais com a PGFN', 'R$ 2.500 e 900 reais', [existente]);
+      expect(r.novas).toHaveLength(1);
+      expect(r.novas[0].principal).toBe(90000);
+    });
+
+    it('credores diferentes com o mesmo valor não se confundem', async () => {
+      const existente = await existenteDa('Enel', 800);
+      const r = await lerDividas(ctxDe(new LLMFalso(() => lidas({ credorNome: 'Mercadinho do Sr. João', principalReais: 800 }))), 'Devo 800 de fiado', 'Devo 800 de fiado', [existente]);
+      expect(r.novas).toHaveLength(1);
+    });
+  });
+
   it('saída fora do formato é refeita uma vez e depois falha com erro claro (esquema zod)', async () => {
     const llm = new LLMFalso(() => 'não sei');
     await expect(lerDividas(ctxDe(llm), TEXTO_DONA, TEXTO_DONA, [])).rejects.toThrow(/saída inválida do subagente leitor/);
