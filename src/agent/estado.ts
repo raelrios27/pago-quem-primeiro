@@ -79,6 +79,24 @@ export const AcordoSchema = z.object({
 });
 export type Acordo = z.infer<typeof AcordoSchema>;
 
+// Cada pagamento de acordo feito na rede. "conta_serasa": a plataforma divide na hora (líquido ao credor, taxa à plataforma).
+// "por_fora": o devedor paga direto ao credor e só vale com a confirmação dos dois lados; a taxa é cobrada do credor.
+export const MovimentoSchema = z.object({
+  id: z.string().max(40),
+  dividaId: z.string().max(80),
+  credor: z.string().max(80),
+  item: z.string().max(60), // "entrada", "parcela 2 de 4"
+  onda: z.number().int().min(1).max(12),
+  valor: centavos,
+  meio: z.enum(['conta_serasa', 'por_fora']),
+  taxa: centavos,
+  liquidoCredor: centavos,
+  status: z.enum(['concluido', 'aguardando_credor', 'contestado']),
+  comprovante: z.string().max(80).nullable().default(null),
+  quando: z.string().max(40),
+});
+export type Movimento = z.infer<typeof MovimentoSchema>;
+
 export const EstadoCasoSchema = z.object({
   idioma: IdiomaSchema.default('pt'),
   dividas: z.array(DividaSchema).max(30).default([]),
@@ -103,6 +121,7 @@ export const EstadoCasoSchema = z.object({
   objetivo: ObjetivoSchema.nullable().default(null),
   logCaixa: z.array(LogCaixaSchema).max(200).default([]), // registro de quem mudou o quê no caixa
   receitasExtras: z.array(ReceitaExtraSchema).max(10).default([]),
+  movimentos: z.array(MovimentoSchema).max(100).default([]), // pagamentos na rede (dividem a taxa da plataforma)
 });
 
 export type EstadoCaso = z.infer<typeof EstadoCasoSchema>;

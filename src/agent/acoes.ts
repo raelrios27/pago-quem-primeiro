@@ -13,6 +13,7 @@ import { caixaDaOnda, conferirOferta, decidirCredor, paraOferta, type OfertaSimp
 import { descreverOferta } from '../core/resumo';
 import type { Divida, Idioma } from '../core/types';
 import { cabeNoLimite, desembolsoPorMes } from '../core/wave';
+import { ROTULO_TAXA, dividirPagamento } from '../core/taxa';
 import { EstadoCasoSchema, type EstadoCaso, type OfertaVisivelSchema, type PlanoVisivel, type PropostaVisivel } from './estado';
 import { planejar } from './estrategista';
 import type { ClienteLLM } from './llm';
@@ -39,7 +40,17 @@ export const AcaoSchema = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('voltar_ao_plano') }),
   // Pagamento simulado: fechar os acordos aceitos, marcar cada pagamento e avançar o mês.
   z.object({ tipo: z.literal('fechar_acordos') }),
-  z.object({ tipo: z.literal('pagamento'), dividaId: z.string().min(1).max(80), resultado: z.enum(['pago', 'nao_pago']), adulterado: z.boolean().optional() }),
+  z.object({
+    tipo: z.literal('pagamento'),
+    dividaId: z.string().min(1).max(80),
+    resultado: z.enum(['pago', 'nao_pago']),
+    adulterado: z.boolean().optional(),
+    // Credor na rede: pagar pela conta digital (divide na hora) ou por fora (direto ao credor, com confirmação dos dois lados).
+    meio: z.enum(['conta_serasa', 'por_fora']).optional(),
+    comprovante: z.string().trim().min(3).max(80).optional(),
+  }),
+  // O credor confirma (ou nega) que recebeu um pagamento feito por fora.
+  z.object({ tipo: z.literal('credor_confirma'), movimentoId: z.string().min(1).max(40), recebeu: z.boolean() }),
   z.object({ tipo: z.literal('avancar_mes') }),
   z.object({
     tipo: z.literal('cobertura'),
@@ -54,6 +65,9 @@ export const AcaoSchema = z.discriminatedUnion('tipo', [
   }),
   // Jornada nova: conexão bancária simulada, caixa editável com registro, receita extra e o objetivo do dono.
   z.object({ tipo: z.literal('conectar') }),
+  // Lado do credor (simulado): a aba "Ver como credor" controla a resposta; a Dona Maria pode mandar uma nova proposta.
+  z.object({ tipo: z.literal('credor_responde'), dividaId: z.string().min(1).max(80), decisao: z.enum(['aceitar', 'contrapropor', 'recusar']), entradaReais: z.number().min(0).max(10_000_000).optional(), parcelas: z.number().int().min(0).max(24).optional() }),
+  z.object({ tipo: z.literal('nova_proposta'), dividaId: z.string().min(1).max(80), entradaReais: z.number().min(0).max(10_000_000), parcelas: z.number().int().min(0).max(24) }),
   z.object({ tipo: z.literal('editar_caixa'), campo: z.enum(['entradas', 'saidasEssenciais', 'parcelasEmCurso']), valorReais: z.number().min(0).max(10_000_000) }),
   z.object({ tipo: z.literal('adicionar_receita'), descricao: z.string().trim().min(1).max(60), valorReais: z.number().positive().max(10_000_000) }),
   z.object({ tipo: z.literal('objetivo'), objetivo: ObjetivoSchema }),
@@ -130,6 +144,21 @@ function ofertasComAjustes(estado: EstadoCaso, cen: NonNullable<EstadoCaso['plan
   });
 }
 
+const RESPONDEU = { aceita: 'aceita', contrapoe: 'contraproposta', recusa: 'recusada' } as const;
+
+function propostaVisivel(div: Divida, oferta: OfertaSimples, dec: ReturnType<typeof decidirCredor>, carta: { proposta: string; respostaDoCredor: string }): PropostaVisivel {
+  const tipo = dec.tipo === 'aceita' ? 'aceita' : dec.tipo === 'contrapoe' ? 'contrapoe' : 'recusa';
+  return {
+    dividaId: div.id,
+    credor: div.credorNome,
+    idioma: div.idiomaCredor,
+    oferta: visivel(div, oferta, div.idiomaCredor),
+    mensagem: carta.proposta,
+    resposta: { tipo, texto: carta.respostaDoCredor, contra: dec.tipo === 'contrapoe' ? visivel(div, dec.contra, div.idiomaCredor) : null },
+    estado: RESPONDEU[tipo],
+  };
+}
+
 const menorEntrada = (c: NonNullable<EstadoCaso['caixa']>): Cents => (c.entradasUltimos3Meses.length > 0 ? Math.min(...c.entradasUltimos3Meses) : 0);
 
 function registrar(estado: EstadoCaso, d: DepsAcao, campo: string, de: Cents | null, para: Cents, responsavel: string, motivo?: string): void {
@@ -200,7 +229,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     estado.negociacao = { cenario: acao.cenario, propostas };
     const n = (e: PropostaVisivel['estado']) => propostas.filter((p) => p.estado === e).length;
     resposta = T(i, {
-      pt: `Cenário "${NOME_CENARIO[acao.cenario]}" aprovado. Enviei ${propostas.length} propostas (simulado, nada saiu de verdade): ${n('aceita')} aceita(s), ${n('contraproposta')} contraproposta(s), ${n('recusada')} recusada(s).${n('contraproposta') > 0 ? ' Decida as contrapropostas na aba Propostas.' : ' Veja as respostas na aba Propostas.'}`,
+      pt: `Cenário "${NOME_CENARIO[acao.cenario]}" aprovado. Enviei ${propostas.length} propostas (simulado, nada saiu de verdade): ${n('aceita')} aceita(s), ${n('contraproposta')} contraproposta(s), ${n('recusada')} recusada(s).${n('contraproposta') > 0 ? ' Decida as contrapropostas na aba Propostas.' : ' Veja as respostas na aba Propostas.'} Para escolher como cada credor responde, use a aba Visão do credor.`,
       en: `Scenario "${NOME_CENARIO[acao.cenario]}" approved. I sent ${propostas.length} proposals (simulated, nothing really left): ${n('aceita')} accepted, ${n('contraproposta')} counteroffer(s), ${n('recusada')} refused.`,
       es: `Escenario "${NOME_CENARIO[acao.cenario]}" aprobado. Envié ${propostas.length} propuestas (simulado, nada salió de verdad): ${n('aceita')} aceptada(s), ${n('contraproposta')} contraoferta(s), ${n('recusada')} rechazada(s).`,
     });
@@ -231,6 +260,68 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
         es: `Contraoferta de ${p.credor} aceptada: ${p.oferta.oferta}. Cabe en el límite del mes.`,
       });
     }
+  } else if (acao.tipo === 'credor_responde') {
+    // Lado do credor (SIMULADO): o dono da demonstração escolhe como o credor responde. A conta da contraproposta é código.
+    const neg = estado.negociacao;
+    const p = neg?.propostas.find((x) => x.dividaId === acao.dividaId);
+    if (!neg || !p) throw new AcaoRecusada('Ainda não há proposta para este credor. Aprove um cenário na aba Plano para as propostas chegarem.');
+    if (p.resposta.tipo === 'contrapoe' && p.estado !== 'contraproposta') throw new AcaoRecusada('A Dona Maria já respondeu a esta contraproposta. Para recomeçar, ela manda uma nova proposta.');
+    const div = estado.dividas.find((x) => x.id === p.dividaId);
+    if (!div) throw new AcaoRecusada('A dívida não está mais no caso.');
+    if (acao.decisao === 'aceitar') {
+      const outras = neg.propostas.filter((x) => x.estado === 'aceita' && x.dividaId !== p.dividaId).map((x) => paraOferta(x.dividaId, simples(x.oferta)));
+      conferirLimite(ctx, [...outras, paraOferta(div.id, simples(p.oferta))], limiteDaOnda(estado), 'aceite do credor');
+      p.resposta = { tipo: 'aceita', texto: `Recebemos a proposta e aceitamos: ${p.oferta.oferta}. Registrado no nosso sistema (simulado).`, contra: null };
+      p.estado = 'aceita';
+      resposta = `${p.credor} aceitou: ${p.oferta.oferta}. Próximo passo: quando todas as respostas estiverem decididas, feche os acordos na aba Propostas. Aí sai o boleto (simulado) e você escolhe como pagar.`;
+    } else if (acao.decisao === 'recusar') {
+      p.resposta = { tipo: 'recusa', texto: 'Analisamos a proposta e, por ora, não podemos aceitá-la nestas condições (simulado).', contra: null };
+      p.estado = 'recusada';
+      resposta = `${p.credor} recusou a proposta. Você pode mandar uma nova proposta (aba Propostas) ou deixar essa dívida para a próxima onda.`;
+    } else {
+      if (acao.entradaReais === undefined || acao.parcelas === undefined) throw new AcaoRecusada('Diga a entrada (em reais) e o número de parcelas da contraproposta.');
+      const contra = ofertaAjustada(div, { entrada: Math.round(acao.entradaReais * 100), parcelas: acao.parcelas });
+      const erro = conferirOferta(div, contra);
+      if (erro) {
+        trilha.emitir({ tipo: 'guard', regra: 'oferta', motivo: `contraproposta de "${div.credorNome}" barrada: ${erro}`, acao: 'bloqueou' });
+        throw new AcaoRecusada(`A contraproposta não é válida: ${erro}.`);
+      }
+      const igual = contra.entrada === p.oferta.entrada && contra.parcelas === p.oferta.parcelas && contra.valorParcela === p.oferta.valorParcela;
+      if (igual) throw new AcaoRecusada('Essa contraproposta é igual à proposta da Dona Maria. Mude a entrada ou as parcelas, ou clique em aceitar.');
+      const v = visivel(div, contra, div.idiomaCredor);
+      p.resposta = { tipo: 'contrapoe', texto: `Não conseguimos aceitar como veio, mas topamos: ${v.oferta}.`, contra: v };
+      p.estado = 'contraproposta';
+      resposta = `${p.credor} contrapropôs: ${v.oferta}. Só entra se couber no limite do mês. Você pode aceitar, recusar ou mandar uma nova proposta.`;
+      botoes = [
+        { rotulo: 'Aceitar a contraproposta', acao: { tipo: 'contraproposta', dividaId: p.dividaId, decisao: 'aceitar' } },
+        { rotulo: 'Recusar a contraproposta', acao: { tipo: 'contraproposta', dividaId: p.dividaId, decisao: 'recusar' } },
+      ];
+    }
+    trilha.emitir({ tipo: 'tool_result', agente: 'credor', ferramenta: 'responder_proposta', resultado: { credor: p.credor, decisao: acao.decisao, simulado: true, escolhidoNaAbaDoCredor: true }, origem: 'simulada', ms: 0 });
+  } else if (acao.tipo === 'nova_proposta') {
+    // A Dona Maria recomeça a conversa com um credor: nova oferta, mesma checagem (G1), o credor responde de novo.
+    const neg = estado.negociacao;
+    const idx = neg ? neg.propostas.findIndex((x) => x.dividaId === acao.dividaId) : -1;
+    if (!neg || idx < 0) throw new AcaoRecusada('Ainda não há proposta para este credor. Aprove um cenário na aba Plano.');
+    const anterior = neg.propostas[idx]!;
+    if (anterior.estado === 'aceita') throw new AcaoRecusada('Essa proposta já foi aceita. Para mudar, cancele e volte ao plano.');
+    const div = estado.dividas.find((x) => x.id === anterior.dividaId);
+    if (!div) throw new AcaoRecusada('A dívida não está mais no caso.');
+    const oferta = ofertaAjustada(div, { entrada: Math.round(acao.entradaReais * 100), parcelas: acao.parcelas });
+    const erro = conferirOferta(div, oferta);
+    if (erro) {
+      trilha.emitir({ tipo: 'guard', regra: 'oferta', motivo: `nova oferta de "${div.credorNome}" barrada: ${erro}`, acao: 'bloqueou' });
+      throw new AcaoRecusada(`A nova proposta não é válida: ${erro}.`);
+    }
+    const fechadas = neg.propostas.filter((x) => x.estado === 'aceita').map((x) => paraOferta(x.dividaId, simples(x.oferta)));
+    conferirLimite(ctx, [...fechadas, paraOferta(div.id, oferta)], limiteDaOnda(estado), 'nova proposta');
+    trilha.emitir({ tipo: 'tool_call', agente: 'maestro', ferramenta: 'enviar_proposta', args: { credor: div.credorNome, oferta: descreverOferta(paraOferta(div.id, oferta)), nova: true } });
+    const dec = decidirCredor(div, oferta, div.taxaMes ?? 0);
+    trilha.emitir({ tipo: 'tool_result', agente: 'maestro', ferramenta: 'enviar_proposta', resultado: { credor: div.credorNome, decisao: dec.tipo, simulado: true }, origem: 'simulada', ms: 0 });
+    const carta = (await redigirCartas(ctx, [{ divida: div, oferta, decisao: dec }])).get(div.id)!;
+    const nova = propostaVisivel(div, oferta, dec, carta);
+    neg.propostas = neg.propostas.map((x, k) => (k === idx ? nova : x));
+    resposta = `Nova proposta enviada a ${div.credorNome} (simulado): ${nova.oferta.oferta}. Resposta: ${nova.estado === 'aceita' ? 'aceitou' : nova.estado === 'contraproposta' ? 'contrapropôs' : 'recusou'}. ${nova.estado === 'contraproposta' ? 'Decida a contraproposta na aba Propostas.' : nova.estado === 'recusada' ? 'Você pode tentar outra oferta ou deixar para a próxima onda.' : 'Quando todas estiverem decididas, feche os acordos.'}`;
   } else if (acao.tipo === 'conferir_ajuste') {
     // Só confere: não envia nada e não muda o estado. Mostra se cabe no limite (G1) e a faixa, sem expor o piso do credor.
     const cen = estado.plano?.cenarios.find((c) => c.id === acao.cenario);
@@ -420,7 +511,11 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       }
       resposta = `Você marcou que ${nomeItem} de ${a.credor} (${formatarBRL(valor)}) não foi paga. O acordo caiu e a reserva foi liberada. ${saldo > 0 ? `A dívida volta com saldo de ${formatarBRL(saldo)} (valor original menos o que já foi pago, sem multa: hipótese de demonstração).` : 'O que já foi pago cobre a dívida original, então ela não volta.'}${extra}`;
     } else {
-      if (a.caminho === 'rede') {
+      const meio = a.caminho === 'rede' ? (acao.meio ?? 'conta_serasa') : null;
+      if (a.caminho === 'informal' && acao.meio === 'conta_serasa') throw new AcaoRecusada('Este credor combinou de palavra e não está na rede: não dá para pagar pela conta Serasa. Pague direto a ele e marque "Paguei".');
+      if (meio === 'por_fora' && acao.adulterado) throw new AcaoRecusada('O teste de boleto adulterado vale só para o pagamento pela conta Serasa, onde o Guardião confere o favorecido.');
+      if (meio === 'por_fora' && !acao.comprovante) throw new AcaoRecusada('Para pagar por fora, informe a referência do comprovante (por exemplo, o Pix feito direto ao credor).');
+      if (meio === 'conta_serasa') {
         const original = cnpjSinteticoDe(a.divida?.credorNome ?? a.credor);
         // Demonstração do G12: "boleto adulterado" troca o favorecido por outro CNPJ, e o Guardião barra.
         const usado = acao.adulterado ? cnpjSinteticoDe(`${a.credor} (favorecido trocado)`) : a.instrumento?.favorecidoCnpj ?? '';
@@ -439,10 +534,35 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
         a.vencidaPendente = false;
         if (a.pagas >= a.parcelas) a.situacao = 'quitado';
       }
-      trilha.emitir({ tipo: 'tool_result', agente: 'dono', ferramenta: 'registrar_pagamento', resultado: { credor: a.credor, item: nomeItem, valor: formatarBRL(valor), caminho: a.caminho }, origem: 'simulada', ms: 0 });
+      trilha.emitir({ tipo: 'tool_result', agente: 'dono', ferramenta: 'registrar_pagamento', resultado: { credor: a.credor, item: nomeItem, valor: formatarBRL(valor), caminho: a.caminho, meio }, origem: 'simulada', ms: 0 });
       const faltam = a.parcelas - a.pagas;
-      resposta = `Registrei ${nomeItem} de ${a.credor} (${formatarBRL(valor)}) como paga (simulado, nenhum dinheiro se moveu).${a.caminho === 'informal' ? ' Como foi combinado fora da rede, quem confirma é você: o app não consegue conferir.' : ''}${a.situacao === 'quitado' ? ' Acordo quitado.' : item === 'entrada' ? ` Restam ${faltam} parcela(s) de ${formatarBRL(a.valorParcela)}.` : ` Restam ${faltam} parcela(s).`}`;
+      let sobreOMeio = '';
+      if (meio) {
+        const { taxa, liquidoCredor } = dividirPagamento(valor);
+        const mov = { id: `mov-${estado.movimentos.length + 1}`, dividaId: a.dividaId, credor: a.credor, item: nomeItem.replace(/^a /, ''), onda: estado.onda, valor, meio, taxa, liquidoCredor, status: meio === 'conta_serasa' ? ('concluido' as const) : ('aguardando_credor' as const), comprovante: meio === 'por_fora' ? (acao.comprovante ?? null) : null, quando: (d.agora?.() ?? new Date()).toISOString() };
+        estado.movimentos = [...estado.movimentos, mov];
+        trilha.emitir({ tipo: 'tool_result', agente: 'maestro', ferramenta: meio === 'conta_serasa' ? 'dividir_pagamento' : 'registrar_pagamento_por_fora', resultado: { credor: a.credor, valor: formatarBRL(valor), taxa: formatarBRL(taxa), liquidoCredor: formatarBRL(liquidoCredor), taxaPct: ROTULO_TAXA, status: mov.status }, origem: 'simulada', ms: 0 });
+        sobreOMeio = meio === 'conta_serasa'
+          ? ` Pela conta digital Serasa, a plataforma divide na hora: ${a.credor} recebe ${formatarBRL(liquidoCredor)} (repasse previsto para o dia seguinte, D+1) e a Serasa fica com ${formatarBRL(taxa)} de taxa, cobrada do credor (${ROTULO_TAXA}). Baixa da dívida registrada.`
+          : ` Pagamento por fora registrado com o comprovante "${acao.comprovante}". Ele só vale quando os dois lados confirmam: falta ${a.credor} confirmar o recebimento (aba Visão do credor). Quando confirmar, a taxa de ${formatarBRL(taxa)} é cobrada do credor (${ROTULO_TAXA}).`;
+      }
+      resposta = `Registrei ${nomeItem} de ${a.credor} (${formatarBRL(valor)}) como paga (simulado, nenhum dinheiro se moveu).${sobreOMeio}${a.caminho === 'informal' ? ' Como foi combinado fora da rede, quem confirma é você: o app não consegue conferir.' : ''}${a.situacao === 'quitado' ? (meio === 'por_fora' ? ' Do seu lado o acordo está quitado; a baixa vale quando o credor confirmar.' : ' Acordo quitado.') : item === 'entrada' ? ` Restam ${faltam} parcela(s) de ${formatarBRL(a.valorParcela)}.` : ` Restam ${faltam} parcela(s).`}`;
     }
+  } else if (acao.tipo === 'credor_confirma') {
+    // Confirmação dupla do pagamento por fora: a Dona Maria disse que pagou; só vale quando o credor confirma.
+    const m = estado.movimentos.find((x) => x.id === acao.movimentoId);
+    if (!m) throw new AcaoRecusada('Não achei esse pagamento.');
+    if (m.meio !== 'por_fora') throw new AcaoRecusada('Esse pagamento foi feito pela conta Serasa e já está confirmado pela plataforma.');
+    if (m.status !== 'aguardando_credor') throw new AcaoRecusada('O credor já respondeu a este pagamento.');
+    if (acao.recebeu) {
+      m.status = 'concluido';
+      resposta = `${m.credor} confirmou que recebeu ${formatarBRL(m.valor)} (${m.item}) por fora. Os dois lados concordam, então a baixa vale. A taxa de ${formatarBRL(m.taxa)} fica a repassar à Serasa: fatura simulada ao credor (${ROTULO_TAXA}).`;
+    } else {
+      m.status = 'contestado';
+      resposta = `Divergência: Dona Maria registrou ${formatarBRL(m.valor)} pagos a ${m.credor} (${m.item}), mas o credor diz que não recebeu. No produto real a baixa ficaria suspensa até os dois concordarem; nesta demonstração o acordo segue como pago do lado dela. Confira o comprovante ("${m.comprovante ?? 'sem referência'}") com o credor.`;
+    }
+    trilha.emitir({ tipo: 'tool_result', agente: 'credor', ferramenta: 'confirmar_recebimento', resultado: { credor: m.credor, item: m.item, valor: formatarBRL(m.valor), recebeu: acao.recebeu, taxaAApurar: acao.recebeu ? formatarBRL(m.taxa) : null }, origem: 'simulada', ms: 0 });
+    if (!acao.recebeu) trilha.emitir({ tipo: 'guard', regra: 'confirmacao_dupla', motivo: `divergência: a Dona Maria diz que pagou ${m.credor} por fora e o credor diz que não recebeu`, acao: 'alerta' });
   } else if (acao.tipo === 'avancar_mes') {
     if (estado.negociacao) throw new AcaoRecusada('Há uma negociação aberta. Feche os acordos ou volte ao plano antes de avançar o mês.');
     if (estado.acordos.length === 0) throw new AcaoRecusada('Não há acordos para acompanhar.');

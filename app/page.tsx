@@ -1,7 +1,8 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import type { Acordo, CenarioVisivel, EstadoCaso, PlanoVisivel, PropostaVisivel } from '../src/agent/estado';
+import type { Acordo, CenarioVisivel, EstadoCaso, Movimento, PlanoVisivel, PropostaVisivel } from '../src/agent/estado';
+import { ROTULO_TAXA } from '../src/core/taxa';
 import { caixaLivre, limite } from '../src/core/cash';
 import { caixaDaOnda } from '../src/core/negociacao';
 import { ROTULO_OBJETIVO, type Objetivo } from '../src/core/objetivo';
@@ -12,7 +13,8 @@ import type { Evento } from '../src/agent/trilha';
 
 type BotaoAgente = { rotulo: string; acao: Record<string, unknown> };
 type Msg = { de: 'dono' | 'agente'; texto: string; opcoes?: string[]; botoes?: BotaoAgente[]; tom?: 'erro' | 'seguro' };
-type Aba = 'retrato' | 'plano' | 'cobertura' | 'propostas' | 'pagamentos' | 'trilha';
+type Aba = 'retrato' | 'plano' | 'cobertura' | 'propostas' | 'credor' | 'pagamentos' | 'trilha';
+const ABA_DA_ACAO: Record<string, Aba> = { conectar: 'retrato', editar_caixa: 'retrato', adicionar_receita: 'retrato', objetivo: 'plano', contraproposta: 'propostas', nova_proposta: 'propostas', credor_responde: 'propostas', credor_confirma: 'credor', pagamento: 'pagamentos' };
 type Item = Evento | { tipo: 'turno'; n: number; texto: string };
 type CenarioId = 'prazo_primeiro' | 'menor_custo' | 'menos_credores';
 type DividaResumo = { id: string; credor: string; principal: number };
@@ -69,6 +71,7 @@ export default function Pagina() {
   const [aba, setAba] = useState<Aba>('retrato');
   const [caso, setCaso] = useState<Caso>(CASO_VAZIO);
   const [estadoCaso, setEstadoCaso] = useState<EstadoCaso | null>(null);
+  const [cadastrados, setCadastrados] = useState<string[]>([]); // credores que já confirmaram o cadastro (simulado, só nesta tela)
   const estado = useRef<unknown>({});
   const turno = useRef(0);
   const fim = useRef<HTMLDivElement>(null);
@@ -81,6 +84,7 @@ export default function Pagina() {
     setMsgs([]);
     setCaso(CASO_VAZIO);
     setEstadoCaso(null);
+    setCadastrados([]);
     setAba('retrato');
     setPlano(null);
     setTrilha([]);
@@ -163,7 +167,7 @@ export default function Pagina() {
     return iniciar(t, '/api/turn', { estado: estado.current, mensagem: t });
   };
 
-  const agir = (rotulo: string, acao: Record<string, unknown>, abaDepois: 'retrato' | 'plano' | 'propostas' | 'pagamentos') =>
+  const agir = (rotulo: string, acao: Record<string, unknown>, abaDepois: Aba) =>
     iniciar(rotulo, '/api/acao', { estado: estado.current, acao }, () => setAba(abaDepois));
 
   const cobrir = (cat: CategoriaId, resposta: RespostaCobertura, l?: Lancamento) => {
@@ -175,6 +179,10 @@ export default function Pagina() {
   const conectar = () => agir('Conecto as minhas contas (simulado)', { tipo: 'conectar' }, 'retrato');
   const pedirObjetivo = (o: Objetivo) => agir(ROTULO_OBJETIVO[o], { tipo: 'objetivo', objetivo: o }, 'plano');
   const editarCaixa = (campo: 'entradas' | 'saidasEssenciais' | 'parcelasEmCurso', valorReais: number, nome: string) => agir(`Mudo "${nome}" para ${brl(Math.round(valorReais * 100))}`, { tipo: 'editar_caixa', campo, valorReais }, 'retrato');
+  const credorResponde = (nomeCredor: string, dividaId: string, decisao: 'aceitar' | 'contrapropor' | 'recusar', entradaReais?: number, parcelas?: number) =>
+    agir(decisao === 'aceitar' ? `Como ${nomeCredor}: aceito a proposta` : decisao === 'recusar' ? `Como ${nomeCredor}: recuso a proposta` : `Como ${nomeCredor}: contraponho com entrada de ${brl(Math.round((entradaReais ?? 0) * 100))} e ${parcelas} parcelas`, { tipo: 'credor_responde', dividaId, decisao, entradaReais, parcelas }, 'credor');
+  const novaProposta = (nomeCredor: string, dividaId: string, entradaReais: number, parcelas: number) =>
+    agir(`Mando uma nova proposta a ${nomeCredor}: entrada de ${brl(Math.round(entradaReais * 100))} e ${parcelas} parcelas`, { tipo: 'nova_proposta', dividaId, entradaReais, parcelas }, 'propostas');
   const somarReceita = (descricao: string, valorReais: number) => agir(`Acrescento a receita "${descricao}" (${brl(Math.round(valorReais * 100))} por mês)`, { tipo: 'adicionar_receita', descricao, valorReais }, 'retrato');
 
   return (
@@ -213,7 +221,7 @@ export default function Pagina() {
                 {m.botoes && i === msgs.length - 1 && (
                   <div className="opcoes">
                     {m.botoes.map((b) => (
-                      <button key={b.rotulo} className="opcao" disabled={carregando} onClick={() => agir(b.rotulo, b.acao, 'plano')}>
+                      <button key={b.rotulo} className="opcao" disabled={carregando} onClick={() => agir(b.rotulo, b.acao, ABA_DA_ACAO[String(b.acao.tipo)] ?? 'plano')}>
                         {b.rotulo}
                       </button>
                     ))}
@@ -275,6 +283,9 @@ export default function Pagina() {
               <button className="aba" role="tab" aria-selected={aba === 'propostas'} onClick={() => setAba('propostas')}>
                 Propostas{caso.propostas ? ` (${caso.propostas.length})` : ''}
               </button>
+              <button className="aba" role="tab" aria-selected={aba === 'credor'} onClick={() => setAba('credor')}>
+                Visão do credor
+              </button>
               <button className="aba" role="tab" aria-selected={aba === 'pagamentos'} onClick={() => setAba('pagamentos')}>
                 Pagamentos{caso.acordos.length > 0 ? ` (${caso.acordos.length})` : ''}
               </button>
@@ -304,16 +315,25 @@ export default function Pagina() {
                 decidir={(p, decisao) => agir(decisao === 'aceitar' ? `Aceito a contraproposta de ${p.credor}` : `Recuso a contraproposta de ${p.credor}`, { tipo: 'contraproposta', dividaId: p.dividaId, decisao }, 'propostas')}
                 fechar={() => agir('Fecho os acordos aceitos', { tipo: 'fechar_acordos' }, 'pagamentos')}
                 voltar={() => agir('Cancelo e volto ao plano', { tipo: 'voltar_ao_plano' }, 'plano')}
+                novaProposta={(p, entradaReais, parcelas) => novaProposta(p.credor, p.dividaId, entradaReais, parcelas)}
               />
             )}
+            {aba === 'credor' && <PainelCredor caso={caso} e={estadoCaso} ocupado={carregando} cadastrados={cadastrados} cadastrar={(id) => setCadastrados((c) => (c.includes(id) ? c : [...c, id]))} responder={credorResponde} confirmar={(m, recebeu) => agir(recebeu ? `Como ${m.credor}: confirmo que recebi ${brl(m.valor)} (${m.item})` : `Como ${m.credor}: não recebi o pagamento de ${brl(m.valor)} (${m.item})`, { tipo: 'credor_confirma', movimentoId: m.id, recebeu }, 'credor')} />}
             {aba === 'pagamentos' && (
               <PainelPagamentos
                 caso={caso}
                 ocupado={carregando}
-                pagar={(a, resultado, adulterado) =>
+                movimentos={estadoCaso?.movimentos ?? []}
+                pagar={(a, resultado, opcoes) =>
                   agir(
-                    resultado === 'pago' ? (adulterado ? `Tento pagar ${a.credor} com um boleto adulterado` : `Simulo o pagamento de ${a.credor}`) : `Simulo que não paguei ${a.credor}`,
-                    { tipo: 'pagamento', dividaId: a.dividaId, resultado, ...(adulterado ? { adulterado: true } : {}) },
+                    resultado === 'pago'
+                      ? opcoes?.adulterado
+                        ? `Tento pagar ${a.credor} com um boleto adulterado`
+                        : opcoes?.meio === 'por_fora'
+                          ? `Paguei ${a.credor} por fora (comprovante: ${opcoes.comprovante})`
+                          : `Pago ${a.credor} pela conta digital Serasa (simulado)`
+                      : `Simulo que não paguei ${a.credor}`,
+                    { tipo: 'pagamento', dividaId: a.dividaId, resultado, ...(opcoes?.adulterado ? { adulterado: true } : {}), ...(opcoes?.meio ? { meio: opcoes.meio } : {}), ...(opcoes?.comprovante ? { comprovante: opcoes.comprovante } : {}) },
                     'pagamentos',
                   )
                 }
@@ -833,7 +853,7 @@ function PainelCobertura({ caso, ocupado, responder }: { caso: Caso; ocupado: bo
 
 const ROTULO_ESTADO = { aceita: 'Aceita', contraproposta: 'Contraproposta', recusada: 'Recusada' } as const;
 
-function PainelPropostas({ caso, ocupado, decidir, fechar, voltar }: { caso: Caso; ocupado: boolean; decidir: (p: PropostaVisivel, d: 'aceitar' | 'recusar') => void; fechar: () => void; voltar: () => void }) {
+function PainelPropostas({ caso, ocupado, decidir, fechar, voltar, novaProposta }: { caso: Caso; ocupado: boolean; decidir: (p: PropostaVisivel, d: 'aceitar' | 'recusar') => void; fechar: () => void; voltar: () => void; novaProposta: (p: PropostaVisivel, entradaReais: number, parcelas: number) => void }) {
   const props = caso.propostas;
   return (
     <>
@@ -874,6 +894,7 @@ function PainelPropostas({ caso, ocupado, decidir, fechar, voltar }: { caso: Cas
               </div>
             </>
           )}
+          {p.estado !== 'aceita' && <NovaProposta p={p} ocupado={ocupado} enviar={novaProposta} />}
         </div>
       ))}
       {props && (
@@ -888,9 +909,171 @@ function PainelPropostas({ caso, ocupado, decidir, fechar, voltar }: { caso: Cas
   );
 }
 
+function NovaProposta({ p, ocupado, enviar }: { p: PropostaVisivel; ocupado: boolean; enviar: (p: PropostaVisivel, entradaReais: number, parcelas: number) => void }) {
+  const [entrada, setEntrada] = useState('');
+  const [parcelas, setParcelas] = useState('');
+  const e = numeroBR(entrada);
+  const n = Number(parcelas);
+  const ok = entrada.trim() !== '' && Number.isFinite(e) && e >= 0 && Number.isInteger(n) && n >= 0 && n <= 24;
+  return (
+    <details className="ajuste">
+      <summary>Mandar uma nova proposta a este credor</summary>
+      <div className="ajuste-linha">
+        <label>
+          Entrada (R$)
+          <input value={entrada} inputMode="decimal" onChange={(ev) => setEntrada(ev.target.value)} disabled={ocupado} />
+        </label>
+        <label>
+          Parcelas (0 = à vista)
+          <input value={parcelas} inputMode="numeric" onChange={(ev) => setParcelas(ev.target.value)} disabled={ocupado} />
+        </label>
+      </div>
+      <div className="ajuste-botoes">
+        <button className="primario" disabled={ocupado || !ok} onClick={() => enviar(p, e, n)}>
+          Enviar nova proposta (simulado)
+        </button>
+      </div>
+      <p className="nota">O valor da parcela é conta do código e a oferta nunca paga menos que a dívida. Recomeça a conversa com este credor.</p>
+    </details>
+  );
+}
+
+function PainelCredor({ caso, e, ocupado, cadastrados, cadastrar, responder, confirmar }: { caso: Caso; e: EstadoCaso | null; ocupado: boolean; cadastrados: string[]; cadastrar: (id: string) => void; confirmar: (m: Movimento, recebeu: boolean) => void; responder: (nomeCredor: string, dividaId: string, decisao: 'aceitar' | 'contrapropor' | 'recusar', entradaReais?: number, parcelas?: number) => void }) {
+  const props = caso.propostas;
+  const [escolhido, setEscolhido] = useState<string | null>(null);
+  const [entrada, setEntrada] = useState('');
+  const [parcelas, setParcelas] = useState('');
+  const recebimentos = (e?.movimentos ?? []).filter((m) => m.meio === 'por_fora');
+  const blocoRecebimentos = recebimentos.length > 0 && (
+    <div className="cenario">
+      <h3>Recebimentos por fora a confirmar</h3>
+      <p className="nota">A Dona Maria diz que pagou direto ao credor, fora da conta Serasa. Só vale quando o credor confirma. A taxa é cobrada do credor: {ROTULO_TAXA}.</p>
+      {recebimentos.map((m) => (
+        <div key={m.id} className="divida">
+          <div className="divida-topo">
+            <strong>{maiuscula(m.credor)}: {m.item}</strong>
+            <strong>{brl(m.valor)}</strong>
+          </div>
+          <div className="divida-meta">
+            <span>comprovante: {m.comprovante ?? 'sem referência'}</span>
+            <span className={`etiqueta ${m.status === 'contestado' ? 'alerta' : m.status === 'aguardando_credor' ? 'aviso' : ''}`}>{m.status === 'concluido' ? 'Confirmado pelos dois lados' : m.status === 'contestado' ? 'Divergência: credor diz que não recebeu' : 'Aguardando o credor'}</span>
+          </div>
+          {m.status === 'aguardando_credor' && (
+            <div className="opcoes">
+              <button className="primario" disabled={ocupado} onClick={() => confirmar(m, true)}>Confirmo que recebi</button>
+              <button className="opcao" disabled={ocupado} onClick={() => confirmar(m, false)}>Não recebi</button>
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+  if (!props) {
+    return (
+      <>
+        <div className="vazio">Aqui você vê o outro lado: o credor. Quando a Dona Maria aprovar um cenário no Plano, as propostas chegam aqui e você escolhe como o credor responde. Tudo simulado.</div>
+        {blocoRecebimentos}
+      </>
+    );
+  }
+  const p = props.find((x) => x.dividaId === escolhido) ?? props[0]!;
+  const div = e?.dividas.find((d) => d.id === p.dividaId);
+  const cadastrado = cadastrados.includes(p.dividaId);
+  const total = p.oferta.entrada + p.oferta.parcelas * p.oferta.valorParcela;
+  const sit = situacaoDoVencimento(div?.vencimento);
+  const travado = p.resposta.tipo === 'contrapoe' && p.estado !== 'contraproposta'; // a Dona Maria já respondeu à contraproposta
+  const en = numeroBR(entrada);
+  const np = Number(parcelas);
+  const contraOk = entrada.trim() !== '' && Number.isFinite(en) && en >= 0 && Number.isInteger(np) && np >= 0 && np <= 24;
+  return (
+    <>
+      <p className="nota">Você está vendo o lado do credor. A resposta que você escolher aqui é simulada: nenhum credor real é contatado. A parcela da contraproposta é conta do código e nunca paga menos que a dívida.</p>
+      <div className="opcoes">
+        {props.map((x) => (
+          <button key={x.dividaId} className="opcao" aria-pressed={x.dividaId === p.dividaId} style={x.dividaId === p.dividaId ? { background: 'var(--acento-claro)' } : undefined} onClick={() => { setEscolhido(x.dividaId); setEntrada(''); setParcelas(''); }}>
+            {maiuscula(x.credor)}
+          </button>
+        ))}
+      </div>
+
+      <div className="cenario">
+        <h3>
+          Cadastro do credor<span className="chip simulada">Simulado</span>
+          {cadastrado && <span className="etiqueta">Cadastro confirmado</span>}
+        </h3>
+        <p className="nota">
+          {maiuscula(p.credor)} · CNPJ de exemplo: {div?.credorDoc ?? 'não informado'} · e-mail fictício: cobranca@{p.credor.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'credor'}.exemplo
+        </p>
+        {!cadastrado ? (
+          <>
+            <button className="primario" disabled={ocupado} onClick={() => cadastrar(p.dividaId)}>
+              Confirmar cadastro (simulado)
+            </button>
+            <p className="nota">Na vida real o credor se cadastra na plataforma e confirma o CNPJ. Aqui é um clique, sem senha e sem dado real.</p>
+          </>
+        ) : (
+          <p className="nota">Cadastro confirmado nesta demonstração. Agora o credor pode responder.</p>
+        )}
+      </div>
+
+      <div className={`cenario ${p.estado === 'aceita' ? 'rec' : ''}`}>
+        <h3>
+          Proposta recebida
+          <span className={`etiqueta ${p.estado === 'recusada' ? 'alerta' : p.estado === 'contraproposta' ? 'aviso' : ''}`}>{ROTULO_ESTADO[p.estado]}</span>
+        </h3>
+        <p>
+          A Dona Maria propõe: <strong>{p.oferta.oferta}</strong>.
+        </p>
+        <p className="nota">
+          O que o credor recebe: {brl(total)} no total{p.oferta.entrada > 0 && p.oferta.parcelas > 0 ? `, sendo ${brl(p.oferta.entrada)} já na entrada` : ''}. Sem acordo, o recebimento é incerto{sit?.atrasada ? ` (a dívida está ${sit.texto})` : ''}.
+        </p>
+        <details>
+          <summary>Mensagem que chegou ao credor</summary>
+          <p className="carta">{p.mensagem}</p>
+        </details>
+        <details open>
+          <summary>Resposta registrada</summary>
+          <p className="carta">{p.resposta.texto}</p>
+        </details>
+        {travado && <p className="nota">A Dona Maria já respondeu à contraproposta. Para recomeçar, ela manda uma nova proposta (aba Propostas).</p>}
+        <div className="opcoes">
+          <button className="primario" disabled={ocupado || !cadastrado || travado || p.estado === 'aceita'} onClick={() => responder(p.credor, p.dividaId, 'aceitar')}>
+            Aceitar a proposta
+          </button>
+          <button className="opcao" disabled={ocupado || !cadastrado || travado || p.estado === 'recusada'} onClick={() => responder(p.credor, p.dividaId, 'recusar')}>
+            Recusar
+          </button>
+        </div>
+        <details className="ajuste" open={cadastrado && !travado}>
+          <summary>Contrapropor outra condição</summary>
+          <div className="ajuste-linha">
+            <label>
+              Entrada (R$)
+              <input value={entrada} inputMode="decimal" onChange={(ev) => setEntrada(ev.target.value)} disabled={ocupado || !cadastrado || travado} />
+            </label>
+            <label>
+              Parcelas (0 = à vista)
+              <input value={parcelas} inputMode="numeric" onChange={(ev) => setParcelas(ev.target.value)} disabled={ocupado || !cadastrado || travado} />
+            </label>
+          </div>
+          <div className="ajuste-botoes">
+            <button className="primario" disabled={ocupado || !cadastrado || travado || !contraOk} onClick={() => { responder(p.credor, p.dividaId, 'contrapropor', en, np); setEntrada(''); setParcelas(''); }}>
+              Enviar contraproposta
+            </button>
+          </div>
+        </details>
+      </div>
+      {blocoRecebimentos}
+    </>
+  );
+}
+
 const ROTULO_SITUACAO = { aguardando_pagamento: 'Aguardando pagamento', em_dia: 'Em dia', quitado: 'Quitado', derrubado: 'Caiu' } as const;
 
-function PainelPagamentos({ caso, ocupado, pagar, avancar }: { caso: Caso; ocupado: boolean; pagar: (a: Acordo, r: 'pago' | 'nao_pago', adulterado?: boolean) => void; avancar: () => void }) {
+type OpcoesPagamento = { adulterado?: boolean; meio?: 'conta_serasa' | 'por_fora'; comprovante?: string };
+
+function PainelPagamentos({ caso, ocupado, pagar, avancar, movimentos }: { caso: Caso; ocupado: boolean; pagar: (a: Acordo, r: 'pago' | 'nao_pago', o?: OpcoesPagamento) => void; avancar: () => void; movimentos: Movimento[] }) {
+  const [comprovante, setComprovante] = useState('Pix de exemplo direto ao credor');
   if (caso.acordos.length === 0) return <div className="vazio">Quando você fechar os acordos aceitos, eles aparecem aqui, aguardando pagamento. Tudo é simulado: nenhum dinheiro se move.</div>;
   const pendente = caso.acordos.some((a) => a.situacao === 'aguardando_pagamento' || a.vencidaPendente);
   return (
@@ -910,21 +1093,51 @@ function PainelPagamentos({ caso, ocupado, pagar, avancar }: { caso: Caso; ocupa
               {a.parcelas === 0 ? `${brl(a.entrada)} à vista` : `${a.entrada > 0 ? `Entrada de ${brl(a.entrada)} e ` : ''}${a.parcelas} parcelas de ${brl(a.valorParcela)}`}. Pagas: {a.pagas} de {a.parcelas}.
               {a.caminho === 'informal' ? ' Combinado fora da rede: quem confirma o pagamento é você.' : a.instrumento ? ` Boleto simulado com favorecido conferido contra o CNPJ do credor (CNPJ de exemplo).` : ''}
             </p>
+            {movimentos.filter((m) => m.dividaId === a.dividaId).map((m) => (
+              <p key={m.id} className="nota">
+                {m.item}: {brl(m.valor)} · {m.meio === 'conta_serasa' ? 'pela conta Serasa' : 'por fora'} ·{' '}
+                <span className={`etiqueta ${m.status === 'contestado' ? 'alerta' : m.status === 'aguardando_credor' ? 'aviso' : ''}`}>{m.status === 'concluido' ? (m.meio === 'conta_serasa' ? 'dividido e baixado' : 'confirmado pelos dois lados') : m.status === 'contestado' ? 'divergência: o credor diz que não recebeu' : 'aguardando o credor confirmar'}</span>
+              </p>
+            ))}
             {aberto && (
               <>
                 <p className="nota">Agora: {item}.</p>
-                <div className="opcoes">
-                  <button className="opcao" disabled={ocupado} onClick={() => pagar(a, 'pago')}>{a.caminho === 'informal' ? 'Paguei' : 'Simular pagamento'}</button>
-                  <button className="opcao" disabled={ocupado} onClick={() => pagar(a, 'nao_pago')}>Simular que não paguei</button>
-                  {a.caminho === 'rede' && (
-                    <button className="opcao" disabled={ocupado} onClick={() => pagar(a, 'pago', true)}>Testar boleto adulterado (G12)</button>
-                  )}
-                </div>
+                {a.caminho === 'informal' ? (
+                  <div className="opcoes">
+                    <button className="opcao" disabled={ocupado} onClick={() => pagar(a, 'pago')}>Paguei</button>
+                    <button className="opcao" disabled={ocupado} onClick={() => pagar(a, 'nao_pago')}>Simular que não paguei</button>
+                  </div>
+                ) : (
+                  <>
+                    <p className="nota">Você escolhe como pagar. Nos dois jeitos a dívida baixa e a roda gira: o credor recebe e a plataforma tem a taxa ({ROTULO_TAXA}).</p>
+                    <div className="duas-vias">
+                      <div className="via">
+                        <strong>Pela conta digital Serasa</strong>
+                        <small className="nota">A plataforma divide na hora: líquido ao credor e taxa à plataforma. O Guardião confere o favorecido contra o CNPJ do credor (G12).</small>
+                        <button className="primario" disabled={ocupado} onClick={() => pagar(a, 'pago', { meio: 'conta_serasa' })}>Pagar pela conta Serasa (simulado)</button>
+                        <button className="opcao" disabled={ocupado} onClick={() => pagar(a, 'pago', { meio: 'conta_serasa', adulterado: true })}>Testar boleto adulterado (G12)</button>
+                      </div>
+                      <div className="via">
+                        <strong>Por fora, direto ao credor</strong>
+                        <small className="nota">O credor recebe o valor inteiro e repassa a taxa. O pagamento só vale quando você e o credor confirmam.</small>
+                        <label className="nota">
+                          Comprovante (simulado)
+                          <input value={comprovante} onChange={(ev) => setComprovante(ev.target.value)} maxLength={80} disabled={ocupado} />
+                        </label>
+                        <button className="opcao" disabled={ocupado || comprovante.trim().length < 3} onClick={() => pagar(a, 'pago', { meio: 'por_fora', comprovante: comprovante.trim() })}>Já paguei por fora</button>
+                      </div>
+                    </div>
+                    <div className="opcoes">
+                      <button className="opcao" disabled={ocupado} onClick={() => pagar(a, 'nao_pago')}>Simular que não paguei</button>
+                    </div>
+                  </>
+                )}
               </>
             )}
           </div>
         );
       })}
+      <Roda movimentos={movimentos} />
       <div className="opcoes">
         <button className="primario" disabled={ocupado || pendente || caso.propostas !== null} onClick={avancar}>
           Avançar o mês
@@ -932,6 +1145,29 @@ function PainelPagamentos({ caso, ocupado, pagar, avancar }: { caso: Caso; ocupa
       </div>
       {pendente && <p className="nota">Para avançar, marque cada item aberto como pago ou não pago.</p>}
     </>
+  );
+}
+
+function Roda({ movimentos }: { movimentos: Movimento[] }) {
+  if (movimentos.length === 0) return null;
+  const soma = (f: (m: Movimento) => boolean, v: (m: Movimento) => number) => movimentos.filter(f).reduce((t, m) => t + v(m), 0);
+  const pago = soma((m) => m.status !== 'contestado', (m) => m.valor);
+  const credorRecebeu = soma((m) => m.status === 'concluido', (m) => (m.meio === 'conta_serasa' ? m.liquidoCredor : m.valor));
+  const taxaPaga = soma((m) => m.status === 'concluido' && m.meio === 'conta_serasa', (m) => m.taxa);
+  const taxaAReceber = soma((m) => m.status === 'concluido' && m.meio === 'por_fora', (m) => m.taxa);
+  const taxaPendente = soma((m) => m.status === 'aguardando_credor', (m) => m.taxa);
+  const divergencias = movimentos.filter((m) => m.status === 'contestado').length;
+  return (
+    <div className="cenario">
+      <h3>A roda: quem recebe o quê</h3>
+      <ul>
+        <li><strong>Dona Maria</strong> pagou {brl(pago)} e foi baixando as dívidas.</li>
+        <li><strong>Credores</strong> receberam {brl(credorRecebeu)} (pela conta Serasa já descontada a taxa; por fora, o valor inteiro).</li>
+        <li><strong>Serasa</strong>: taxa recebida na hora {brl(taxaPaga)}; a repassar pelo credor (pagamentos por fora confirmados) {brl(taxaAReceber)}; a apurar (aguardando o credor) {brl(taxaPendente)}.</li>
+      </ul>
+      {divergencias > 0 && <p className="nota">Atenção: {divergencias} divergência(s). A Dona Maria diz que pagou por fora e o credor diz que não recebeu.</p>}
+      <p className="nota">Taxa: {ROTULO_TAXA}, igual nos dois jeitos de pagar. Limite honesto: nenhuma trava técnica impede um acordo feito totalmente fora do app; o que protege a plataforma é o contrato com o credor e a confirmação dos dois lados.</p>
+    </div>
   );
 }
 

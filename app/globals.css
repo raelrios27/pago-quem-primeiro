@@ -96,3 +96,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 
 .msg { overflow-wrap: anywhere; }
 .cartao { min-width: 0; }
+.duas-vias { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 6px 0; }
+.via { border: 1px solid var(--linha); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.via input { border: 1px solid var(--linha); border-radius: 10px; padding: 8px 10px; font: inherit; min-height: 40px; width: 100%; }
+.via label { display: flex; flex-direction: column; gap: 2px; }
+@media (max-width: 700px) { .duas-vias { grid-template-columns: 1fr; } }
