@@ -2,7 +2,11 @@ import { z } from 'zod';
 import { caixaLivre, limite } from '../core/cash';
 import { CategoriaIdSchema, RespostaCoberturaSchema, categoria, dividaDaCobertura, dividasDaCategoria } from '../core/cobertura';
 import { Proveniencia } from '../core/guardian';
-import { formatarBRL, type Cents } from '../core/money';
+import { formatarBRL, reais, type Cents } from '../core/money';
+import { ObjetivoSchema, ROTULO_OBJETIVO, type Objetivo } from '../core/objetivo';
+import { RESPONSAVEL, dataBR, diasEntre, DATA_DA_SIMULACAO, totalDasContas, situacaoDoVencimento } from '../core/retrato';
+import { CAIXA_DO_RETRATO, CONTAS_DONA_MARIA, dividasDoRetrato } from '../fixtures/retrato';
+import { TodosFalharam } from './compat';
 import { cnpjSinteticoDe, conferirFavorecido, consultarCnpjSimulado, formatarCnpj } from '../core/cnpj';
 import { ROTULO_FAIXA, faixaDaOferta, ofertaAjustada } from '../core/ajuste';
 import { caixaDaOnda, conferirOferta, decidirCredor, paraOferta, type OfertaSimples } from '../core/negociacao';
@@ -46,7 +50,13 @@ export const AcaoSchema = z.discriminatedUnion('tipo', [
     valorReais: z.number().positive().max(10_000_000).optional(),
     taxaMesPct: z.number().min(0).max(100).nullable().optional(),
     uniao: z.boolean().optional(),
+    vencimento: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   }),
+  // Jornada nova: conexão bancária simulada, caixa editável com registro, receita extra e o objetivo do dono.
+  z.object({ tipo: z.literal('conectar') }),
+  z.object({ tipo: z.literal('editar_caixa'), campo: z.enum(['entradas', 'saidasEssenciais', 'parcelasEmCurso']), valorReais: z.number().min(0).max(10_000_000) }),
+  z.object({ tipo: z.literal('adicionar_receita'), descricao: z.string().trim().min(1).max(60), valorReais: z.number().positive().max(10_000_000) }),
+  z.object({ tipo: z.literal('objetivo'), objetivo: ObjetivoSchema }),
 ]);
 export type Acao = z.infer<typeof AcaoSchema>;
 
@@ -61,10 +71,17 @@ export interface DepsAcao {
   llm: ClienteLLM;
   deps: Deps;
   onEvento?: (e: Evento) => void;
+  agora?: () => Date; // relógio injetável: o registro do caixa grava a hora real
+}
+// Botões que o agente oferece junto da resposta (ele abre a conversa e propõe o próximo passo).
+export interface BotaoSugerido {
+  rotulo: string;
+  acao: Acao;
 }
 export interface ResultadoAcao {
   estado: EstadoCaso;
   resposta: string;
+  botoes?: BotaoSugerido[];
   plano: PlanoVisivel | null;
   eventos: Evento[];
   resumo: ResumoTurno;
@@ -113,6 +130,24 @@ function ofertasComAjustes(estado: EstadoCaso, cen: NonNullable<EstadoCaso['plan
   });
 }
 
+const menorEntrada = (c: NonNullable<EstadoCaso['caixa']>): Cents => (c.entradasUltimos3Meses.length > 0 ? Math.min(...c.entradasUltimos3Meses) : 0);
+
+function registrar(estado: EstadoCaso, d: DepsAcao, campo: string, de: Cents | null, para: Cents, responsavel: string, motivo?: string): void {
+  const quando = (d.agora?.() ?? new Date()).toISOString();
+  estado.logCaixa = [...estado.logCaixa, { quando, campo, de, para, responsavel, ...(motivo ? { motivo } : {}) }].slice(-200);
+}
+
+// Depois de mudar o caixa, o plano que estava na tela é refeito só com código (sem gastar cota do modelo).
+async function atualizarSugestoes(ctx: CtxAgente, estado: EstadoCaso): Promise<string> {
+  if (!estado.plano || estado.dividas.length === 0) return '';
+  const pr = await planejar(ctx, estado, { usarModelo: false });
+  estado.plano = pr.visivel;
+  ctx.trilha.emitir({ tipo: 'plan', plano: pr.visivel });
+  return ` Atualizei as sugestões com o novo caixa (só com código, sem modelo): o limite do mês agora é ${formatarBRL(pr.limite)}.`;
+}
+
+const BOTOES_OBJETIVO: BotaoSugerido[] = (['evitar_corte', 'menor_custo', 'menos_credores', 'decidir_por_mim'] as const).map((o) => ({ rotulo: ROTULO_OBJETIVO[o], acao: { tipo: 'objetivo', objetivo: o } }));
+
 export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<ResultadoAcao> {
   const acao = AcaoSchema.parse(entrada.acao);
   const estado = EstadoCasoSchema.parse(entrada.estado ?? {});
@@ -120,6 +155,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
   const ctx: CtxAgente = { llm: d.llm, deps: d.deps, trilha, prov: new Proveniencia() };
   const i = estado.idioma;
   let resposta = '';
+  let botoes: BotaoSugerido[] | undefined;
   trilha.emitir({ tipo: 'tool_call', agente: 'dono', ferramenta: `botao_${acao.tipo}`, args: acao });
 
   if (acao.tipo === 'aprovar') {
@@ -221,7 +257,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       if (!acao.credorNome || !acao.valorReais) throw new AcaoRecusada('Diga com quem é a dívida e quanto é, em reais.');
       if (estado.dividas.length >= 30) throw new AcaoRecusada('O caso já tem o máximo de dívidas.');
       const n = Math.max(0, ...jaLancadas.map((d) => Number(d.id.split('-').at(-1)) || 0)) + 1;
-      const nova = dividaDaCobertura(acao.categoria, n, { credorNome: acao.credorNome, valorReais: acao.valorReais, taxaMesPct: acao.taxaMesPct, uniao: acao.uniao });
+      const nova = dividaDaCobertura(acao.categoria, n, { credorNome: acao.credorNome, valorReais: acao.valorReais, taxaMesPct: acao.taxaMesPct, uniao: acao.uniao, vencimento: acao.vencimento });
       estado.dividas = [...estado.dividas, nova];
       estado.cobertura = { ...estado.cobertura, [acao.categoria]: 'tenho' };
       trilha.emitir({ tipo: 'tool_result', agente: 'cobertura', ferramenta: 'lancar_divida', resultado: { categoria: cat.titulo, credor: nova.credorNome, selo: nova.selo, prazoDuro: nova.prazoDuro }, origem: 'codigo', ms: 0 });
@@ -244,6 +280,84 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
         es: acao.resposta === 'nao_tenho' ? `Anotado: sin deuda en "${cat.titulo}".` : `Anotado como laguna: "${cat.titulo}" no verificado. El plan avisará que usa datos incompletos.`,
       });
     }
+  } else if (acao.tipo === 'conectar') {
+    // Conexão bancária SIMULADA: traz contas, caixa e as dívidas que fontes registradas mostram. Tudo em código, sem modelo.
+    if (estado.retrato || estado.caixa || estado.dividas.length > 0 || estado.negociacao) throw new AcaoRecusada('Já há um caso em andamento. Use "Novo caso" para conectar de novo.');
+    estado.retrato = { contas: CONTAS_DONA_MARIA.map((c) => ({ ...c })), conectadoEm: (d.agora?.() ?? new Date()).toISOString(), fonte: 'open_finance_simulado' };
+    estado.caixa = structuredClone(CAIXA_DO_RETRATO);
+    estado.dividas = dividasDoRetrato();
+    registrar(estado, d, 'Entradas do mês (menor dos 3 últimos meses)', null, menorEntrada(estado.caixa), RESPONSAVEL.conexao);
+    registrar(estado, d, 'Saídas essenciais do mês', null, estado.caixa.saidasEssenciais, RESPONSAVEL.conexao);
+    registrar(estado, d, 'Parcelas que você já paga', null, estado.caixa.parcelasEmCurso, RESPONSAVEL.conexao);
+    const cx = caixaLivre(estado.caixa);
+    const lim = limite(cx);
+    const total = estado.dividas.reduce((s, x) => s + x.principal, 0);
+    trilha.emitir({ tipo: 'tool_result', agente: 'maestro', ferramenta: 'conectar_open_finance', resultado: { contas: estado.retrato.contas.length, dividas: estado.dividas.length, caixaLivre: cx, limite: lim }, origem: 'simulada', ms: 0 });
+    const lista = estado.dividas.map((x) => `${x.credorNome} (${formatarBRL(x.principal)}${situacaoDoVencimento(x.vencimento)?.atrasada ? `, ${situacaoDoVencimento(x.vencimento)!.texto}` : ''})`).join('; ');
+    const urgentes = estado.dividas.filter((x) => x.prazoDuro).map((x) => {
+      const dias = diasEntre(DATA_DA_SIMULACAO, x.prazoDuro!.data);
+      return `${x.credorNome}: ${x.prazoDuro!.motivo} em ${dataBR(x.prazoDuro!.data)}${dias >= 0 ? ` (faltam ${dias} dias)` : ' (o prazo já passou)'}`;
+    });
+    resposta = `Conectei as suas contas (conexão bancária simulada) e li o que está em aberto.\n- Nas contas você tem ${formatarBRL(totalDasContas(estado.retrato.contas))}. Mas saldo não é o que sobra: depois do que é essencial e das parcelas que você já paga, ficam ${formatarBRL(cx)} livres por mês, e eu só uso até ${formatarBRL(lim)} (80%) para não te deixar sem fôlego.\n- Achei ${estado.dividas.length} dívidas, ${formatarBRL(total)} no total: ${lista}.${urgentes.length > 0 ? `\n- O mais urgente: ${urgentes.join('; ')}.` : ''}\nAntes de sugerir, veja na aba Retrato se falta alguma dívida (fiado, imposto) ou alguma receita (venda em dinheiro). Quando estiver certo, me diga o que pesa mais para você agora:`;
+    botoes = BOTOES_OBJETIVO;
+  } else if (acao.tipo === 'editar_caixa') {
+    if (!estado.caixa) throw new AcaoRecusada('Ainda não há caixa. Conecte as suas contas ou conte a situação na conversa.');
+    if (estado.negociacao) throw new AcaoRecusada('Há uma negociação aberta. Feche a onda ou volte ao plano antes de mudar o caixa.');
+    const c = estado.caixa;
+    const novo = reais(acao.valorReais);
+    let de: Cents;
+    let nome: string;
+    if (acao.campo === 'entradas') {
+      de = menorEntrada(c);
+      nome = 'Entradas do mês (menor dos 3 últimos meses)';
+      if (de !== novo) c.entradasUltimos3Meses = c.entradasUltimos3Meses.map(() => novo);
+    } else if (acao.campo === 'saidasEssenciais') {
+      de = c.saidasEssenciais;
+      nome = 'Saídas essenciais do mês';
+      c.saidasEssenciais = novo;
+    } else {
+      de = c.parcelasEmCurso;
+      nome = 'Parcelas que você já paga';
+      c.parcelasEmCurso = novo;
+    }
+    if (de === novo) throw new AcaoRecusada('Esse valor já é o que está no caixa.');
+    registrar(estado, d, nome, de, novo, RESPONSAVEL.dono);
+    trilha.emitir({ tipo: 'tool_result', agente: 'dono', ferramenta: 'editar_caixa', resultado: { campo: nome, de, para: novo }, origem: 'codigo', ms: 0 });
+    const cx = caixaLivre(c);
+    resposta = `Anotei: ${nome} passou de ${formatarBRL(de)} para ${formatarBRL(novo)}, registrado por você. O caixa livre agora é ${formatarBRL(cx)}, com limite de ${formatarBRL(limite(cx))}.${await atualizarSugestoes(ctx, estado)}`;
+  } else if (acao.tipo === 'adicionar_receita') {
+    if (!estado.caixa) throw new AcaoRecusada('Ainda não há caixa. Conecte as suas contas ou conte a situação na conversa.');
+    if (estado.negociacao) throw new AcaoRecusada('Há uma negociação aberta. Feche a onda ou volte ao plano antes de mudar o caixa.');
+    if (estado.receitasExtras.length >= 10) throw new AcaoRecusada('O caso já tem o máximo de receitas extras.');
+    const c = estado.caixa;
+    const valor = reais(acao.valorReais);
+    const antes = menorEntrada(c);
+    c.entradasUltimos3Meses = c.entradasUltimos3Meses.map((e) => e + valor);
+    estado.receitasExtras = [...estado.receitasExtras, { descricao: acao.descricao, valor }];
+    registrar(estado, d, 'Entradas do mês (menor dos 3 últimos meses)', antes, menorEntrada(c), RESPONSAVEL.dono, `Receita extra: ${acao.descricao}`);
+    trilha.emitir({ tipo: 'tool_result', agente: 'dono', ferramenta: 'adicionar_receita', resultado: { descricao: acao.descricao, valorPorMes: valor }, origem: 'codigo', ms: 0 });
+    const cx = caixaLivre(c);
+    resposta = `Somei "${acao.descricao}" (${formatarBRL(valor)} por mês) às suas entradas. Essa receita é dita por você: não vem do banco, e eu não consigo conferir. O caixa livre agora é ${formatarBRL(cx)}, com limite de ${formatarBRL(limite(cx))}.${await atualizarSugestoes(ctx, estado)}`;
+  } else if (acao.tipo === 'objetivo') {
+    if (estado.negociacao) throw new AcaoRecusada('Há uma negociação aberta. Feche a onda ou volte ao plano antes de pedir novas sugestões.');
+    if (!estado.caixa || estado.dividas.length === 0) throw new AcaoRecusada('Faltam dívidas ou caixa. Conecte as suas contas ou conte a situação na conversa.');
+    estado.objetivo = acao.objetivo;
+    trilha.emitir({ tipo: 'tool_result', agente: 'maestro', ferramenta: 'definir_objetivo', resultado: { objetivo: acao.objetivo }, origem: 'codigo', ms: 0 });
+    // O modelo escolhe prazo e piso a serviço do objetivo. Se os modelos estiverem fora do ar, o código monta o plano sozinho.
+    let pr;
+    try {
+      pr = await planejar(ctx, estado, { usarModelo: true });
+    } catch (e) {
+      if (!(e instanceof TodosFalharam)) throw e;
+      trilha.emitir({ tipo: 'guard', regra: 'modelos', motivo: 'o Estrategista não respondeu: o código montou o plano sozinho, com os prazos padrão', acao: 'alerta' });
+      pr = await planejar(ctx, estado, { usarModelo: false });
+    }
+    estado.plano = pr.visivel;
+    trilha.emitir({ tipo: 'plan', plano: pr.visivel });
+    const pl = pr.visivel;
+    const linhas = pl.sugestoes.map((id, k) => `${k + 1}) ${NOME_CENARIO[id]}${k === 0 ? ' (recomendada)' : ''}: ${pl.motivos[id] ?? ''}`);
+    const abertura = acao.objetivo === 'decidir_por_mim' ? 'Combinado, eu decido.' : `Entendi: o que pesa mais é ${ROTULO_OBJETIVO[acao.objetivo].toLowerCase()}.`;
+    resposta = `${abertura} ${pl.sugestoes.length > 1 ? 'Estas são as 2 sugestões' : 'Só há uma forma de pagar neste mês'} (as contas são do código; o modelo só escolheu prazo e entrada):\n${linhas.join('\n')}\nVeja os valores na aba Plano. Você pode ajustar cada proposta antes de aprovar. Nada foi enviado.`;
   } else if (acao.tipo === 'voltar_ao_plano') {
     if (!estado.negociacao) throw new AcaoRecusada('Não há negociação aberta.');
     estado.negociacao = null;
@@ -357,5 +471,5 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
   estado.historico = [...estado.historico, { papel: 'agente' as const, texto: resposta }].slice(-20);
   const resumo = trilha.resumo();
   trilha.emitir({ tipo: 'done', resumo });
-  return { estado, resposta, plano: estado.plano, eventos: trilha.eventos, resumo };
+  return { estado, resposta, botoes, plano: estado.plano, eventos: trilha.eventos, resumo };
 }

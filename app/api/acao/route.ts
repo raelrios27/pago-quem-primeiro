@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ipDe, limitePorIp, llmDoAmbiente, TAMANHO_MAX_BYTES } from '../../../src/agent/runtime';
+import { ipDe, limitePorIp, llmDoAmbiente, SEM_MODELO, TAMANHO_MAX_BYTES } from '../../../src/agent/runtime';
 import { streamDaAcao } from '../../../src/agent/servidor';
 import { extratoDonaMaria } from '../../../src/fixtures/extrato';
 
@@ -21,8 +21,8 @@ export async function POST(req: Request) {
   }
   const corpo = Corpo.safeParse(bruto);
   if (!corpo.success) return json({ erro: 'Pedido inválido.' }, 400);
-  const llm = llmDoAmbiente(process.env);
-  if (!llm) return json({ erro: 'Nenhum modelo de IA configurado neste ambiente.' }, 503);
+  // Sem chave, as ações que não usam modelo seguem funcionando; as que usam caem no aviso de "modelos fora do ar".
+  const llm = llmDoAmbiente(process.env) ?? SEM_MODELO;
 
   const stream = streamDaAcao({ estado: corpo.data.estado, acao: corpo.data.acao }, { llm, deps: { fetch, extrato: () => extratoDonaMaria } });
   return new Response(stream, {

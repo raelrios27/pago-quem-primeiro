@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
-import { LLMCompat, provedoresDoAmbiente } from './compat';
+import { LLMCompat, provedoresDoAmbiente, TodosFalharam } from './compat';
+import type { ClienteLLM } from './llm';
 import { LimitePorIp } from './limite';
 import { construirRotas } from './rotas';
 
@@ -24,3 +25,11 @@ export function senhaOk(recebida: string | null, esperada: string | undefined): 
   const b = Buffer.from(esperada);
   return a.length === b.length && timingSafeEqual(a, b);
 }
+
+// Sem chave configurada, as ações que não usam modelo (conectar, editar o caixa, pagar, avançar o mês) continuam
+// funcionando. Quem precisar de modelo recebe a falha "modelos fora do ar", que a tela já sabe explicar.
+export const SEM_MODELO: ClienteLLM = {
+  async gerar() {
+    throw new TodosFalharam([{ provedor: 'nenhum', modelo: '-', motivo: 'nenhum modelo configurado neste ambiente' }]);
+  },
+};

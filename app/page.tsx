@@ -1,18 +1,24 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import type { Acordo, CenarioVisivel, PlanoVisivel, PropostaVisivel } from '../src/agent/estado';
+import type { Acordo, CenarioVisivel, EstadoCaso, PlanoVisivel, PropostaVisivel } from '../src/agent/estado';
+import { caixaLivre, limite } from '../src/core/cash';
+import { caixaDaOnda } from '../src/core/negociacao';
+import { ROTULO_OBJETIVO, type Objetivo } from '../src/core/objetivo';
+import { DATA_DA_SIMULACAO, dataBR, situacaoDoVencimento, totalDasContas } from '../src/core/retrato';
 import { cenariosCoincidem } from '../src/agent/coincidem';
 import { CATEGORIAS, avisoCobertura, type CategoriaId, type Cobertura, type RespostaCobertura } from '../src/core/cobertura';
 import type { Evento } from '../src/agent/trilha';
 
-type Msg = { de: 'dono' | 'agente'; texto: string; opcoes?: string[]; tom?: 'erro' | 'seguro' };
+type BotaoAgente = { rotulo: string; acao: Record<string, unknown> };
+type Msg = { de: 'dono' | 'agente'; texto: string; opcoes?: string[]; botoes?: BotaoAgente[]; tom?: 'erro' | 'seguro' };
+type Aba = 'retrato' | 'plano' | 'cobertura' | 'propostas' | 'pagamentos' | 'trilha';
 type Item = Evento | { tipo: 'turno'; n: number; texto: string };
 type CenarioId = 'prazo_primeiro' | 'menor_custo' | 'menos_credores';
 type DividaResumo = { id: string; credor: string; principal: number };
 type Caso = { onda: number; propostas: PropostaVisivel[] | null; acordos: Acordo[]; cobertura: Cobertura; dividas: DividaResumo[] };
 const CASO_VAZIO: Caso = { onda: 1, propostas: null, acordos: [], cobertura: {}, dividas: [] };
-type Lancamento = { credorNome: string; valorReais: number; taxaMesPct: number | null; uniao: boolean };
+type Lancamento = { credorNome: string; valorReais: number; taxaMesPct: number | null; uniao: boolean; vencimento?: string };
 const numeroBR = (t: string) => Number(t.trim().replace(/\./g, '').replace(',', '.'));
 
 const EXEMPLO =
@@ -20,6 +26,9 @@ const EXEMPLO =
 
 const brl = (centavos: number) => (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const NOME_CENARIO = { prazo_primeiro: 'Prazo primeiro', menor_custo: 'Menor custo', menos_credores: 'Menos credores' } as const;
+const OBJETIVOS: Objetivo[] = ['evitar_corte', 'menor_custo', 'menos_credores', 'decidir_por_mim'];
+const NOME_FONTE = { open_finance: 'Conexão bancária', base_serasa: 'Base Serasa', boleto: 'Boleto a pagar', declarada: 'Dita por você' } as const;
+const quandoBR = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const NOME_ORIGEM = { real: 'API real', salva: 'taxa salva', simulada: 'simulado', codigo: 'código', modelo: 'modelo' } as const;
 const maiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 // Markdown mínimo que os modelos costumam escrever: **negrito**, títulos com # e listas com * ou -. Nada vira HTML.
@@ -57,8 +66,9 @@ export default function Pagina() {
   const [status, setStatus] = useState('');
   const [plano, setPlano] = useState<PlanoVisivel | null>(null);
   const [trilha, setTrilha] = useState<Item[]>([]);
-  const [aba, setAba] = useState<'plano' | 'cobertura' | 'propostas' | 'pagamentos' | 'trilha'>('plano');
+  const [aba, setAba] = useState<Aba>('retrato');
   const [caso, setCaso] = useState<Caso>(CASO_VAZIO);
+  const [estadoCaso, setEstadoCaso] = useState<EstadoCaso | null>(null);
   const estado = useRef<unknown>({});
   const turno = useRef(0);
   const fim = useRef<HTMLDivElement>(null);
@@ -70,7 +80,8 @@ export default function Pagina() {
     turno.current = 0;
     setMsgs([]);
     setCaso(CASO_VAZIO);
-    setAba('plano');
+    setEstadoCaso(null);
+    setAba('retrato');
     setPlano(null);
     setTrilha([]);
     setStatus('');
@@ -80,6 +91,7 @@ export default function Pagina() {
   function aoEvento(e: Record<string, any>) {
     if (e.tipo === 'resultado') {
       estado.current = e.estado;
+      setEstadoCaso(e.estado as EstadoCaso);
       setCaso({
         onda: e.estado.onda ?? 1,
         propostas: e.estado.negociacao?.propostas ?? null,
@@ -88,7 +100,7 @@ export default function Pagina() {
         dividas: (e.estado.dividas ?? []).map((d: Record<string, any>) => ({ id: d.id, credor: d.credorNome, principal: d.principal })),
       });
       setPlano(e.plano ?? null);
-      setMsgs((m) => [...m, { de: 'agente', texto: e.resposta, opcoes: e.pergunta?.opcoes, tom: e.modoSeguro ? 'seguro' : undefined }]);
+      setMsgs((m) => [...m, { de: 'agente', texto: e.resposta, opcoes: e.pergunta?.opcoes, botoes: e.botoes?.length ? e.botoes : undefined, tom: e.modoSeguro ? 'seguro' : undefined }]);
       return;
     }
     if (e.tipo === 'erro') {
@@ -132,7 +144,7 @@ export default function Pagina() {
   async function iniciar(rotuloDono: string, url: string, corpo: unknown, aoTerminar?: () => void) {
     if (carregando) return;
     turno.current += 1;
-    setMsgs((m) => [...m.map((x) => ({ ...x, opcoes: undefined })), { de: 'dono', texto: rotuloDono }]);
+    setMsgs((m) => [...m.map((x) => ({ ...x, opcoes: undefined, botoes: undefined })), { de: 'dono', texto: rotuloDono }]);
     setTrilha((x) => [...x, { tipo: 'turno', n: turno.current, texto: curto(rotuloDono, 80) }]);
     setCarregando(true);
     setStatus('Trabalhando…');
@@ -151,7 +163,7 @@ export default function Pagina() {
     return iniciar(t, '/api/turn', { estado: estado.current, mensagem: t });
   };
 
-  const agir = (rotulo: string, acao: Record<string, unknown>, abaDepois: 'plano' | 'propostas' | 'pagamentos') =>
+  const agir = (rotulo: string, acao: Record<string, unknown>, abaDepois: 'retrato' | 'plano' | 'propostas' | 'pagamentos') =>
     iniciar(rotulo, '/api/acao', { estado: estado.current, acao }, () => setAba(abaDepois));
 
   const cobrir = (cat: CategoriaId, resposta: RespostaCobertura, l?: Lancamento) => {
@@ -160,13 +172,20 @@ export default function Pagina() {
     return iniciar(`Sobre "${c.titulo}": ${dito}`, '/api/acao', { estado: estado.current, acao: { tipo: 'cobertura', categoria: cat, resposta, ...l } }, () => setAba('cobertura'));
   };
 
+  const conectar = () => agir('Conecto as minhas contas (simulado)', { tipo: 'conectar' }, 'retrato');
+  const pedirObjetivo = (o: Objetivo) => agir(ROTULO_OBJETIVO[o], { tipo: 'objetivo', objetivo: o }, 'plano');
+  const editarCaixa = (campo: 'entradas' | 'saidasEssenciais' | 'parcelasEmCurso', valorReais: number, nome: string) => agir(`Mudo "${nome}" para ${brl(Math.round(valorReais * 100))}`, { tipo: 'editar_caixa', campo, valorReais }, 'retrato');
+  const somarReceita = (descricao: string, valorReais: number) => agir(`Acrescento a receita "${descricao}" (${brl(Math.round(valorReais * 100))} por mês)`, { tipo: 'adicionar_receita', descricao, valorReais }, 'retrato');
+
   return (
     <>
       <div className="topo">
         <h1>Pago Quem Primeiro</h1>
         <p>Ajuda a dona ou o dono de uma ME ou EPP a escolher qual dívida pagar primeiro, dentro do caixa.</p>
         <span className="selo">Dados sintéticos · nada é enviado a ninguém</span>
+        <span className="selo proto">Protótipo do case, não é um produto Serasa</span>
       </div>
+      <Faixa e={estadoCaso} />
       <div className="grade">
         <section className="cartao" aria-label="Conversa">
           <header>
@@ -178,15 +197,28 @@ export default function Pagina() {
           <div className="rolagem">
             {msgs.length === 0 && (
               <div className="vazio">
-                <p>Conte as contas atrasadas do seu negócio, em português.</p>
+                <p>Você é a Dona Maria, dona de uma confeitaria. Comece conectando as suas contas (simulado) e eu mostro o retrato do seu mês.</p>
+                <button className="primario" disabled={carregando} onClick={conectar}>
+                  Conectar minhas contas (simulado)
+                </button>
+                <p className="nota">Ou conte as contas atrasadas do seu negócio, em português:</p>
                 <button className="opcao" onClick={() => setTexto(EXEMPLO)}>
-                  Usar o caso da Dona Maria (confeitaria)
+                  Usar o caso da Dona Maria por texto
                 </button>
               </div>
             )}
             {msgs.map((m, i) => (
               <div key={i} className={`msg ${m.de} ${m.tom ?? ''}`}>
                 <Rico texto={m.texto} />
+                {m.botoes && i === msgs.length - 1 && (
+                  <div className="opcoes">
+                    {m.botoes.map((b) => (
+                      <button key={b.rotulo} className="opcao" disabled={carregando} onClick={() => agir(b.rotulo, b.acao, 'plano')}>
+                        {b.rotulo}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {m.opcoes && m.opcoes.length > 0 && i === msgs.length - 1 && (
                   <div className="opcoes">
                     {m.opcoes.map((o) => (
@@ -231,6 +263,9 @@ export default function Pagina() {
         <section className="cartao" aria-label="Plano e trilha">
           <header>
             <div className="abas" role="tablist">
+              <button className="aba" role="tab" aria-selected={aba === 'retrato'} onClick={() => setAba('retrato')}>
+                Retrato
+              </button>
               <button className="aba" role="tab" aria-selected={aba === 'plano'} onClick={() => setAba('plano')}>
                 Plano
               </button>
@@ -249,11 +284,14 @@ export default function Pagina() {
             </div>
           </header>
           <div className="rolagem">
+            {aba === 'retrato' && <PainelRetrato e={estadoCaso} ocupado={carregando} conectar={conectar} editar={editarCaixa} somarReceita={somarReceita} lancar={cobrir} />}
             {aba === 'plano' && (
               <PainelPlano
                 plano={plano}
                 caso={caso}
                 ocupado={carregando}
+                podeSugerir={!!estadoCaso?.caixa && (estadoCaso?.dividas.length ?? 0) > 0}
+                pedirObjetivo={pedirObjetivo}
                 aprovar={(id, nome, ajustes) => agir(ajustes ? `Aprovo o cenário "${nome}" com os meus ajustes` : `Aprovo o cenário "${nome}"`, { tipo: 'aprovar', cenario: id, ...(ajustes ? { ajustes } : {}) }, 'propostas')}
                 conferir={(id, nome, ajustes) => agir(`Quero conferir o cenário "${nome}" com os meus ajustes`, { tipo: 'conferir_ajuste', cenario: id, ajustes }, 'plano')}
               />
@@ -292,23 +330,319 @@ export default function Pagina() {
 
 type AjusteEnvio = { dividaId: string; entradaReais: number; parcelas: number };
 
+function Faixa({ e }: { e: EstadoCaso | null }) {
+  const caixa = e?.caixa ? caixaLivre(caixaDaOnda(e.caixa, e.acordos, e.onda)) : null;
+  const itens = [
+    { rotulo: 'Saldo nas contas', valor: e?.retrato ? brl(totalDasContas(e.retrato.contas)) : '—', dica: 'Só informação: saldo não é caixa livre' },
+    { rotulo: 'Dívidas (valor original)', valor: e && e.dividas.length > 0 ? brl(e.dividas.reduce((t, d) => t + d.principal, 0)) : '—', dica: `${e?.dividas.length ?? 0} ${(e?.dividas.length ?? 0) === 1 ? 'dívida' : 'dívidas'}` },
+    { rotulo: 'Caixa livre no mês', valor: caixa === null ? '—' : brl(caixa), dica: 'O que sobra depois das contas essenciais' },
+    { rotulo: 'Limite para dívidas', valor: caixa === null ? '—' : brl(limite(caixa)), dica: '80% do caixa livre, o resto fica de folga' },
+  ];
+  return (
+    <div className="faixa" role="region" aria-label="Resumo do seu mês">
+      {itens.map((i) => (
+        <div key={i.rotulo} className="numero">
+          <small>{i.rotulo}</small>
+          <strong>{i.valor}</strong>
+          <span>{i.dica}</span>
+        </div>
+      ))}
+      <div className="numero data">
+        <small>Hoje na simulação</small>
+        <strong>{dataBR(DATA_DA_SIMULACAO)}</strong>
+        <span>Data fixa da demonstração</span>
+      </div>
+    </div>
+  );
+}
+
+const POR_PAGINA = 5;
+
+function PainelRetrato({
+  e,
+  ocupado,
+  conectar,
+  editar,
+  somarReceita,
+  lancar,
+}: {
+  e: EstadoCaso | null;
+  ocupado: boolean;
+  conectar: () => void;
+  editar: (campo: 'entradas' | 'saidasEssenciais' | 'parcelasEmCurso', valorReais: number, nome: string) => void;
+  somarReceita: (descricao: string, valorReais: number) => void;
+  lancar: (cat: CategoriaId, r: RespostaCobertura, l?: Lancamento) => Promise<void>;
+}) {
+  const [pagina, setPagina] = useState(0);
+  const [campos, setCampos] = useState<Record<string, string>>({});
+  const [recDesc, setRecDesc] = useState('');
+  const [recValor, setRecValor] = useState('');
+  const [cat, setCat] = useState<CategoriaId>('fornecedores');
+  const [credor, setCredor] = useState('');
+  const [valor, setValor] = useState('');
+  const [taxa, setTaxa] = useState('');
+  const [venc, setVenc] = useState('');
+
+  if (!e || (!e.retrato && !e.caixa && e.dividas.length === 0)) {
+    return (
+      <div className="vazio">
+        <p>Aqui fica o retrato do seu mês: o que você tem nas contas, o que você deve e quanto sobra para pagar dívida.</p>
+        <button className="primario" disabled={ocupado} onClick={conectar}>
+          Conectar minhas contas (simulado)
+        </button>
+        <p className="nota">Simulação de Open Finance com dados de exemplo: nenhum dado real, nenhuma senha.</p>
+      </div>
+    );
+  }
+
+  const bloqueado = e.negociacao !== null;
+  const c = e.caixa;
+  const atual = (campo: 'entradas' | 'saidasEssenciais' | 'parcelasEmCurso') => (!c ? 0 : campo === 'entradas' ? Math.min(...c.entradasUltimos3Meses) : campo === 'saidasEssenciais' ? c.saidasEssenciais : c.parcelasEmCurso);
+  const CAMPOS = [
+    { campo: 'entradas', nome: 'Entradas do mês', ajuda: 'o menor dos 3 últimos meses, para não contar com um mês bom' },
+    { campo: 'saidasEssenciais', nome: 'Saídas essenciais', ajuda: 'aluguel, funcionários, insumos, o que não dá para parar' },
+    { campo: 'parcelasEmCurso', nome: 'Parcelas que você já paga', ajuda: 'compromissos que já existem' },
+  ] as const;
+
+  const log = [...e.logCaixa].reverse();
+  const paginas = Math.max(1, Math.ceil(log.length / POR_PAGINA));
+  const pg = Math.min(pagina, paginas - 1);
+  const v = numeroBR(valor);
+  const t = taxa.trim() === '' ? null : numeroBR(taxa);
+  const dividaValida = credor.trim().length > 0 && Number.isFinite(v) && v > 0 && (t === null || (Number.isFinite(t) && t >= 0 && t <= 100));
+  const rv = numeroBR(recValor);
+  const receitaValida = recDesc.trim().length > 0 && Number.isFinite(rv) && rv > 0;
+
+  return (
+    <>
+      {e.retrato && (
+        <div className="cenario">
+          <h3>
+            Suas contas<span className="chip simulada">Conexão simulada</span>
+          </h3>
+          <ul className="contas">
+            {e.retrato.contas.map((k) => (
+              <li key={k.id}>
+                <span>
+                  {k.instituicao} <small className="nota">({k.tipo})</small>
+                </span>
+                <strong>{brl(k.saldo)}</strong>
+              </li>
+            ))}
+          </ul>
+          <p className="nota">Conectado em {quandoBR(e.retrato.conectadoEm)}. O saldo é só informação: quem decide quanto cabe para dívida é o caixa livre abaixo.</p>
+        </div>
+      )}
+
+      <div className="cenario">
+        <h3>O que você deve</h3>
+        {e.dividas.length === 0 && <p className="nota">Nenhuma dívida registrada ainda.</p>}
+        {e.dividas.map((d) => {
+          const sit = situacaoDoVencimento(d.vencimento);
+          return (
+            <div key={d.id} className="divida">
+              <div className="divida-topo">
+                <strong>{maiuscula(d.credorNome)}</strong>
+                <strong>{brl(d.principal)}</strong>
+              </div>
+              <div className="divida-meta">
+                {d.vencimento && <span>vencimento {dataBR(d.vencimento)}</span>}
+                {sit && <span className={`etiqueta ${sit.atrasada ? 'alerta' : 'aviso'}`}>{sit.texto}</span>}
+                {d.prazoDuro && <span className="etiqueta alerta">prazo duro {dataBR(d.prazoDuro.data)}</span>}
+                {d.fonte && <span className="chip">{NOME_FONTE[d.fonte]}</span>}
+                <span className="chip">{d.selo === 'registrada' ? 'registrada' : 'dita por você'}</span>
+              </div>
+              {d.credorDoc && <small className="nota">{d.credorDoc.startsWith('Sem CNPJ') ? d.credorDoc : `CNPJ do credor (exemplo sintético): ${d.credorDoc}`}</small>}
+            </div>
+          );
+        })}
+        {!bloqueado && (
+          <details className="ajuste">
+            <summary>Acrescentar uma dívida que não apareceu</summary>
+            <div className="ajuste-linha">
+              <label>
+                Tipo de credor
+                <select value={cat} onChange={(ev) => setCat(ev.target.value as CategoriaId)} disabled={ocupado}>
+                  {CATEGORIAS.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.titulo}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Com quem é
+                <input value={credor} onChange={(ev) => setCredor(ev.target.value)} disabled={ocupado} maxLength={80} />
+              </label>
+              <label>
+                Quanto (R$)
+                <input value={valor} inputMode="decimal" onChange={(ev) => setValor(ev.target.value)} disabled={ocupado} />
+              </label>
+              <label>
+                Juros ao mês (%, se souber)
+                <input value={taxa} inputMode="decimal" onChange={(ev) => setTaxa(ev.target.value)} disabled={ocupado} />
+              </label>
+              <label>
+                Venceu (ou vence) em
+                <input type="date" value={venc} onChange={(ev) => setVenc(ev.target.value)} disabled={ocupado} />
+              </label>
+            </div>
+            <div className="ajuste-botoes">
+              <button
+                className="primario"
+                disabled={ocupado || !dividaValida}
+                onClick={async () => {
+                  await lancar(cat, 'tenho', { credorNome: credor.trim(), valorReais: v, taxaMesPct: t, uniao: true, vencimento: venc || undefined });
+                  setCredor('');
+                  setValor('');
+                  setTaxa('');
+                  setVenc('');
+                }}
+              >
+                Acrescentar dívida
+              </button>
+            </div>
+            <p className="nota">Fica marcada como "dita por você": o agente não consegue confirmar com o credor.</p>
+          </details>
+        )}
+      </div>
+
+      {c && (
+        <div className="cenario">
+          <h3>Seu caixa do mês</h3>
+          {bloqueado && <p className="nota">Há uma negociação aberta: para mudar o caixa, volte ao plano ou feche a onda.</p>}
+          {CAMPOS.map((f) => {
+            const txt = campos[f.campo] ?? '';
+            const n = numeroBR(txt);
+            const ok = txt.trim() !== '' && Number.isFinite(n) && n >= 0 && Math.round(n * 100) !== atual(f.campo);
+            return (
+              <div key={f.campo} className="campo-caixa">
+                <label>
+                  <span>
+                    {f.nome}: <strong>{brl(atual(f.campo))}</strong>
+                  </span>
+                  <small className="nota">{f.ajuda}</small>
+                  <span className="campo-linha">
+                    <input placeholder="Novo valor (R$)" inputMode="decimal" value={txt} disabled={ocupado || bloqueado} onChange={(ev) => setCampos((x) => ({ ...x, [f.campo]: ev.target.value }))} />
+                    <button
+                      className="opcao"
+                      disabled={ocupado || bloqueado || !ok}
+                      onClick={() => {
+                        editar(f.campo, n, f.nome);
+                        setCampos((x) => ({ ...x, [f.campo]: '' }));
+                      }}
+                    >
+                      Salvar
+                    </button>
+                  </span>
+                </label>
+              </div>
+            );
+          })}
+          <details className="ajuste">
+            <summary>Tenho uma receita que não está no banco</summary>
+            <div className="ajuste-linha">
+              <label>
+                De onde vem
+                <input value={recDesc} onChange={(ev) => setRecDesc(ev.target.value)} disabled={ocupado || bloqueado} maxLength={60} />
+              </label>
+              <label>
+                Quanto por mês (R$)
+                <input value={recValor} inputMode="decimal" onChange={(ev) => setRecValor(ev.target.value)} disabled={ocupado || bloqueado} />
+              </label>
+            </div>
+            <div className="ajuste-botoes">
+              <button
+                className="primario"
+                disabled={ocupado || bloqueado || !receitaValida}
+                onClick={() => {
+                  somarReceita(recDesc.trim(), rv);
+                  setRecDesc('');
+                  setRecValor('');
+                }}
+              >
+                Somar ao caixa
+              </button>
+            </div>
+            <p className="nota">Valem os 3 meses. É dita por você: o banco não confirma.</p>
+          </details>
+          {e.receitasExtras.length > 0 && (
+            <p className="nota">
+              Receitas extras: {e.receitasExtras.map((r) => `${r.descricao} (${brl(r.valor)}/mês)`).join(', ')}.
+            </p>
+          )}
+        </div>
+      )}
+
+      {e.logCaixa.length > 0 && (
+        <div className="cenario">
+          <h3>Histórico de mudanças no caixa</h3>
+          <ul className="log">
+            {log.slice(pg * POR_PAGINA, pg * POR_PAGINA + POR_PAGINA).map((l, k) => (
+              <li key={`${l.quando}-${k}`}>
+                <strong>{l.campo}</strong>: {l.de === null ? 'definido como' : `${brl(l.de)} →`} <strong>{brl(l.para)}</strong>
+                <br />
+                <small className="nota">
+                  {quandoBR(l.quando)} · {l.responsavel}
+                  {l.motivo ? ` · ${l.motivo}` : ''}
+                </small>
+              </li>
+            ))}
+          </ul>
+          {paginas > 1 && (
+            <div className="paginacao">
+              <button className="opcao" disabled={pg === 0} onClick={() => setPagina(pg - 1)}>
+                Mais novas
+              </button>
+              <span className="nota">
+                Página {pg + 1} de {paginas}
+              </span>
+              <button className="opcao" disabled={pg >= paginas - 1} onClick={() => setPagina(pg + 1)}>
+                Mais antigas
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
 function PainelPlano({
   plano,
   caso,
   ocupado,
+  podeSugerir,
+  pedirObjetivo,
   aprovar,
   conferir,
 }: {
   plano: PlanoVisivel | null;
   caso: Caso;
   ocupado: boolean;
+  podeSugerir: boolean;
+  pedirObjetivo: (o: Objetivo) => void;
   aprovar: (id: CenarioId, nome: string, ajustes?: AjusteEnvio[]) => void;
   conferir: (id: CenarioId, nome: string, ajustes: AjusteEnvio[]) => void;
 }) {
-  if (!plano) return <div className="vazio">O plano aparece aqui depois que o agente ler as dívidas e o caixa.</div>;
+  const escolhaObjetivo = (
+    <div className="objetivo">
+      <p className="nota">{plano ? 'Mudou algo? Diga o que pesa mais e eu refaço as sugestões:' : 'Para sugerir, eu preciso saber o que pesa mais para você agora:'}</p>
+      <div className="opcoes">
+        {OBJETIVOS.map((o) => (
+          <button key={o} className="opcao" disabled={ocupado || caso.propostas !== null} onClick={() => pedirObjetivo(o)}>
+            {ROTULO_OBJETIVO[o]}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+  if (!plano) return podeSugerir ? <>{escolhaObjetivo}</> : <div className="vazio">O plano aparece aqui depois que o agente ler as dívidas e o caixa.</div>;
   const iguais = cenariosCoincidem(plano.cenarios);
+  const mostrados = plano.sugestoes.length > 0 ? plano.sugestoes.map((id) => plano.cenarios.find((c) => c.id === id)).filter((c): c is CenarioVisivel => !!c) : iguais ? plano.cenarios.filter((c) => c.id === plano.recomendado) : plano.cenarios;
   return (
     <>
+      {plano.objetivo && plano.objetivo !== 'decidir_por_mim' && <p className="nota">O que você pediu: {ROTULO_OBJETIVO[plano.objetivo].toLowerCase()}.{plano.objetivoAtendido === false ? ' Esse caminho perderia um prazo duro, então recomendo outro.' : ''}</p>}
       {caso.onda > 1 && <p className="nota">Onda {caso.onda}: mês seguinte, já descontando as parcelas dos acordos fechados.</p>}
       <div className="resumo-caixa">
         <div>
@@ -322,14 +656,15 @@ function PainelPlano({
       </div>
       {avisoCobertura(caso.cobertura).incompleto && <p className="nota">{avisoCobertura(caso.cobertura).texto} Veja a aba Cobertura.</p>}
       {iguais && <p className="nota">Os três cenários dão o mesmo resultado nesta onda: só há uma forma de pagar.</p>}
-      {(iguais ? plano.cenarios.filter((c) => c.id === plano.recomendado) : plano.cenarios).map((c) => (
+      {mostrados.map((c, k) => (
         <div key={c.id} className={`cenario ${c.id === plano.recomendado ? 'rec' : ''}`}>
           <h3>
-            {NOME_CENARIO[c.id]}
+            {plano.sugestoes.length > 0 ? `${k === 0 ? 'Sugestão 1' : 'Sugestão 2'}: ` : ''}{NOME_CENARIO[c.id]}
             {c.id === plano.recomendado && <span className="etiqueta">Recomendado</span>}
             {c.impossivel && <span className="etiqueta alerta">Não cabe no limite</span>}
             {c.violaPrazoDuro && <span className="etiqueta alerta">Perde um prazo duro</span>}
           </h3>
+          {plano.motivos[c.id] && <p className="porque">{plano.motivos[c.id]}</p>}
           <ul>
             {c.entram.map((o) => (
               <li key={o.dividaId}>
@@ -351,6 +686,8 @@ function PainelPlano({
         </div>
       ))}
       <p className="just">{plano.justificativa}</p>
+      <p className="nota">O que acontece depois: ao aprovar, a proposta de cada credor é enviada (simulado). A resposta de cada um aparece na aba Propostas, onde você aceita ou recusa as contrapropostas. Só então os acordos fecham e a aba Pagamentos mostra o que pagar e quando.</p>
+      {caso.propostas === null && escolhaObjetivo}
       {plano.preferencias && (
         <details className="nota">
           <summary>Texto do Estrategista (modelo), escrito antes da conta do código: pode diferir do plano acima</summary>

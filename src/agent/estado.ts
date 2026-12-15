@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { CoberturaSchema } from '../core/cobertura';
+import { ObjetivoSchema } from '../core/objetivo';
+import { LogCaixaSchema, ReceitaExtraSchema, RetratoSchema } from '../core/retrato';
 import { DividaSchema, IdiomaSchema } from '../core/types';
 
 // O estado do caso mora no cliente. O servidor é sem estado e revalida tudo a cada turno.
@@ -36,6 +38,11 @@ export const PlanoVisivelSchema = z.object({
   cenarios: z.array(CenarioVisivelSchema).length(3),
   justificativa: z.string(), // escrita pelo código, a partir dos números dos cenários
   preferencias: z.string().default(''), // o que o Estrategista (modelo) disse priorizar, antes da conta do código
+  // As 2 sugestões que a tela mostra (a recomendada primeiro). Vazio = o plano veio de um estado antigo: a tela mostra os 3.
+  sugestoes: z.array(CenarioIdSchema).max(2).default([]),
+  motivos: z.partialRecord(CenarioIdSchema, z.string()).default({}), // "por que" de cada sugestão, escrito pelo código
+  objetivo: ObjetivoSchema.nullable().default(null), // o que o dono disse que pesa mais
+  objetivoAtendido: z.boolean().nullable().default(null),
 });
 
 export const PropostaVisivelSchema = z.object({
@@ -92,6 +99,10 @@ export const EstadoCasoSchema = z.object({
     .array(z.object({ papel: z.enum(['dono', 'agente']), texto: z.string().max(4000) }))
     .max(40)
     .default([]),
+  retrato: RetratoSchema.nullable().default(null), // conexão bancária simulada (contas)
+  objetivo: ObjetivoSchema.nullable().default(null),
+  logCaixa: z.array(LogCaixaSchema).max(200).default([]), // registro de quem mudou o quê no caixa
+  receitasExtras: z.array(ReceitaExtraSchema).max(10).default([]),
 });
 
 export type EstadoCaso = z.infer<typeof EstadoCasoSchema>;

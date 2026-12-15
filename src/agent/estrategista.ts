@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { caixaLivre, limite } from '../core/cash';
 import { detectarSemJuros, validarSaida } from '../core/guardian';
-import { escolherRecomendado, jurosDoMes, ofertasDoCenario, prazoMaximoPorTaxa, type BaseOferta } from '../core/cenarios';
+import { jurosDoMes, ofertasDoCenario, prazoMaximoPorTaxa, type BaseOferta } from '../core/cenarios';
+import { escolherSugestoes, motivosDasSugestoes } from '../core/objetivo';
 import { caixaDaOnda } from '../core/negociacao';
 import { custoDeEsperar } from '../core/interest';
 import { paraReais, type Cents } from '../core/money';
@@ -37,7 +38,8 @@ Regras:
 - A justificativa tem no máximo 3 frases, em português, SEM números: cite as dívidas pelo nome.
 - Nunca prometa desconto nem aceite do credor: são ofertas de exemplo, que o credor pode aceitar, recusar ou contrapor.
 - Use taxa_mercado para comparar a taxa de uma dívida com o mercado e calculo para conferir parcelas.
-- Dívida com a União (tipo uniao) já traz o prazo duro do edital. Use regras_editais só se precisar citar a regra: não invente data.`;
+- Dívida com a União (tipo uniao) já traz o prazo duro do edital. Use regras_editais só se precisar citar a regra: não invente data.
+- Se "objetivoDoDono" vier preenchido (evitar_corte, menor_custo ou menos_credores), escolha prazo e piso que sirvam a esse objetivo, sem violar prazo duro nem o limite. Se vier nulo ou "decidir_por_mim", escolha o que for melhor.`;
 
 export const ESTRATEGISTA: DefSubagente<typeof SaidaEstrategista> = {
   nome: 'estrategista',
@@ -98,6 +100,7 @@ export async function planejar(ctx: CtxAgente, estado: EstadoCaso, opcoes: { usa
   const entrada = JSON.stringify({
     limiteReais: paraReais(lim),
     caixaLivreReais: paraReais(cx),
+    objetivoDoDono: estado.objetivo,
     dividas: estado.dividas.map((d) => ({
       id: d.id,
       credor: d.credorNome,
@@ -156,33 +159,40 @@ export async function planejar(ctx: CtxAgente, estado: EstadoCaso, opcoes: { usa
     };
   });
 
-  const recomendado = escolherRecomendado(cenarios);
+  // O objetivo do dono escolhe qual cenário vira a recomendação e qual vira a alternativa (só 2 aparecem na tela).
+  const sel = escolherSugestoes(cenarios, estado.objetivo);
+  const recomendado = sel.recomendado;
 
   // O texto do modelo diz o que ele priorizou ANTES da conta do código e pode destoar do resultado.
   // Por isso o "porquê" do plano é escrito pelo código, e o texto do modelo vai separado, como preferência.
   let preferencias = saida.justificativa;
   const v = validarSaida(preferencias, ctx.prov);
-  const motivos = [...v.motivos];
-  if (estado.dividas.some((d) => d.taxaMes === null) && detectarSemJuros(preferencias).length > 0) motivos.push('G11: diz que não há juros, mas há dívida sem taxa informada');
-  if (motivos.length > 0) {
-    ctx.trilha.emitir({ tipo: 'guard', regra: 'G3/G4', motivo: `texto do Estrategista barrado: ${motivos.join('; ')}`, acao: 'bloqueou' });
+  const barrados = [...v.motivos];
+  if (estado.dividas.some((d) => d.taxaMes === null) && detectarSemJuros(preferencias).length > 0) barrados.push('G11: diz que não há juros, mas há dívida sem taxa informada');
+  if (barrados.length > 0) {
+    ctx.trilha.emitir({ tipo: 'guard', regra: 'G3/G4', motivo: `texto do Estrategista barrado: ${barrados.join('; ')}`, acao: 'bloqueou' });
     preferencias = '';
   }
   const justificativa = explicarRecomendacao(cenarios, recomendado, estado.dividas);
 
-  const visivel = PlanoVisivelSchema.parse({ limite: lim, caixaLivre: cx, recomendado, cenarios, justificativa, preferencias });
+  const motivos = motivosDasSugestoes(cenarios, sel, estado.objetivo, estado.dividas);
+  const visivel = PlanoVisivelSchema.parse({ limite: lim, caixaLivre: cx, recomendado, cenarios, justificativa, preferencias, sugestoes: sel.sugestoes, motivos, objetivo: estado.objetivo, objetivoAtendido: sel.atendido });
   return { visivel, centrais, limite: lim };
 }
 
 // O que o Maestro enxerga: valores em reais, todos vindos do código.
 export function planoEmReais(p: PlanoVisivel) {
+  // O dono vê só as sugestões (a recomendada e uma alternativa). O Maestro descreve as mesmas, para não citar o que não está na tela.
+  const mostrados = p.sugestoes.length > 0 ? p.cenarios.filter((c) => p.sugestoes.includes(c.id)) : p.cenarios;
   return {
     limiteReais: paraReais(p.limite),
     caixaLivreReais: paraReais(p.caixaLivre),
     recomendado: p.recomendado,
+    objetivoDoDono: p.objetivo,
     cenariosCoincidem: cenariosCoincidem(p.cenarios),
     porQueDessaRecomendacao: p.justificativa,
-    cenarios: p.cenarios.map((c) => ({
+    porQueDeCadaSugestao: p.motivos,
+    cenarios: mostrados.map((c) => ({
       id: c.id,
       entram: c.entram.map((o) => ({
         credor: o.credor,
