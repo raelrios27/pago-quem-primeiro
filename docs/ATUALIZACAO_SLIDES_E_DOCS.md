@@ -64,6 +64,13 @@ Acrescentar: modelo de taxa em fases e a hipótese do percentual; credor com por
 - Roteiro da demo (sugestão, ensaiar com cronômetro): conectar; "Procurar no meu e-mail" e o golpe barrado; "Anexar cobrança" com a foto do caderno; "Completar Dona Nair" com o valor e a marca de recorrente; "Anexar cobrança" com o boleto em PDF; "Está completo, pode continuar"; escolher "Menos credores" ou "Não parar o negócio"; "Mudar" um credor; mandar as propostas.
 - Registro de IA (entregável 4): o Leitor de documentos agora também extrai o CNPJ quando está escrito (o código descarta CNPJ que não esteja no texto) e a saída do modelo é lida de forma tolerante, com a conferência de código no final. Documento de produto: trocar "e-mail e foto" por "e-mail, foto e PDF" e mencionar a conta manual. Visão de escala: sem mudança.
 
+## Credor parceiro, credor fora da rede e lead (15/12, 16:13 a 16:52): vale para slides 4, 7 e 8, documento de produto e visão de escala
+
+- Slide 4 (a solução): a proposta chega ao credor por três caminhos. Parceiro da Serasa: pelo trilho do Limpa Nome, com fila de aceite, recusa ou contraproposta dentro de um prazo e recusa automática sem resposta (decisão 16:13). Com conta na Serasa em outro produto: aviso por e-mail, sem nome nem valor, que leva à página do produto (sugestão 16:39). Sem conta: geração de lead para o time comercial (sem WhatsApp, decisão 16:39). Tudo isso é desenho, não está na POC.
+- Slide 7 (escala e riscos): risco de desintermediação (o credor negociar direto com a cliente) e como reduzir o motivo (fase 1 sem comissão, informação de capacidade de pagamento que só a plataforma tem, medir o desvio, cláusula na fase 2); três camadas de dados do credor (nunca mostradas, mostradas para reconhecer a dívida, liberadas após o pagamento, decisão 16:52); lead contra prazo duro da dívida (regra em análise). Aviso por e-mail ao credor com conta exige ajustar os termos de uso (decisão do dono, 16:52).
+- Slide 8 (próximos passos): fila do credor com prazo, lead comercial a partir do contador de propostas por credor fora da rede, escada de confiança para o cadastro do credor pequeno (pré-aviso, ambiente que ele abre sozinho, conta verificada por CNPJ).
+- Documento de produto (2 páginas) e visão de escala (1 página): uma frase cada sobre credor fora da rede e lead, sem estourar o limite de páginas. Registro de IA: nada novo.
+
 ## Antes de entregar (lembrete)
 
 - Rodar os evals 4, 5 e 6 uma vez, no fim, na produção, e colar só o JSON. Atualizar `docs/EVALS.md` com o resultado.
