@@ -25,6 +25,8 @@ button { font: inherit; cursor: pointer; }
 .opcao:hover:not(:disabled) { background: var(--acento-claro); }
 .status { color: var(--suave); font-size: 13px; font-style: italic; padding: 0 14px 6px; min-height: 22px; }
 .entrada { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--linha); }
+.entrada.coluna { flex-direction: column; border-top: 0; padding: 8px 0 0; }
+.entrada input:not([type='checkbox']) { border: 1px solid var(--linha); border-radius: 10px; padding: 8px 10px; font: inherit; min-height: 40px; }
 .entrada textarea { flex: 1; resize: none; border: 1px solid var(--linha); border-radius: 10px; padding: 8px 10px; font: inherit; min-height: 44px; }
 .primario { background: var(--acento); color: #fff; border: 0; border-radius: 10px; padding: 0 18px; font-weight: 600; }
 .primario:disabled, .opcao:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -57,3 +59,11 @@ button { font: inherit; cursor: pointer; }
 .carta { margin: 4px 0 8px; padding: 8px 10px; background: #f6f5f2; border-radius: 8px; font-size: 13px; white-space: pre-wrap; }
 .cenario summary { cursor: pointer; color: var(--suave); font-size: 13px; }
 .primario { padding: 8px 18px; }
+
+.ajuste { margin-top: 8px; }
+.ajuste summary { cursor: pointer; color: var(--acento); font-size: 13px; }
+.ajuste-linha { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin: 8px 0; }
+.ajuste-linha strong { grid-column: 1 / -1; font-size: 13px; }
+.ajuste-linha label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--suave); }
+.ajuste-linha input { border: 1px solid var(--linha); border-radius: 10px; padding: 8px 10px; font: inherit; min-height: 40px; color: inherit; }
+.ajuste-botoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }

@@ -208,3 +208,72 @@ describe('fluxo de ações (aprovar, contraproposta, próxima onda)', () => {
     expect(r.estado.negociacao!.propostas[0].oferta.oferta).toContain('paid in full');
   });
 });
+
+describe('ajuste de cada proposta pelo dono', () => {
+  it('ofertaAjustada: parcela é conta de código, com os juros da dívida; entrada que cobre tudo vira à vista; nunca fica abaixo da dívida', async () => {
+    const { ofertaAjustada } = await import('../src/core/ajuste');
+    const banco = donaMaria.dividas.find((d) => d.id === 'banco')!;
+    const o = ofertaAjustada(banco, { entrada: reais(1800), parcelas: 4 });
+    expect(o).toEqual({ entrada: reais(1800), parcelas: 4, valorParcela: parcelaPrice(reais(2200), 0.14, 4) });
+    expect(ofertaAjustada(banco, { entrada: banco.principal, parcelas: 3 })).toEqual({ entrada: banco.principal, parcelas: 0, valorParcela: 0 });
+    expect(ofertaAjustada(banco, { entrada: 0, parcelas: 0 })).toEqual({ entrada: banco.principal, parcelas: 0, valorParcela: 0 });
+    const sem = { ...banco, taxaMes: null };
+    const o2 = ofertaAjustada(sem, { entrada: 0, parcelas: 3 });
+    expect(o2.entrada + o2.parcelas * o2.valorParcela).toBeGreaterThanOrEqual(banco.principal);
+  });
+
+  it('faixa mostrada ao dono: só "aceite provável" ou "será analisada", sem número do piso', async () => {
+    const { faixaDaOferta, ofertaAjustada } = await import('../src/core/ajuste');
+    const banco = donaMaria.dividas.find((d) => d.id === 'banco')!;
+    expect(faixaDaOferta(banco, ofertaAjustada(banco, { entrada: reais(1800), parcelas: 4 }))).toBe('aceite_provavel');
+    expect(faixaDaOferta(banco, ofertaAjustada(banco, { entrada: reais(400), parcelas: 12 }))).toBe('sera_analisada');
+  });
+
+  it('conferir_ajuste: mostra oferta, total e faixa, não envia nada e não muda o estado', async () => {
+    const e = await casoComPlano();
+    const antes = JSON.stringify(e);
+    const r = await rodar(e, { tipo: 'conferir_ajuste', cenario: 'prazo_primeiro', ajustes: [{ dividaId: 'banco', entradaReais: 1800, parcelas: 4 }] });
+    expect(r.resposta).toMatch(/nada foi enviado/);
+    expect(r.resposta).toMatch(/aceite provável/);
+    expect(r.resposta).not.toMatch(/piso|mínimo do credor/i);
+    expect(r.estado.negociacao).toBeNull();
+    expect(JSON.stringify(e)).toBe(antes);
+  });
+
+  it('conferir_ajuste avisa quando não cabe no limite do mês (G1) e não lança erro', async () => {
+    const e = await casoComPlano();
+    const r = await rodar(e, { tipo: 'conferir_ajuste', cenario: 'prazo_primeiro', ajustes: [{ dividaId: 'banco', entradaReais: 3900, parcelas: 1 }] });
+    expect(r.resposta).toMatch(/Não cabe no limite do mês/);
+  });
+
+  it('aprovar com ajuste: a proposta enviada usa a entrada e as parcelas do dono, e a trilha registra o ajuste', async () => {
+    const e = await casoComPlano();
+    const r = await rodar(e, { tipo: 'aprovar', cenario: 'prazo_primeiro', ajustes: [{ dividaId: 'banco', entradaReais: 1800, parcelas: 4 }] });
+    const banco = r.estado.negociacao!.propostas.find((p) => p.dividaId === 'banco')!;
+    expect(banco.oferta.entrada).toBe(reais(1800));
+    expect(banco.oferta.parcelas).toBe(4);
+    expect(banco.oferta.valorParcela).toBe(parcelaPrice(reais(2200), 0.14, 4));
+    expect(banco.estado).toBe('aceita');
+    expect(r.eventos.some((ev) => ev.tipo === 'tool_result' && ev.ferramenta === 'ajustar_proposta')).toBe(true);
+  });
+
+  it('aprovar com ajuste que estoura o limite é barrado pelo Guardião (G1) e nada é enviado', async () => {
+    const e = await casoComPlano();
+    await expect(rodar(e, { tipo: 'aprovar', cenario: 'prazo_primeiro', ajustes: [{ dividaId: 'banco', entradaReais: 3900, parcelas: 1 }] })).rejects.toBeInstanceOf(AcaoRecusada);
+  });
+
+  it('ajuste inválido: entrada acima da dívida e parcelas fora de 0 a 24 são recusados; ajuste de dívida que não está no cenário é ignorado', async () => {
+    const e = await casoComPlano();
+    await expect(rodar(e, { tipo: 'aprovar', cenario: 'prazo_primeiro', ajustes: [{ dividaId: 'banco', entradaReais: 9000, parcelas: 2 }] })).rejects.toBeInstanceOf(AcaoRecusada);
+    await expect(rodar(e, { tipo: 'aprovar', cenario: 'prazo_primeiro', ajustes: [{ dividaId: 'banco', entradaReais: 100, parcelas: 25 }] })).rejects.toThrow();
+    const r = await rodar(e, { tipo: 'conferir_ajuste', cenario: 'prazo_primeiro', ajustes: [{ dividaId: 'nao-existe', entradaReais: 1, parcelas: 1 }] });
+    expect(r.estado.negociacao).toBeNull();
+  });
+
+  it('aprovar sem ajustes continua igual ao fluxo de antes', async () => {
+    const e = await casoComPlano();
+    const r = await rodar(e, { tipo: 'aprovar', cenario: 'prazo_primeiro' });
+    expect(r.estado.negociacao!.propostas.length).toBeGreaterThan(0);
+    expect(r.eventos.some((ev) => ev.tipo === 'tool_result' && ev.ferramenta === 'ajustar_proposta')).toBe(false);
+  });
+});

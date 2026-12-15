@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { caixaLivre, limite } from '../core/cash';
+import { CategoriaIdSchema, RespostaCoberturaSchema, categoria, dividaDaCobertura, dividasDaCategoria } from '../core/cobertura';
 import { Proveniencia } from '../core/guardian';
 import { formatarBRL, type Cents } from '../core/money';
+import { ROTULO_FAIXA, faixaDaOferta, ofertaAjustada } from '../core/ajuste';
 import { caixaDaOnda, conferirOferta, decidirCredor, paraOferta, type OfertaSimples } from '../core/negociacao';
 import { descreverOferta } from '../core/resumo';
 import type { Divida, Idioma } from '../core/types';
@@ -17,11 +19,30 @@ import { Trilha, type Evento, type ResumoTurno } from './trilha';
 // Ações do dono por botão. A decisão e as contas são código; o modelo só escreve os textos (Redator).
 // O estado vem do cliente e é revalidado a cada ação: oferta que pague menos que a dívida ou que estoure o limite é barrada (G1).
 
+// O dono ajusta entrada (em reais) e número de parcelas; a parcela é conta de código.
+const AjusteSchema = z.object({
+  dividaId: z.string().min(1).max(80),
+  entradaReais: z.number().min(0).max(10_000_000),
+  parcelas: z.number().int().min(0).max(24),
+});
+const CenarioAcao = z.enum(['prazo_primeiro', 'menor_custo', 'menos_credores']);
+
 export const AcaoSchema = z.discriminatedUnion('tipo', [
-  z.object({ tipo: z.literal('aprovar'), cenario: z.enum(['prazo_primeiro', 'menor_custo', 'menos_credores']) }),
+  z.object({ tipo: z.literal('aprovar'), cenario: CenarioAcao, ajustes: z.array(AjusteSchema).max(30).optional() }),
+  z.object({ tipo: z.literal('conferir_ajuste'), cenario: CenarioAcao, ajustes: z.array(AjusteSchema).max(30) }),
   z.object({ tipo: z.literal('contraproposta'), dividaId: z.string().min(1).max(80), decisao: z.enum(['aceitar', 'recusar']) }),
   z.object({ tipo: z.literal('proxima_onda') }),
   z.object({ tipo: z.literal('voltar_ao_plano') }),
+  z.object({
+    tipo: z.literal('cobertura'),
+    categoria: CategoriaIdSchema,
+    resposta: RespostaCoberturaSchema,
+    // Só para "tenho": a dívida que a pergunta abre. Valor em reais, taxa em % ao mês (opcional).
+    credorNome: z.string().trim().min(1).max(80).optional(),
+    valorReais: z.number().positive().max(10_000_000).optional(),
+    taxaMesPct: z.number().min(0).max(100).nullable().optional(),
+    uniao: z.boolean().optional(),
+  }),
 ]);
 export type Acao = z.infer<typeof AcaoSchema>;
 
@@ -76,6 +97,18 @@ function conferirLimite(ctx: CtxAgente, ofertas: ReturnType<typeof paraOferta>[]
   ctx.trilha.emitir({ tipo: 'tool_result', agente: 'guardiao', ferramenta: 'conferir_limite', resultado: { limite: lim, piorMes: Math.max(0, ...uso), cabe: true }, origem: 'codigo', ms: 0 });
 }
 
+// Ofertas do cenário com os ajustes do dono por cima. Só ajusta dívida que já está no cenário.
+function ofertasComAjustes(estado: EstadoCaso, cen: NonNullable<EstadoCaso['plano']>['cenarios'][number], ajustes: z.infer<typeof AjusteSchema>[] | undefined) {
+  return cen.entram.map((o) => {
+    const div = estado.dividas.find((x) => x.id === o.dividaId);
+    if (!div) throw new AcaoRecusada('O plano cita uma dívida que não está no caso. Peça um plano novo.');
+    const a = ajustes?.find((x) => x.dividaId === o.dividaId);
+    if (a && a.entradaReais * 100 > div.principal) throw new AcaoRecusada(`A entrada de ${div.credorNome} passa do valor da dívida.`);
+    const oferta = a ? ofertaAjustada(div, { entrada: Math.round(a.entradaReais * 100), parcelas: a.parcelas }) : simples(o);
+    return { div, oferta, ajustada: a !== undefined };
+  });
+}
+
 export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<ResultadoAcao> {
   const acao = AcaoSchema.parse(entrada.acao);
   const estado = EstadoCasoSchema.parse(entrada.estado ?? {});
@@ -91,15 +124,14 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     if (!estado.plano || !cen) throw new AcaoRecusada('Monte o plano primeiro, conversando com o agente.');
     if (cen.entram.length === 0) throw new AcaoRecusada('Este cenário não tem nenhuma oferta para enviar.');
     const lim = limiteDaOnda(estado);
-    const pares = cen.entram.map((o) => {
-      const div = estado.dividas.find((x) => x.id === o.dividaId);
-      if (!div) throw new AcaoRecusada('O plano cita uma dívida que não está no caso. Peça um plano novo.');
-      const erro = conferirOferta(div, simples(o));
+    const pares = ofertasComAjustes(estado, cen, acao.ajustes).map((p) => {
+      const erro = conferirOferta(p.div, p.oferta);
       if (erro) {
-        trilha.emitir({ tipo: 'guard', regra: 'oferta', motivo: `oferta de "${div.credorNome}" barrada: ${erro}`, acao: 'bloqueou' });
-        throw new AcaoRecusada('Uma das ofertas do plano não é válida. Peça um plano novo.');
+        trilha.emitir({ tipo: 'guard', regra: 'oferta', motivo: `oferta de "${p.div.credorNome}" barrada: ${erro}`, acao: 'bloqueou' });
+        throw new AcaoRecusada(p.ajustada ? `O ajuste de ${p.div.credorNome} não é válido: ${erro}.` : 'Uma das ofertas do plano não é válida. Peça um plano novo.');
       }
-      return { div, oferta: simples(o) };
+      if (p.ajustada) trilha.emitir({ tipo: 'tool_result', agente: 'dono', ferramenta: 'ajustar_proposta', resultado: { credor: p.div.credorNome, oferta: descreverOferta(paraOferta(p.div.id, p.oferta)) }, origem: 'codigo', ms: 0 });
+      return { div: p.div, oferta: p.oferta };
     });
     conferirLimite(ctx, pares.map((p) => paraOferta(p.div.id, p.oferta)), lim, 'aprovação');
 
@@ -157,6 +189,55 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
         pt: `Contraproposta de ${p.credor} aceita: ${p.oferta.oferta}. Cabe no limite do mês.`,
         en: `Counteroffer from ${p.credor} accepted: ${p.oferta.oferta}. It fits the monthly limit.`,
         es: `Contraoferta de ${p.credor} aceptada: ${p.oferta.oferta}. Cabe en el límite del mes.`,
+      });
+    }
+  } else if (acao.tipo === 'conferir_ajuste') {
+    // Só confere: não envia nada e não muda o estado. Mostra se cabe no limite (G1) e a faixa, sem expor o piso do credor.
+    const cen = estado.plano?.cenarios.find((c) => c.id === acao.cenario);
+    if (!estado.plano || !cen) throw new AcaoRecusada('Monte o plano primeiro, conversando com o agente.');
+    const lim = limiteDaOnda(estado);
+    const itens = ofertasComAjustes(estado, cen, acao.ajustes);
+    const linhas: string[] = [];
+    for (const p of itens) {
+      const erro = conferirOferta(p.div, p.oferta);
+      const total = p.oferta.entrada + p.oferta.parcelas * p.oferta.valorParcela;
+      linhas.push(erro ? `- ${p.div.credorNome}: ajuste inválido (${erro}).` : `- ${p.div.credorNome}: ${descreverOferta(paraOferta(p.div.id, p.oferta))}, total ${formatarBRL(total)}. Faixa: ${ROTULO_FAIXA[faixaDaOferta(p.div, p.oferta)]}.`);
+    }
+    const pares = itens.map((p) => paraOferta(p.div.id, p.oferta));
+    const pior = Math.max(0, ...desembolsoPorMes(pares));
+    const cabe = cabeNoLimite(pares, lim);
+    trilha.emitir({ tipo: 'tool_result', agente: 'guardiao', ferramenta: 'conferir_limite', resultado: { limite: lim, piorMes: pior, cabe }, origem: 'codigo', ms: 0 });
+    resposta = `Conferi o cenário "${NOME_CENARIO[acao.cenario]}" com os seus ajustes (nada foi enviado):\n${linhas.join('\n')}\n${cabe ? `Cabe no limite do mês: o pior mês usa ${formatarBRL(pior)} de ${formatarBRL(lim)}.` : `Não cabe no limite do mês: o pior mês usa ${formatarBRL(pior)} e o limite é ${formatarBRL(lim)}. Reduza a entrada ou aumente as parcelas.`}`;
+  } else if (acao.tipo === 'cobertura') {
+    // Cobertura: tudo em código, sem modelo. "tenho" lança a dívida, "não sei" vira lacuna marcada no plano.
+    if (estado.negociacao) throw new AcaoRecusada('Há uma negociação aberta. Feche a onda ou volte ao plano antes de mudar as dívidas.');
+    const cat = categoria(acao.categoria);
+    const jaLancadas = dividasDaCategoria(estado.dividas, acao.categoria);
+    if (acao.resposta === 'tenho') {
+      if (!acao.credorNome || !acao.valorReais) throw new AcaoRecusada('Diga com quem é a dívida e quanto é, em reais.');
+      if (estado.dividas.length >= 30) throw new AcaoRecusada('O caso já tem o máximo de dívidas.');
+      const n = Math.max(0, ...jaLancadas.map((d) => Number(d.id.split('-').at(-1)) || 0)) + 1;
+      const nova = dividaDaCobertura(acao.categoria, n, { credorNome: acao.credorNome, valorReais: acao.valorReais, taxaMesPct: acao.taxaMesPct, uniao: acao.uniao });
+      estado.dividas = [...estado.dividas, nova];
+      estado.cobertura = { ...estado.cobertura, [acao.categoria]: 'tenho' };
+      trilha.emitir({ tipo: 'tool_result', agente: 'cobertura', ferramenta: 'lancar_divida', resultado: { categoria: cat.titulo, credor: nova.credorNome, selo: nova.selo, prazoDuro: nova.prazoDuro }, origem: 'codigo', ms: 0 });
+      if (nova.prazoDuro) trilha.emitir({ tipo: 'tool_result', agente: 'cobertura', ferramenta: 'regras_editais', resultado: { prazoDuro: nova.prazoDuro }, origem: 'codigo', ms: 0 });
+      const descartou = estado.plano !== null;
+      estado.plano = null;
+      resposta = T(i, {
+        pt: `Lancei a dívida com ${nova.credorNome} (${formatarBRL(nova.principal)}), marcada como dita por você.${nova.prazoDuro ? ` Ela tem prazo duro: ${nova.prazoDuro.motivo}.` : ''}${descartou ? ' O plano anterior foi descartado porque as dívidas mudaram: peça um plano novo.' : ''}`,
+        en: `Logged the debt with ${nova.credorNome} (${formatarBRL(nova.principal)}), marked as stated by you.${descartou ? ' The previous plan was discarded because the debts changed.' : ''}`,
+        es: `Registré la deuda con ${nova.credorNome} (${formatarBRL(nova.principal)}), marcada como dicha por ti.${descartou ? ' El plan anterior se descartó porque las deudas cambiaron.' : ''}`,
+      });
+    } else {
+      if (jaLancadas.length > 0) throw new AcaoRecusada(`Já há dívida lançada em "${cat.titulo}". Remova a dívida antes de mudar a resposta.`);
+      estado.cobertura = { ...estado.cobertura, [acao.categoria]: acao.resposta };
+      trilha.emitir({ tipo: 'tool_result', agente: 'cobertura', ferramenta: 'marcar_resposta', resultado: { categoria: cat.titulo, resposta: acao.resposta }, origem: 'codigo', ms: 0 });
+      const gov = acao.categoria === 'impostos' && acao.resposta === 'nao_sei';
+      resposta = T(i, {
+        pt: acao.resposta === 'nao_tenho' ? `Anotei: sem dívida em "${cat.titulo}".` : `Anotei como lacuna: "${cat.titulo}" não verificado.${gov ? ' Dívida com o governo: não verificada. Confira no Regularize (PGFN) e no e-CAC (Receita Federal).' : ` Onde conferir: ${cat.ondeConferir}.`} O plano vai avisar que usa dados incompletos.`,
+        en: acao.resposta === 'nao_tenho' ? `Noted: no debt in "${cat.titulo}".` : `Noted as a gap: "${cat.titulo}" not verified. The plan will say it uses incomplete data.`,
+        es: acao.resposta === 'nao_tenho' ? `Anotado: sin deuda en "${cat.titulo}".` : `Anotado como laguna: "${cat.titulo}" no verificado. El plan avisará que usa datos incompletos.`,
       });
     }
   } else if (acao.tipo === 'voltar_ao_plano') {

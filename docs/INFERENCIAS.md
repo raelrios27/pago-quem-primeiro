@@ -67,3 +67,27 @@ Inferências de conteúdo:
 - Os prompts do Maestro e do Estrategista ainda falam em português, inglês e espanhol. O escopo está congelado em português.
 - O comentário em `rotas.ts` diz ~7 chamadas por turno; a SPEC diz ~8.
 - `tsc --noEmit` só passa depois do primeiro `next build` (o HANDOFF diz "sem erro" sem essa ressalva). O README tem a ressalva.
+
+## G. Código da noite: Cobertura e `regras_editais` (bloco 1)
+
+Construído: `src/core/cobertura.ts`, `src/core/editais.ts`, a ação `cobertura` em `/api/acao`, a aba "Cobertura" na tela e 18 testes. O Estrategista passou a ter a ferramenta `regras_editais`. Tudo é código, sem modelo.
+
+Inferências que fiz (me diga se alguma não serve):
+- G1. Categoria não respondida também gera o aviso "Plano sobre dados incompletos", não só "não sei".
+- G2. Em "Impostos, folha e aluguel", "Tenho" vira dívida com a União por padrão (prazo duro de 29/01/2027, 19h, do edital). Há uma caixa para desmarcar quando não é dívida com a União.
+- G3. Mudar uma categoria para "não tenho" ou "não sei" é recusado se você já lançou uma dívida nela.
+- G4. Lançar uma dívida pela Cobertura descarta o plano que existia (ele seria calculado sem essa dívida) e a resposta diz isso.
+- G5. A ação `cobertura` não usa modelo, mas passa por `/api/acao`, que devolve 503 se não houver chave de modelo. Em produção há chave, então funciona; em teste local sem chave, não.
+- G6. O prazo do edital (29/01/2027, 19h) veio da SPEC e do que já estava no código do storytelling. **Não reverifiquei a fonte nesta noite.** Confira antes de mostrar.
+- G7. A tela só avisa que o detalhe da dívida na PGFN não é lido (valor digitado por você). Não há consulta ao Regularize.
+
+## H. Código da noite: ajuste de cada proposta (bloco 2)
+
+Construído: `src/core/ajuste.ts`, ações `conferir_ajuste` e `aprovar` com `ajustes`, painel "Ajustar cada proposta" dentro de cada cenário, 8 testes.
+
+- H1. Você digita entrada (R$) e número de parcelas (0 = à vista). **A parcela é calculada pelo código** (tabela Price com os juros da dívida, arredondada para cima para nunca pagar menos que a dívida). Você não digita o valor da parcela.
+- H2. Entrada igual ou maior que a dívida vira pagamento à vista.
+- H3. "Conferir" não envia nada e não muda o estado. Mostra a oferta, o total, se cabe no limite (G1) e a faixa em duas palavras: "aceite provável (não é garantia)" ou "será analisada pelo credor". Contraproposta e recusa aparecem as duas como "será analisada", para não expor o piso do credor.
+- H4. G1 também vale na aprovação: ajuste que estoura o limite é barrado e nada é enviado.
+- H5. Ajuste de dívida que não está no cenário é ignorado.
+- H6. **O "a partir de quando" (início das parcelas) NÃO foi construído.** O núcleo suporta `mesInicio`, mas o estado do cliente, os acordos e o calendário assumem que a primeira parcela vence no mês seguinte ao aceite. Fazer direito mexe em vários pontos (estimo cerca de 1h). A tela diz que o início é sempre o mês seguinte. Decisão sua: construir amanhã, ou ajustar o texto do storytelling e dos slides para "entrada e parcelas".

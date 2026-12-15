@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CoberturaSchema } from '../core/cobertura';
 import { DividaSchema, IdiomaSchema } from '../core/types';
 
 // O estado do caso mora no cliente. O servidor é sem estado e revalida tudo a cada turno.
@@ -78,6 +79,7 @@ export const EstadoCasoSchema = z.object({
   onda: z.number().int().min(1).max(12).default(1), // cada onda é um mês
   negociacao: z.object({ cenario: CenarioIdSchema, propostas: z.array(PropostaVisivelSchema).max(30) }).nullable().default(null),
   acordos: z.array(AcordoSchema).max(60).default([]),
+  cobertura: CoberturaSchema.default({}), // respostas da pergunta de completude, por categoria
   historico: z
     .array(z.object({ papel: z.enum(['dono', 'agente']), texto: z.string().max(4000) }))
     .max(40)

@@ -36,13 +36,14 @@ Regras:
 - Dívida com prazo duro ou crítica precisa caber no limite antes de qualquer outra.
 - A justificativa tem no máximo 3 frases, em português, SEM números: cite as dívidas pelo nome.
 - Nunca prometa desconto nem aceite do credor: são ofertas de exemplo, que o credor pode aceitar, recusar ou contrapor.
-- Use taxa_mercado para comparar a taxa de uma dívida com o mercado e calculo para conferir parcelas.`;
+- Use taxa_mercado para comparar a taxa de uma dívida com o mercado e calculo para conferir parcelas.
+- Dívida com a União (tipo uniao) já traz o prazo duro do edital. Use regras_editais só se precisar citar a regra: não invente data.`;
 
 export const ESTRATEGISTA: DefSubagente<typeof SaidaEstrategista> = {
   nome: 'estrategista',
   papel: 'principal',
   sistema: SISTEMA_ESTRATEGISTA,
-  ferramentas: ['taxa_mercado', 'calculo'],
+  ferramentas: ['taxa_mercado', 'calculo', 'regras_editais'],
   saida: SaidaEstrategista,
   maxPassos: 5,
 };

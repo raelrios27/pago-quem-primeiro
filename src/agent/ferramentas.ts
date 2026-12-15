@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { reais } from '../core/money';
 import { acumulado, custoDeEsperar, parcelaPrice, taxaAnualParaMensal } from '../core/interest';
 import { limite } from '../core/cash';
+import { regrasEditais } from '../core/editais';
 import { TAXAS_SALVAS } from '../dados/taxas';
 import type { Ferramenta } from './llm';
 import type { Origem } from './trilha';
@@ -157,8 +158,23 @@ const lerExtrato: DefFerramenta = {
   },
 };
 
+// ---------- regras_editais (texto público e estático, com fonte) ----------
+
+const RegrasEditais = z.object({ tema: z.enum(['divida_uniao']) });
+
+const regras_editais: DefFerramenta = {
+  nome: 'regras_editais',
+  descricao:
+    'Regra pública sobre dívida com a União (Receita Federal e PGFN): edital de transação, data limite e onde conferir. Devolve o prazo duro com o motivo. Texto estático, com fonte.',
+  schema: RegrasEditais,
+  async executar(a: z.infer<typeof RegrasEditais>) {
+    return { dados: regrasEditais(a.tema), origem: 'codigo' };
+  },
+};
+
 export const REGISTRO: Record<string, DefFerramenta> = {
   calculo,
   taxa_mercado: taxaMercado,
   ler_extrato: lerExtrato,
+  regras_editais,
 };
