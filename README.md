@@ -113,7 +113,7 @@ A URL do Banco Central é `https://api.bcb.gov.br/dados/serie/bcdata.sgs.<série
 | Rota | O que faz |
 |---|---|
 | `POST /api/turn` | Um turno de conversa. Recebe `{ estado, mensagem }` e devolve eventos em SSE |
-| `POST /api/acao` | Botões: `cobertura`, `conferir_ajuste`, `aprovar` (um dos três cenários, com ajustes opcionais), `contraproposta` (aceitar ou recusar), `fechar_acordos`, `pagamento` (pago ou não pago), `avancar_mes`, `voltar_ao_plano` (e `proxima_onda`, o fechamento antigo sem acompanhamento de pagamento) |
+| `POST /api/acao` | Botões: `cobertura`, `conferir_ajuste`, `aprovar` (um dos três cenários, com ajustes opcionais), `contraproposta` (aceitar ou recusar), `fechar_acordos`, `pagamento` (pago ou não pago), `avancar_mes`, `voltar_ao_plano` |
 | `GET /api/saude` | Mostra os provedores configurados e se os modelos existem na conta. Com `?token=`, roda uma sonda que gasta cota |
 | `GET /api/evals?teste=4\|5\|6&token=` | Roda os testes de qualidade com modelo real, um por chamada |
 

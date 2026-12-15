@@ -153,12 +153,4 @@ describe('pagamento simulado: jornada completa', () => {
     await expect(rodar(e, { tipo: 'fechar_acordos' })).rejects.toBeInstanceOf(AcaoRecusada);
     await expect(rodar(e, { tipo: 'avancar_mes' })).rejects.toBeInstanceOf(AcaoRecusada);
   });
-
-  it('o fluxo antigo (proxima_onda) continua funcionando e cria acordos em dia, sem acompanhamento', async () => {
-    const e = await casoComPlano();
-    const r1 = await rodar(e, { tipo: 'aprovar', cenario: 'prazo_primeiro' });
-    const r2 = await rodar(r1.estado, { tipo: 'proxima_onda' });
-    expect(r2.estado.onda).toBe(2);
-    for (const a of r2.estado.acordos) expect(a.situacao).toBe('em_dia');
-  });
 });

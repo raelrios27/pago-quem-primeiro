@@ -32,7 +32,7 @@ Dono (chat em português, botões de confirmar e aprovar)
   |
 UI Next.js: chat | painel "Plano" | aba "Trilha"
   | POST /api/turn (SSE)        texto do dono
-  | POST /api/acao              botões: aprovar, contraproposta, proxima_onda, voltar_ao_plano
+  | POST /api/acao              botões: cobertura, conferir_ajuste, aprovar, contraproposta, fechar_acordos, pagamento, avancar_mes, voltar_ao_plano (proxima_onda foi removida na madrugada de 15/12)
 Maestro (orquestrador, LLM com tool calling, no máximo 6 passos por turno)
   +-- Leitor       (LLM)         texto livre e extrato -> dívidas estruturadas
   +-- Cobertura    (código + botões, LLM só se preciso)  o que falta? pergunta de completude   [a construir]
@@ -77,7 +77,7 @@ O Maestro não recebe o texto que o Estrategista escreveu antes da conta (ele co
 
 1. Entender a situação: Leitor lê o que o dono diz e o extrato; a Cobertura (a construir) provoca as categorias. O dono confirma por botões e só digita o que falta. FATO: nas execuções ao vivo de 14/12/2026 o modelo foi direto ao plano sem pedir confirmação da lista, porque isso é só instrução de prompt e não é imposto em código. Mitigação já feita: o plano diz quantas dívidas considerou, lista os nomes e pede para avisar se faltar alguma.
 2. Montar o plano: Estrategista chama `taxa_mercado` e `calculo`, entrega 3 cenários. Quando os três dão o mesmo resultado, a tela diz "Nesta onda só há uma forma de pagar".
-3. Aprovar a onda: o dono escolhe um dos três cenários e ajusta cada proposta (quanto oferece, em quantas parcelas e a partir de quando). O código mostra se cabe no limite (G1) e se está dentro da faixa ("aceite provável" ou "será analisada"), sem expor o piso do credor. A POC já aprova o cenário; o ajuste por proposta é decisão do dono de 14/12, 22h23, e está a construir (o storytelling já o descrevia).
+3. Aprovar a onda: o dono escolhe um dos três cenários e ajusta cada proposta (quanto oferece, em quantas parcelas e a partir de quando; na POC, só entrada e parcelas: o início fica fixo no mês seguinte e aparece como desenho, não como funcionalidade). O código mostra se cabe no limite (G1) e se está dentro da faixa ("aceite provável" ou "será analisada"), sem expor o piso do credor. A POC já aprova o cenário; o ajuste por proposta é decisão do dono de 14/12, 22h23, e está a construir (o storytelling já o descrevia).
 4. O credor responde: Credor simulado decide, Redator escreve o texto. Contraproposta volta como oferta nova, nunca como edição. O dono aceita ou recusa.
 5. Fechar e repetir: acordo vira calendário, cada vaga liberada puxa a próxima onda (cada onda é um mês). Mês 2 simulado: o dono atualiza o caixa e o agente refaz o plano. No código, a entrada cai no mês da onda e as parcelas nos meses seguintes (HIPÓTESE de desenho); parcelas do mês 2 contam como `parcelasEmCurso`.
 

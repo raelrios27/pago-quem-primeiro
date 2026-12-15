@@ -79,7 +79,14 @@ describe('credor simulado e conferência de oferta', () => {
   });
 });
 
-describe('fluxo de ações (aprovar, contraproposta, próxima onda)', () => {
+// Fecha os acordos aceitos, simula o pagamento de cada entrada e avança o mês (o caminho da tela).
+async function fecharPagarEAvancar(estado: EstadoCaso) {
+  let e = (await rodar(estado, { tipo: 'fechar_acordos' })).estado;
+  for (const a of [...e.acordos]) e = (await rodar(e, { tipo: 'pagamento', dividaId: a.dividaId, resultado: 'pago' })).estado;
+  return rodar(e, { tipo: 'avancar_mes' });
+}
+
+describe('fluxo de ações (aprovar, contraproposta, fechar acordos, avançar o mês)', () => {
   it('aprovar o recomendado: Enel e banco aceitam, o Sr. João não recebe proposta (espera), textos do Redator passam', async () => {
     const e = await casoComPlano();
     const r = await rodar(e, { tipo: 'aprovar', cenario: 'prazo_primeiro' });
@@ -105,12 +112,12 @@ describe('fluxo de ações (aprovar, contraproposta, próxima onda)', () => {
     expect(banco.resposta.texto).toContain('R$ 1800');
 
     // fechar com contraproposta pendente não pode
-    await expect(rodar(r1.estado, { tipo: 'proxima_onda' })).rejects.toBeInstanceOf(AcaoRecusada);
+    await expect(rodar(r1.estado, { tipo: 'fechar_acordos' })).rejects.toBeInstanceOf(AcaoRecusada);
 
     const r2 = await rodar(r1.estado, { tipo: 'contraproposta', dividaId: banco.dividaId, decisao: 'aceitar' });
     expect(r2.estado.negociacao!.propostas.find((p) => p.credor === 'Banco')).toMatchObject({ estado: 'aceita', oferta: { parcelas: 4, valorParcela: 75505 } });
 
-    const r3 = await rodar(r2.estado, { tipo: 'proxima_onda' });
+    const r3 = await fecharPagarEAvancar(r2.estado);
     expect(r3.estado.onda).toBe(2);
     expect(r3.estado.acordos.map((a) => a.credor)).toEqual(['Enel', 'Banco']);
     expect(r3.estado.dividas.map((d) => d.id)).toEqual(['joao']);
@@ -130,9 +137,10 @@ describe('fluxo de ações (aprovar, contraproposta, próxima onda)', () => {
     });
     const r1 = await rodar(e, { tipo: 'aprovar', cenario: 'prazo_primeiro' });
     const r2 = await rodar(r1.estado, { tipo: 'contraproposta', dividaId: 'banco', decisao: 'recusar' });
-    const r3 = await rodar(r2.estado, { tipo: 'proxima_onda' });
+    const r3 = await rodar(r2.estado, { tipo: 'fechar_acordos' });
     expect(r3.estado.dividas.map((d) => d.id).sort()).toEqual(['banco', 'joao']);
     expect(r3.estado.acordos.map((a) => a.credor)).toEqual(['Enel']);
+    expect(r3.estado.onda).toBe(1); // fechar não avança o mês
   });
 
   it('G1: plano adulterado que estoura o limite é barrado e nada é enviado', async () => {

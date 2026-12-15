@@ -32,7 +32,6 @@ export const AcaoSchema = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('aprovar'), cenario: CenarioAcao, ajustes: z.array(AjusteSchema).max(30).optional() }),
   z.object({ tipo: z.literal('conferir_ajuste'), cenario: CenarioAcao, ajustes: z.array(AjusteSchema).max(30) }),
   z.object({ tipo: z.literal('contraproposta'), dividaId: z.string().min(1).max(80), decisao: z.enum(['aceitar', 'recusar']) }),
-  z.object({ tipo: z.literal('proxima_onda') }),
   z.object({ tipo: z.literal('voltar_ao_plano') }),
   // Pagamento simulado: fechar os acordos aceitos, marcar cada pagamento e avançar o mês.
   z.object({ tipo: z.literal('fechar_acordos') }),
@@ -353,31 +352,6 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       extra = ` Montei o plano das dívidas que sobraram para o mês ${estado.onda}, com limite de ${formatarBRL(pr.limite)} (só com código, sem modelo).`;
     }
     resposta = `Avancei para o mês ${estado.onda}. ${vencem.length > 0 ? `Vencem: ${vencem.join('; ')}. Marque cada uma como paga ou não paga na aba Pagamentos.` : 'Nenhuma parcela vence neste mês.'}${extra}`;
-  } else {
-    const neg = estado.negociacao;
-    if (!neg) throw new AcaoRecusada('Não há negociação para fechar.');
-    if (neg.propostas.some((x) => x.estado === 'contraproposta')) throw new AcaoRecusada('Ainda há contrapropostas sem resposta. Aceite ou recuse cada uma.');
-    const fechadas = neg.propostas.filter((x) => x.estado === 'aceita');
-    if (fechadas.length === 0) throw new AcaoRecusada('Nenhum credor aceitou. Volte ao plano e escolha outro cenário.');
-    for (const p of fechadas) estado.acordos.push({ dividaId: p.dividaId, credor: p.credor, entrada: p.oferta.entrada, parcelas: p.oferta.parcelas, valorParcela: p.oferta.valorParcela, onda: estado.onda, caminho: 'rede', situacao: 'em_dia', entradaPaga: true, pagas: 0, vencidaPendente: false, instrumento: null, divida: null });
-    const ids = new Set(fechadas.map((p) => p.dividaId));
-    estado.dividas = estado.dividas.filter((x) => !ids.has(x.id));
-    estado.negociacao = null;
-    estado.plano = null;
-    estado.onda += 1;
-    if (estado.dividas.length === 0) {
-      resposta = T(i, { pt: 'Onda fechada. Todas as dívidas têm acordo. As parcelas dos acordos contam como parcelas em curso nos próximos meses.', en: 'Wave closed. Every debt has an agreement.', es: 'Onda cerrada. Todas las deudas tienen acuerdo.' });
-    } else {
-      const pr = await planejar(ctx, estado, { usarModelo: false });
-      estado.plano = pr.visivel;
-      trilha.emitir({ tipo: 'plan', plano: pr.visivel });
-      const rec = pr.centrais[pr.visivel.recomendado];
-      resposta = T(i, {
-        pt: `Onda fechada. No mês seguinte (onda ${estado.onda}) o limite é ${formatarBRL(pr.limite)}, já descontando as parcelas dos acordos. Montei o plano das dívidas que sobraram (só com código, sem modelo): recomendado "${NOME_CENARIO[pr.visivel.recomendado]}" com ${rec.onda.entram.length} oferta(s).`,
-        en: `Wave closed. Next month (wave ${estado.onda}) the limit is ${formatarBRL(pr.limite)}, after the installments of the agreements. I built the plan for the remaining debts.`,
-        es: `Onda cerrada. El mes siguiente (onda ${estado.onda}) el límite es ${formatarBRL(pr.limite)}, descontando las cuotas de los acuerdos. Armé el plan de las deudas restantes.`,
-      });
-    }
   }
 
   estado.historico = [...estado.historico, { papel: 'agente' as const, texto: resposta }].slice(-20);

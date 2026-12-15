@@ -78,7 +78,7 @@ Inferências que fiz (me diga se alguma não serve):
 - G3. Mudar uma categoria para "não tenho" ou "não sei" é recusado se você já lançou uma dívida nela.
 - G4. Lançar uma dívida pela Cobertura descarta o plano que existia (ele seria calculado sem essa dívida) e a resposta diz isso.
 - G5. A ação `cobertura` não usa modelo, mas passa por `/api/acao`, que devolve 503 se não houver chave de modelo. Em produção há chave, então funciona; em teste local sem chave, não.
-- G6. O prazo do edital (29/01/2027, 19h) veio da SPEC (seção das ferramentas), que o marca como FATO de várias fontes e manda reconfirmar na página oficial da PGFN. **Não reconfirmei nesta noite** (sem acesso à rede). Confira antes de mostrar.
+- G6. **Prazo do edital, reconfirmado de madrugada (14/12, uma busca na web):** o Edital PGDAU 10/2026 (Diário Oficial de 01/10/2026) prorrogou a adesão ao Edital 6/2026 até as 19h de 29/01/2027. Isso aparece em vários textos de escritórios e contadores, e o Edital 10 trata a data de corte da inscrição em dívida ativa. **Não abri a página oficial da PGFN**; a busca trouxe só fontes secundárias para esse edital. Ressalva que vale no pitch: o prazo vale para débito **já inscrito em dívida ativa da União** (o texto do edital fala em inscrição até 03/07/2026 para as modalidades gerais). Dívida ainda em discussão na Receita, sem inscrição, segue outros caminhos. A pergunta da Cobertura já avisa que o detalhe só aparece no Regularize, mas a caixa "É dívida com a União" não distingue inscrita de não inscrita. Confira na página oficial antes de afirmar.
 - G7. A tela só avisa que o detalhe da dívida na PGFN não é lido (valor digitado por você). Não há consulta ao Regularize.
 
 ## H. Código da noite: ajuste de cada proposta (bloco 2)
@@ -90,11 +90,11 @@ Construído: `src/core/ajuste.ts`, ações `conferir_ajuste` e `aprovar` com `aj
 - H3. "Conferir" não envia nada e não muda o estado. Mostra a oferta, o total, se cabe no limite (G1) e a faixa em duas palavras: "aceite provável (não é garantia)" ou "será analisada pelo credor". Contraproposta e recusa aparecem as duas como "será analisada", para não expor o piso do credor.
 - H4. G1 também vale na aprovação: ajuste que estoura o limite é barrado e nada é enviado.
 - H5. Ajuste de dívida que não está no cenário é ignorado.
-- H6. **O "a partir de quando" (início das parcelas) NÃO foi construído.** O núcleo suporta `mesInicio`, mas o estado do cliente, os acordos e o calendário assumem que a primeira parcela vence no mês seguinte ao aceite. Fazer direito mexe em vários pontos (estimo cerca de 1h). A tela diz que o início é sempre o mês seguinte. Decisão sua: construir amanhã, ou ajustar o texto do storytelling e dos slides para "entrada e parcelas".
+- H6. **O "a partir de quando" (início das parcelas) foi CORTADO da POC.** Você autorizou às 23h17 seguir com a minha sugestão. O núcleo suporta `mesInicio`, mas estado, acordos e calendário assumem que a primeira parcela vence no mês seguinte ao aceite. **Isto não contraria o produto:** `docs/DECISOES.md` (linha 34) continua valendo, a dona muda quanto oferece, em quantas parcelas e a partir de quando. Só que, na POC, o início está fixo, e os textos devem dizer "desenho" para esse ponto (é como a SPEC e o README já dizem). Se mudar de ideia, o custo é cerca de 1h.
 
 ## I. Código da noite: pagamento simulado, CNPJ e G12 (bloco 3)
 
-Construído: aba "Pagamentos", ações `fechar_acordos`, `pagamento` e `avancar_mes`, `src/core/cnpj.ts`, G12, 12 testes (`tests/pagamento.test.ts`). O fluxo antigo `proxima_onda` continua no código (cria acordos "em dia", sem acompanhar pagamento), mas a tela não usa mais. Se preferir, removo.
+Construído: aba "Pagamentos", ações `fechar_acordos`, `pagamento` e `avancar_mes`, `src/core/cnpj.ts`, G12, 12 testes (`tests/pagamento.test.ts`). O fluxo antigo `proxima_onda` foi **removido** (era uma sugestão minha, que você autorizou às 23h17); os testes que o usavam agora fecham os acordos, simulam o pagamento da entrada e avançam o mês.
 
 Fluxo na tela: Propostas, "Fechar os acordos aceitos" (cada acordo fica **aguardando pagamento**, o mês não avança) → você simula o pagamento da entrada ou o não pagamento → "Avançar o mês" (as parcelas vencem) → você marca cada parcela como paga ou não paga.
 
