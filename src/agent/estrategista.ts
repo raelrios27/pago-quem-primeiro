@@ -54,7 +54,9 @@ function explicarRecomendacao(cenarios: PlanoVisivel['cenarios'], recomendado: C
   const rec = cenarios.find((c) => c.id === recomendado)!;
   const prazos = dividas.filter((d) => d.prazoDuro !== null || d.critica).map((d) => d.credorNome);
   const partes: string[] = [];
-  if (rec.violaPrazoDuro || rec.impossivel) {
+  if (cenariosCoincidem(cenarios) && !rec.violaPrazoDuro && !rec.impossivel) {
+    partes.push('Nesta onda só há uma forma de pagar: os três cenários dão o mesmo resultado.');
+  } else if (rec.violaPrazoDuro || rec.impossivel) {
     partes.push(`${NOME_CENARIO[recomendado]} é o que mais se aproxima de cumprir os prazos duros, mas eles não cabem no limite do mês.`);
   } else if (prazos.length > 0) {
     partes.push(`${NOME_CENARIO[recomendado]} cumpre o prazo duro de ${prazos.join(', ')} e deixa o menor juros correndo no mês seguinte entre os cenários que cumprem.`);
@@ -177,7 +179,6 @@ export function planoEmReais(p: PlanoVisivel) {
     recomendado: p.recomendado,
     cenariosCoincidem: cenariosCoincidem(p.cenarios),
     porQueDessaRecomendacao: p.justificativa,
-    preferenciasDoEstrategista: p.preferencias,
     cenarios: p.cenarios.map((c) => ({
       id: c.id,
       entram: c.entram.map((o) => ({

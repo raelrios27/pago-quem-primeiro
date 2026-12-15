@@ -404,6 +404,26 @@ describe('Maestro', () => {
     expect(r.plano!.justificativa).not.toMatch(/sem juros/i); // o texto do código nunca afirma isso
   });
 
+  it('com uma dívida só, o porquê (do código) diz que há uma forma de pagar, e o texto do modelo não chega ao Maestro', async () => {
+    const unica = JSON.stringify({
+      dividas: [{ credorNome: 'Fornecedor de farinha', tipoCredor: 'fornecedor', descricao: 'farinha', principalReais: 800, taxaMesPct: null, prazoDuro: null, critica: false, idiomaCredor: 'pt' }],
+      duvidas: [],
+    });
+    const base = roteiroCompleto(() => RESPOSTA_BOA);
+    const llm = new LLMFalso((p) => (p.agente === 'leitor' && !p.sistema.includes('Leitor de extrato') ? unica : base(p)));
+    const r = await executarTurno({ estado: {}, mensagem: 'Devo R$ 800 de farinha.' }, { llm, deps: deps() });
+    const plano = r.plano!;
+    expect(cenariosCoincidem(plano.cenarios)).toBe(true);
+    expect(plano.justificativa).toContain('só há uma forma de pagar');
+    expect(plano.preferencias).toContain('O banco é parcelado'); // o texto do modelo continua guardado, para a nota recolhida da tela
+    const paraOMaestro = planoEmReais(plano) as Record<string, unknown>;
+    expect(paraOMaestro).not.toHaveProperty('preferenciasDoEstrategista');
+    expect(JSON.stringify(paraOMaestro)).not.toContain('O banco é parcelado');
+    // a resposta que o Maestro viu pelas ferramentas também não carrega o texto do modelo
+    const vistoPeloMaestro = llm.pedidos.filter((q) => q.agente === 'maestro').flatMap((q) => q.mensagens).map((m) => JSON.stringify(m)).join(' ');
+    expect(vistoPeloMaestro).not.toContain('O banco é parcelado');
+  });
+
   it('o plano que o Maestro enxerga avisa quando os cenários coincidem, e não quando diferem', async () => {
     const llm = new LLMFalso(roteiroCompleto(() => RESPOSTA_BOA));
     const r = await executarTurno({ estado: {}, mensagem: TEXTO_DONA }, { llm, deps: deps() });

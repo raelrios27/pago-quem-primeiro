@@ -297,13 +297,7 @@ function PainelPlano({ plano, caso, ocupado, aprovar }: { plano: PlanoVisivel | 
       <p className="just">{plano.justificativa}</p>
       {plano.preferencias && (
         <details className="nota">
-          <summary>O que o Estrategista (modelo) priorizou, antes da conta do código</summary>
-          <p>{plano.preferencias}</p>
-        </details>
-      )}
-      {plano.preferencias && (
-        <details className="nota">
-          <summary>O que o Estrategista (modelo) priorizou, antes da conta do código</summary>
+          <summary>Texto do Estrategista (modelo), escrito antes da conta do código: pode diferir do plano acima</summary>
           <p>{plano.preferencias}</p>
         </details>
       )}
