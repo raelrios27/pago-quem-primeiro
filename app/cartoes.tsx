@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import type { Acordo, CenarioVisivel, EstadoCaso, Movimento, PlanoVisivel, PropostaVisivel } from '../src/agent/estado';
 import { cenariosCoincidem } from '../src/agent/coincidem';
 import { ROTULO_OBJETIVO, type Objetivo } from '../src/core/objetivo';
-import { ROTULO_VIA, ehParceiro } from '../src/core/parceiros';
+import { ROTULO_VIA, ehParceiro, podeVirarLead } from '../src/core/parceiros';
 import { DATA_DA_SIMULACAO, diasEntre, situacaoDoVencimento } from '../src/core/retrato';
 import { totalDaProposta, type OfertaDaDona } from '../src/core/proposta';
 import { ROTULO_ESTADO, type AjusteEnvio, type OpcoesPagamento } from './paineis';
@@ -60,7 +60,7 @@ export function CartaoRetrato({ e, ajustar }: { e: EstadoCaso; ajustar: () => vo
 }
 
 export function CartoesSugestoes({
-  plano, caso, e, ocupado, aprovar, pedirObjetivo,
+  plano, caso, e, ocupado, aprovar, pedirObjetivo, pagarDireto, convite,
 }: {
   plano: PlanoVisivel;
   caso: Caso;
@@ -68,6 +68,8 @@ export function CartoesSugestoes({
   ocupado: boolean;
   aprovar: (id: CenarioId, nome: string, ajustes?: AjusteEnvio[]) => void;
   pedirObjetivo: (o: Objetivo) => void;
+  pagarDireto: (dividaId: string, nome: string) => void;
+  convite: (dividaId: string, nome: string, ligado: boolean) => void;
 }) {
   // O que a dona escolheu por dívida (chave "cenário:dívida"). O que ela não mexe segue como o agente sugeriu.
   const [minhas, setMinhas] = useState<Record<string, OfertaDaDona>>({});
@@ -143,16 +145,24 @@ export function CartoesSugestoes({
             {c.entram.some((o) => !viaDe(o.dividaId)) && (
               <>
                 <h4 className="grupo">Você paga direto</h4>
-                <p className="nota">Credores fora da Serasa: não mando proposta. Eu guardo o valor do seu caixa e aviso do prazo.</p>
+                <p className="nota">Credores fora da Serasa: não mando proposta. Eu guardo o valor do seu caixa e aviso do prazo. Quando o pagamento aparecer no seu extrato, eu dou baixa sozinho.</p>
                 <ul className="paga">
                   {c.entram.filter((o) => !viaDe(o.dividaId)).map((o) => {
-                    const prazo = e?.dividas.find((x) => x.id === o.dividaId)?.prazoDuro;
+                    const div = e?.dividas.find((x) => x.id === o.dividaId);
+                    const prazo = div?.prazoDuro;
                     return (
                       <li key={o.dividaId}>
                         <div className="sug-l1">
                           <strong>{maiuscula(o.credor)}</strong>
+                          <button type="button" className="link" disabled={ocupado} onClick={() => pagarDireto(o.dividaId, o.credor)}>Simular: já paguei</button>
                         </div>
                         <div className="sug-valor">{brl(o.entrada)}, quando quiser.{prazo ? ` Atenção ao prazo: ${prazo.motivo}.` : ''}</div>
+                        {div && podeVirarLead(div) && (
+                          <label className="marca">
+                            <input type="checkbox" checked={!(e?.semConvite ?? []).includes(div.id)} disabled={ocupado} onChange={(ev) => convite(div.id, div.credorNome, ev.target.checked)} />
+                            <span>A Serasa pode convidar esta empresa a entrar, sem citar o seu nome.</span>
+                          </label>
+                        )}
                       </li>
                     );
                   })}

@@ -5,7 +5,7 @@ import type { Acordo, CenarioVisivel, EstadoCaso, Movimento, PlanoVisivel, Propo
 import { ROTULO_TAXA } from '../src/core/taxa';
 import { caixaLivre, limite } from '../src/core/cash';
 import { caixaDaOnda } from '../src/core/negociacao';
-import { ROTULO_VIA, ehParceiro } from '../src/core/parceiros';
+import { ROTULO_VIA, ehParceiro, podeVirarLead } from '../src/core/parceiros';
 import { ROTULO_OBJETIVO, type Objetivo } from '../src/core/objetivo';
 import { DATA_DA_SIMULACAO, dataBR, situacaoDoVencimento, totalDasContas } from '../src/core/retrato';
 import { cenariosCoincidem } from '../src/agent/coincidem';
@@ -543,6 +543,34 @@ export function Roda({ movimentos }: { movimentos: Movimento[] }) {
       </ul>
       {divergencias > 0 && <p className="nota">Atenção: {divergencias} divergência(s). A Dona Maria diz que pagou por fora e o credor diz que não recebeu.</p>}
       <p className="nota">Taxa: {ROTULO_TAXA}, igual nos dois jeitos de pagar. Limite honesto: nenhuma trava técnica impede um acordo feito totalmente fora do app; o que protege a plataforma é o contrato com o credor e a confirmação dos dois lados.</p>
+    </div>
+  );
+}
+
+// O que a Serasa enxerga das empresas fora da base: um contador por empresa, sem o nome da dona e sem o valor.
+// Na demonstração só existe uma devedora; no produto o relatório comercial só sairia com um mínimo de devedores por empresa (HIPÓTESE: k a definir).
+export function Demanda({ e }: { e: EstadoCaso | null }) {
+  const lista = (e?.dividas ?? []).filter(podeVirarLead);
+  const ligadas = lista.filter((d) => !e!.semConvite.includes(d.id));
+  const baixas = e?.baixasAutomaticas ?? [];
+  if (lista.length === 0 && baixas.length === 0) return <p className="lead">Quando houver dívida com empresa fora da base, a demanda dela aparece aqui, como um contador.</p>;
+  return (
+    <div className="cenario">
+      <h3>Empresas fora da base</h3>
+      {lista.length === 0 ? <p className="nota">Nenhuma empresa fora da base com dívida aberta.</p> : (
+        <ul>
+          {lista.map((d) => {
+            const liga = ligadas.includes(d);
+            return (
+              <li key={d.id}>
+                <strong>{maiuscula(d.credorNome)}</strong>: {liga ? '1 devedora quer negociar. Lead para o time comercial convidar a empresa.' : 'a devedora desligou o convite. Nada é feito.'}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p className="nota">A Serasa vê só quantas devedoras há por empresa. Não vê o nome da dona nem o valor, e o credor nunca sabe que ela quer negociar. No produto, o relatório só sairia com um mínimo de devedoras por empresa (a definir).</p>
+      {baixas.length > 0 && <p className="nota">Baixas feitas pelo extrato: {baixas.map((b) => `${b.credor} (${brl(b.valor)})`).join(', ')}.</p>}
     </div>
   );
 }

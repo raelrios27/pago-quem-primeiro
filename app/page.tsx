@@ -8,7 +8,7 @@ import { DATA_DA_SIMULACAO, dataBR } from '../src/core/retrato';
 import { CATEGORIAS, type CategoriaId, type RespostaCobertura } from '../src/core/cobertura';
 import type { Evento } from '../src/agent/trilha';
 import { ABA_DA_ACAO, ABERTURA, CARTAO_DA_ACAO, CASO_VAZIO, EXEMPLO, Rico, brl, curto, type Caso, type Cartao, type Item, type Lancamento, type Msg } from './util';
-import { PainelCobertura, PainelCredor, PainelRetrato, PainelTrilha, Roda, type OpcoesPagamento } from './paineis';
+import { Demanda, PainelCobertura, PainelCredor, PainelRetrato, PainelTrilha, Roda, type OpcoesPagamento } from './paineis';
 import { CartaoPagamentos, CartaoPropostas, CartaoRetrato, CartoesSugestoes } from './cartoes';
 import { CartaoImportacao, FolhaAnexar, FormularioConta, type DadosDaConta } from './origem';
 import { textoDaOferta } from './proposta';
@@ -153,6 +153,8 @@ export default function Pagina() {
   };
 
   const conectar = () => agir('Conecto as minhas contas (simulado)', { tipo: 'conectar' }, 'retrato');
+  const pagarDireto = (dividaId: string, nome: string) => agir(`Simulo que paguei ${nome}`, { tipo: 'simular_pagamento_direto', dividaId });
+  const convite = (dividaId: string, nome: string, ligado: boolean) => agir(`${ligado ? 'Ligo' : 'Desligo'} o convite a ${nome}`, { tipo: 'convite', dividaId, ligado });
   const pedirObjetivo = (o: Objetivo) => agir(ROTULO_OBJETIVO[o], { tipo: 'objetivo', objetivo: o }, 'plano');
   const editarCaixa = (campo: 'entradas' | 'saidasEssenciais' | 'parcelasEmCurso', valorReais: number, nome: string) => agir(`Mudo "${nome}" para ${brl(Math.round(valorReais * 100))}`, { tipo: 'editar_caixa', campo, valorReais }, 'retrato');
   const credorResponde = (nomeCredor: string, dividaId: string, decisao: 'aceitar' | 'contrapropor' | 'recusar', entradaReais?: number, parcelas?: number) =>
@@ -230,7 +232,7 @@ export default function Pagina() {
                 <div><Rico texto={m.texto} /></div>
                 {m.cartao === 'retrato' && ultimo('retrato') === i && estadoCaso && <CartaoRetrato e={estadoCaso} ajustar={() => abrirAjuste('dividas')} />}
                 {m.cartao === 'importacao' && ultimo('importacao') === i && <CartaoImportacao imp={estadoCaso?.importacao ?? null} completar={(k) => agir('Completar', { tipo: 'abrir_conta_manual', indice: k })} />}
-                {m.cartao === 'sugestoes' && ultimo('sugestoes') === i && plano && <CartoesSugestoes plano={plano} caso={caso} e={estadoCaso} ocupado={ocupado} aprovar={aprovarCenario} pedirObjetivo={pedirObjetivo} />}
+                {m.cartao === 'sugestoes' && ultimo('sugestoes') === i && plano && <CartoesSugestoes plano={plano} caso={caso} e={estadoCaso} ocupado={ocupado} aprovar={aprovarCenario} pedirObjetivo={pedirObjetivo} pagarDireto={pagarDireto} convite={convite} />}
                 {m.cartao === 'propostas' && ultimo('propostas') === i && (
                   <CartaoPropostas
                     caso={caso}
@@ -363,6 +365,7 @@ export default function Pagina() {
         {lado === 'serasa' && (
           <>
             {movimentos.length === 0 ? <p className="lead">Quando a Dona Maria pagar um acordo, a roda aparece aqui: quem recebeu o quê e a taxa da Serasa.</p> : <Roda movimentos={movimentos} />}
+            <Demanda e={estadoCaso} />
             {caso.acordos.filter((a) => a.caminho === 'rede' && (a.situacao === 'aguardando_pagamento' || a.vencidaPendente)).map((a) => (
               <button key={`${a.dividaId}-${a.onda}`} type="button" className="opcao" disabled={carregando} onClick={() => { setSheet(null); pagar(a, 'pago', { meio: 'conta_serasa', adulterado: true }); }}>
                 Testar boleto adulterado em {a.credor}

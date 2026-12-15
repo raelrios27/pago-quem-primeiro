@@ -130,6 +130,13 @@ export const ImportacaoPendenteSchema = z.object({
 });
 export type ImportacaoPendente = z.infer<typeof ImportacaoPendenteSchema>;
 
+// Pagamento direto (fora da Serasa), como aparece no extrato. Na demonstração a linha é SIMULADA (a dona aperta "Simular: já paguei");
+// no produto real viria do Open Finance. O agente só dá baixa quando o credor e o valor batem.
+export const LinhaPagamentoSchema = z.object({ id: z.string().max(40), data: z.string().max(10), descricao: z.string().max(120), valor: centavos });
+export type LinhaPagamento = z.infer<typeof LinhaPagamentoSchema>;
+export const BaixaAutomaticaSchema = z.object({ credor: z.string().max(80), valor: centavos, data: z.string().max(10), linhaId: z.string().max(40) });
+export type BaixaAutomatica = z.infer<typeof BaixaAutomaticaSchema>;
+
 export const EstadoCasoSchema = z.object({
   idioma: IdiomaSchema.default('pt'),
   dividas: z.array(DividaSchema).max(30).default([]),
@@ -157,6 +164,10 @@ export const EstadoCasoSchema = z.object({
   movimentos: z.array(MovimentoSchema).max(100).default([]), // pagamentos na rede (dividem a taxa da plataforma)
   importacoesFeitas: z.array(OrigemImportacaoSchema).max(3).default([]), // fontes que a dona já confirmou (e-mail, caderno, boleto)
   importacao: ImportacaoPendenteSchema.nullable().default(null),
+  // Fora da Serasa: pagamentos vistos no extrato (ainda sem baixa), baixas feitas pelo agente e convites que a dona desligou.
+  extratoDoMes: z.array(LinhaPagamentoSchema).max(50).default([]),
+  baixasAutomaticas: z.array(BaixaAutomaticaSchema).max(60).default([]),
+  semConvite: z.array(z.string().max(80)).max(30).default([]), // ids das dívidas fora da Serasa cujo convite à empresa a dona desligou
 });
 
 export type EstadoCaso = z.infer<typeof EstadoCasoSchema>;

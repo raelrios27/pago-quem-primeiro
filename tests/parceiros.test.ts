@@ -8,6 +8,7 @@ import { cnpjSinteticoDe, formatarCnpj } from '../src/core/cnpj';
 import { cascata, ofertasDoCenario, type BaseOferta } from '../src/core/cenarios';
 import { reais } from '../src/core/money';
 import { ordenar, type Cenario } from '../src/core/order';
+import { acharPagamento } from '../src/core/baixa';
 import { FORA_DA_BASE, ehParceiro, podeVirarLead, viaDaDivida } from '../src/core/parceiros';
 import type { Divida } from '../src/core/types';
 import { extratoDonaMaria } from '../src/fixtures/extrato';
@@ -180,5 +181,76 @@ describe('fora da Serasa não recebe proposta', () => {
     const pl = await rodar(so, { tipo: 'objetivo', objetivo: 'decidir_por_mim' });
     const plano = pl.estado.plano!;
     await expect(rodar(pl.estado, { tipo: 'aprovar', cenario: plano.recomendado })).rejects.toThrow(/nenhuma dívida é de credor parceiro|nenhuma oferta/);
+  });
+});
+
+describe('baixa automática pelo extrato (fora da Serasa)', () => {
+  const ref = { credorNome: 'Gás Nova Chama', principal: reais(420) };
+  const linha = (id: string, descricao: string, valor: number) => ({ id, data: '2026-12-15', descricao, valor: reais(valor) });
+
+  it('baixa quando o credor aparece e o valor é exatamente o que falta; valor diferente só avisa', () => {
+    expect(acharPagamento(ref, [linha('a', 'PIX ENVIADO Gás Nova Chama', 420)])).toMatchObject({ tipo: 'integral' });
+    expect(acharPagamento(ref, [linha('a', 'PIX ENVIADO GAS NOVA CHAMA LTDA', 420)])).toMatchObject({ tipo: 'integral' });
+    expect(acharPagamento(ref, [linha('a', 'PIX ENVIADO Gás Nova Chama', 200)])).toMatchObject({ tipo: 'diferente' });
+    expect(acharPagamento(ref, [linha('a', 'PIX ENVIADO Outra Empresa', 420)])).toBeNull();
+    expect(acharPagamento(ref, [])).toBeNull();
+    // "Dona Nair (ovos)" é encontrada como "Dona Nair"
+    expect(acharPagamento({ credorNome: 'Dona Nair (ovos)', principal: reais(320) }, [linha('b', 'PIX ENVIADO Dona Nair', 320)])).toMatchObject({ tipo: 'integral' });
+  });
+
+  it('"Simular: já paguei" dá baixa sozinha, tira a dívida da lista, refaz o plano e registra a baixa', async () => {
+    const e = (await rodar(await levantamentoCompleto(), { tipo: 'fechar_levantamento' })).estado;
+    const pl = (await rodar(e, { tipo: 'objetivo', objetivo: 'evitar_corte' })).estado;
+    const gas = pl.dividas.find((x) => x.credorNome === 'Gás Nova Chama')!;
+    const r = await rodar(pl, { tipo: 'simular_pagamento_direto', dividaId: gas.id });
+    expect(r.estado.dividas.some((x) => x.id === gas.id)).toBe(false);
+    expect(r.estado.baixasAutomaticas).toEqual([expect.objectContaining({ credor: 'Gás Nova Chama', valor: reais(420) })]);
+    expect(r.estado.extratoDoMes).toHaveLength(0); // a linha foi consumida
+    expect(r.resposta).toContain('dei baixa');
+    expect(r.resposta).toContain('de exemplo: nenhum dinheiro se moveu');
+    expect(r.resposta).not.toMatch(/[—–]/);
+    expect(r.estado.plano!.cenarios.every((c) => c.entram.every((o) => o.dividaId !== gas.id))).toBe(true);
+    expect(r.eventos.some((x) => x.tipo === 'tool_result' && x.ferramenta === 'dar_baixa_pelo_extrato')).toBe(true);
+  });
+
+  it('o servidor recusa "já paguei" para credor parceiro: ele paga pelo acordo, não pelo extrato', async () => {
+    const e = (await rodar(await levantamentoCompleto(), { tipo: 'fechar_levantamento' })).estado;
+    const enel = e.dividas.find((x) => x.credorNome === 'Enel')!;
+    await expect(rodar(e, { tipo: 'simular_pagamento_direto', dividaId: enel.id })).rejects.toThrow(/parceiro/);
+    await expect(rodar(e, { tipo: 'simular_pagamento_direto', dividaId: 'nao-existe' })).rejects.toBeInstanceOf(AcaoRecusada);
+  });
+
+  it('linha de Pix com valor diferente não baixa nada no avancar_mes, e o agente avisa', async () => {
+    const e = await levantamentoCompleto();
+    const pl = (await rodar((await rodar(e, { tipo: 'fechar_levantamento' })).estado, { tipo: 'objetivo', objetivo: 'evitar_corte' })).estado;
+    const ap = await rodar(pl, { tipo: 'aprovar', cenario: pl.plano!.recomendado });
+    let st = ap.estado;
+    for (const p of st.negociacao!.propostas) if (p.estado === 'contraproposta') st = (await rodar(st, { tipo: 'contraproposta', dividaId: p.dividaId, decisao: 'aceitar' })).estado;
+    const gas = st.dividas.find((x) => x.credorNome === 'Gás Nova Chama')!;
+    st = { ...st, extratoDoMes: [{ id: 'x1', data: '2026-12-15', descricao: 'PIX ENVIADO Gás Nova Chama', valor: reais(100) }] };
+    const fech = await rodar(st, { tipo: 'fechar_acordos' });
+    // paga as entradas dos acordos para poder avançar
+    let s2 = fech.estado;
+    for (const a of s2.acordos.filter((x) => x.situacao === 'aguardando_pagamento')) s2 = (await rodar(s2, { tipo: 'pagamento', dividaId: a.dividaId, resultado: 'pago', meio: 'conta_serasa' })).estado;
+    const mes = await rodar(s2, { tipo: 'avancar_mes' });
+    expect(mes.estado.dividas.some((x) => x.id === gas.id)).toBe(true); // continua devendo
+    expect(mes.resposta).toContain('não dei baixa');
+  });
+});
+
+describe('convite à empresa fora da base', () => {
+  it('liga e desliga por dívida, só para empresa com CNPJ fora da base', async () => {
+    const e = await levantamentoCompleto();
+    const gas = e.dividas.find((x) => x.credorNome === 'Gás Nova Chama')!;
+    const off = await rodar(e, { tipo: 'convite', dividaId: gas.id, ligado: false });
+    expect(off.estado.semConvite).toEqual([gas.id]);
+    expect(off.resposta).toContain('Desligado');
+    await expect(rodar(off.estado, { tipo: 'convite', dividaId: gas.id, ligado: false })).rejects.toBeInstanceOf(AcaoRecusada);
+    const on = await rodar(off.estado, { tipo: 'convite', dividaId: gas.id, ligado: true });
+    expect(on.estado.semConvite).toEqual([]);
+    expect(on.resposta).toContain('não cita o seu nome');
+    // parceiro e fiado não têm convite
+    await expect(rodar(e, { tipo: 'convite', dividaId: e.dividas.find((x) => x.credorNome === 'Enel')!.id, ligado: false })).rejects.toThrow(/já é parceiro/);
+    await expect(rodar(e, { tipo: 'convite', dividaId: e.dividas.find((x) => x.tipoCredor === 'informal')!.id, ligado: false })).rejects.toThrow(/não há a quem convidar/);
   });
 });

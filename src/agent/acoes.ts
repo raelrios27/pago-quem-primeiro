@@ -12,11 +12,12 @@ import { ROTULO_FAIXA, faixaDaOferta, ofertaAjustada } from '../core/ajuste';
 import { ofertaPorTotal } from '../core/proposta';
 import { caixaDaOnda, conferirOferta, decidirCredor, paraOferta, type OfertaSimples } from '../core/negociacao';
 import { descreverOferta } from '../core/resumo';
-import { ehParceiro } from '../core/parceiros';
+import { ehParceiro, podeVirarLead } from '../core/parceiros';
+import { acharPagamento } from '../core/baixa';
 import { DividaSchema, TipoCredorSchema, type Divida, type Idioma } from '../core/types';
 import { cabeNoLimite, desembolsoPorMes } from '../core/wave';
 import { ROTULO_TAXA, dividirPagamento } from '../core/taxa';
-import { EstadoCasoSchema, type ContaIncompleta, type EstadoCaso, type OfertaVisivelSchema, type OrigemImportacao, type PlanoVisivel, type PropostaVisivel } from './estado';
+import { EstadoCasoSchema, type ContaIncompleta, type EstadoCaso, type LinhaPagamento, type OfertaVisivelSchema, type OrigemImportacao, type PlanoVisivel, type PropostaVisivel } from './estado';
 import { planejar } from './estrategista';
 import type { ClienteLLM } from './llm';
 import type { Deps } from './ferramentas';
@@ -104,6 +105,10 @@ export const AcaoSchema = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('confirmar_importacao') }),
   z.object({ tipo: z.literal('descartar_importacao') }),
   z.object({ tipo: z.literal('fechar_levantamento') }),
+  // Fora da Serasa: a dona paga direto. "simular_pagamento_direto" cria a linha de Pix no extrato (de exemplo) e o agente dá baixa sozinho.
+  z.object({ tipo: z.literal('simular_pagamento_direto'), dividaId: z.string().min(1).max(80) }),
+  // A Serasa pode convidar a empresa fora da base a entrar, sem citar o nome da dona. Ligado por padrão; a dona liga e desliga por dívida.
+  z.object({ tipo: z.literal('convite'), dividaId: z.string().min(1).max(80), ligado: z.boolean() }),
 ]);
 export type Acao = z.infer<typeof AcaoSchema>;
 
@@ -243,6 +248,28 @@ const recusaDaLeitura = (msg: string, estado: EstadoCaso, repetir?: Acao) =>
 
 const mesmoCredorEValor = (a: Divida, b: Divida) => a.principal === b.principal && mesmoCredor(a.credorNome, b.credorNome);
 const nContas = (k: number) => `${k} ${k === 1 ? 'conta' : 'contas'}`;
+
+// Olha o extrato do mês e dá baixa na dívida fora da Serasa cujo pagamento já apareceu (credor e valor batem).
+// Valor diferente não baixa nada: o agente só avisa. É sinal, não prova (ver SPEC, seção 13).
+function conferirExtrato(estado: EstadoCaso, trilha: Trilha): { baixadas: Divida[]; diferentes: { divida: Divida; linha: LinhaPagamento }[] } {
+  const baixadas: Divida[] = [];
+  const diferentes: { divida: Divida; linha: LinhaPagamento }[] = [];
+  for (const dv of estado.dividas.filter((x) => !ehParceiro(x))) {
+    const a = acharPagamento(dv, estado.extratoDoMes);
+    if (!a) continue;
+    if (a.tipo === 'integral') {
+      estado.dividas = estado.dividas.filter((x) => x.id !== dv.id);
+      estado.extratoDoMes = estado.extratoDoMes.filter((l) => l.id !== a.linha.id);
+      estado.baixasAutomaticas = [...estado.baixasAutomaticas, { credor: dv.credorNome, valor: a.linha.valor, data: a.linha.data, linhaId: a.linha.id }].slice(-60);
+      trilha.emitir({ tipo: 'tool_result', agente: 'maestro', ferramenta: 'dar_baixa_pelo_extrato', resultado: { credor: dv.credorNome, valor: formatarBRL(a.linha.valor), linha: a.linha.descricao, regra: 'credor e valor batem' }, origem: 'simulada', ms: 0 });
+      baixadas.push(dv);
+    } else {
+      trilha.emitir({ tipo: 'guard', regra: 'baixa', motivo: `vi um pagamento de ${formatarBRL(a.linha.valor)} para "${dv.credorNome}", mas a dívida é de ${formatarBRL(dv.principal)}: não dei baixa`, acao: 'alerta' });
+      diferentes.push({ divida: dv, linha: a.linha });
+    }
+  }
+  return { baixadas, diferentes };
+}
 
 export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<ResultadoAcao> {
   const acao = AcaoSchema.parse(entrada.acao);
@@ -713,6 +740,39 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       `• ${ROTULO_OBJETIVO.menor_custo}: ${DETALHE_OBJETIVO.menor_custo.toLowerCase()}.`,
     ].join('\n');
     botoes = BOTOES_OBJETIVO;
+  } else if (acao.tipo === 'simular_pagamento_direto') {
+    const dv = estado.dividas.find((x) => x.id === acao.dividaId);
+    if (!dv) throw new AcaoRecusada('Não achei essa dívida na sua lista.');
+    if (ehParceiro(dv)) throw new AcaoRecusada(`${dv.credorNome} é parceiro: o pagamento passa pelo acordo (conta Serasa ou "paguei por fora"), não pelo extrato.`);
+    const linha: LinhaPagamento = { id: `ext-${estado.baixasAutomaticas.length + estado.extratoDoMes.length + 1}`, data: DATA_DA_SIMULACAO, descricao: `PIX ENVIADO ${dv.credorNome}`, valor: dv.principal };
+    estado.extratoDoMes = [...estado.extratoDoMes, linha].slice(-50);
+    trilha.emitir({ tipo: 'tool_result', agente: 'dono', ferramenta: 'simular_pix_direto', resultado: { credor: dv.credorNome, valor: formatarBRL(dv.principal), simulado: true }, origem: 'simulada', ms: 0 });
+    const { baixadas } = conferirExtrato(estado, trilha);
+    if (baixadas.length === 0) throw new AcaoRecusada('Não consegui ligar esse pagamento à dívida. Nada foi baixado.');
+    let extra = '';
+    if (estado.plano && estado.dividas.length > 0) {
+      const pr = await planejar(ctx, estado, { usarModelo: false });
+      estado.plano = pr.visivel;
+      trilha.emitir({ tipo: 'plan', plano: pr.visivel });
+      extra = ' Refiz as sugestões sem essa dívida.';
+    } else if (estado.dividas.length === 0) estado.plano = null;
+    const total = estado.dividas.reduce((t, x) => t + x.principal, 0);
+    resposta = [
+      `Simulei um Pix de ${formatarBRL(dv.principal)} para ${dv.credorNome}. É de exemplo: nenhum dinheiro se moveu.`,
+      'Olhei o seu extrato, vi o pagamento e dei baixa: a dívida saiu da lista sem você precisar me avisar.',
+      `${estado.dividas.length === 0 ? 'Não sobrou nenhuma dívida.' : `Agora são ${estado.dividas.length} ${estado.dividas.length === 1 ? 'dívida' : 'dívidas'}, ${formatarBRL(total)} no total.`}${extra}`,
+    ].join('\n');
+  } else if (acao.tipo === 'convite') {
+    const dv = estado.dividas.find((x) => x.id === acao.dividaId);
+    if (!dv) throw new AcaoRecusada('Não achei essa dívida na sua lista.');
+    if (!podeVirarLead(dv)) throw new AcaoRecusada(`O convite só vale para empresa fora da Serasa. ${dv.credorNome} ${ehParceiro(dv) ? 'já é parceiro' : 'não tem CNPJ (é fiado ou combinado de palavra), então não há a quem convidar'}.`);
+    const desligado = estado.semConvite.includes(dv.id);
+    if (acao.ligado === !desligado) throw new AcaoRecusada(acao.ligado ? 'O convite já está ligado.' : 'O convite já está desligado.');
+    estado.semConvite = acao.ligado ? estado.semConvite.filter((x) => x !== dv.id) : [...estado.semConvite, dv.id].slice(-30);
+    trilha.emitir({ tipo: 'tool_result', agente: 'dono', ferramenta: 'definir_convite', resultado: { credor: dv.credorNome, ligado: acao.ligado }, origem: 'codigo', ms: 0 });
+    resposta = acao.ligado
+      ? `Ligado: a Serasa pode convidar ${dv.credorNome} a entrar. O convite não cita o seu nome nem o valor da sua dívida, e não muda o que você paga.`
+      : `Desligado: a Serasa não vai procurar ${dv.credorNome} por causa da sua dívida. Você continua pagando direto, do mesmo jeito.`;
   } else if (acao.tipo === 'voltar_ao_plano') {
     if (!estado.negociacao) throw new AcaoRecusada('Não há negociação aberta.');
     estado.negociacao = null;
@@ -850,6 +910,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     if (estado.acordos.some((x) => x.vencidaPendente)) throw new AcaoRecusada('Há parcela vencida sem resposta. Marque como paga ou não paga antes de avançar o mês.');
     if (estado.onda >= 12) throw new AcaoRecusada('A demonstração vai até o mês 12.');
     estado.onda += 1;
+    const extrato = conferirExtrato(estado, trilha);
     const vencem: string[] = [];
     for (const x of estado.acordos) {
       const k = estado.onda - x.onda;
@@ -894,7 +955,11 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
         botoes = botoesDeCompletar(estado);
       }
     }
-    resposta = `Avancei para o mês ${estado.onda}. ${vencem.length > 0 ? `Vencem: ${vencem.join('; ')}. Marque cada uma como paga ou não paga.` : 'Nenhuma parcela vence neste mês.'}${extra}${voltam}`;
+    const doExtrato = [
+      extrato.baixadas.length > 0 ? ` Vi no seu extrato o pagamento de ${extrato.baixadas.map((x) => x.credorNome).join(', ')} e dei baixa.` : '',
+      ...extrato.diferentes.map((x) => ` Vi um pagamento de ${formatarBRL(x.linha.valor)} para ${x.divida.credorNome}, mas a dívida é de ${formatarBRL(x.divida.principal)}: não dei baixa. Confira com ele.`),
+    ].join('');
+    resposta = `Avancei para o mês ${estado.onda}. ${vencem.length > 0 ? `Vencem: ${vencem.join('; ')}. Marque cada uma como paga ou não paga.` : 'Nenhuma parcela vence neste mês.'}${doExtrato}${extra}${voltam}`;
   }
 
   estado.historico = [...estado.historico, { papel: 'agente' as const, texto: resposta }].slice(-20);
