@@ -7,6 +7,7 @@ import { ROTULO_OBJETIVO, type Objetivo } from '../src/core/objetivo';
 import { DATA_DA_SIMULACAO, diasEntre, situacaoDoVencimento } from '../src/core/retrato';
 import { totalDaProposta, type OfertaDaDona } from '../src/core/proposta';
 import { ROTULO_ESTADO, type AjusteEnvio, type OpcoesPagamento } from './paineis';
+import { OrigemMini } from './origem';
 import { EditorDaProposta, NovaPropostaDaDona, comoOferta, textoDaOferta } from './proposta';
 import { valoresDosNumeros } from './ui';
 import { NOME_CENARIO, OBJETIVOS, brl, maiuscula, type Caso, type CenarioId } from './util';
@@ -28,6 +29,7 @@ export function CartaoRetrato({ e, ajustar }: { e: EstadoCaso; ajustar: () => vo
                 {s && <span className={`chip ${s.atrasada ? 'alerta' : ''}`}>{s.atrasada ? `Atrasada há ${s.dias} d` : maiuscula(s.texto)}</span>}
                 {dias !== null && dias >= 0 && <span className="chip aviso">Prazo duro em {dias} d</span>}
               </div>
+              <OrigemMini d={d} />
             </div>
             <span className="valor">{brl(d.principal)}</span>
           </div>

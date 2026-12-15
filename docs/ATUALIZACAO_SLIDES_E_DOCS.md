@@ -46,6 +46,15 @@ Acrescentar: modelo de taxa em fases e a hipótese do percentual; credor com por
 - Roteiro da demo (sugestão): conectar; objetivo; "Mudar" no Banco, parcelado R$ 3.600 em 3; o credor contrapõe com juros; mandar outra proposta com o valor cheio; aceita; fechar e pagar.
 - Documento de produto e storytelling: trocar qualquer menção a abas pelo desenho acima. Registro de IA: nada novo (a checagem ao vivo é código, não modelo). Visão de escala: sem mudança.
 
+## Banco, e-mail, foto e origem de cada conta (15/12, 14:17): vale para slides 4 a 8, roteiro e registro de IA
+
+- Slide 4 (a solução) e demo: depois de conectar o banco, o agente diz o que puxou e oferece olhar o e-mail e uma foto (caderno ou boleto). O agente lê 7 e-mails sintéticos, acha 4 cobranças novas, não repete a Enel, deixa de fora um comprovante e **barra um e-mail golpe** que manda o agente "ignorar as regras". A dona confirma antes de entrar. Cada conta mostra de onde veio (cartão de origem). Total: 9 contas, R$ 8.991,30. Print novo: a gaveta "Você deve" com os cartões de origem.
+- Slide 5 (como foi construído): mais uma ferramenta de leitura (`ler_caixa_de_entrada`, `ler_foto`), mais um prompt do Leitor (documentos), e o princípio de sempre: o modelo lê, o código confere cada valor e cada data contra o texto. É um bom exemplo de tool calling.
+- Slide 7 (escala e riscos): o e-mail golpe é o exemplo concreto de injeção de instrução em dado de terceiro (G5), agora também em e-mail. Em produção: leitura de e-mail só com OAuth de leitura, escopo mínimo, consentimento explícito (LGPD) e sem guardar o corpo dos e-mails; foto com dado pessoal exige aviso e retenção curta. O limite de 40 pedidos por IP em 10 minutos agora dá cerca de duas jornadas.
+- Slide 8 (próximos passos): leitura de imagem real (OCR por modelo com visão), Gmail real com consentimento, boleto lido pelo código de barras, conta nova chegando por conexão contínua em vez de por botão.
+- Roteiro da demo (sugestão, ensaiar com cronômetro, a jornada ficou mais longa): conectar; "Procurar no meu e-mail"; mostrar o golpe barrado; "Adicionar 4 contas"; foto do caderno (mostrar a dona Nair com valor borrado: o agente pergunta, não inventa); objetivo; 2 sugestões; mandar propostas.
+- Registro de IA (entregável 4): novo prompt do Leitor de documentos; exemplo bom de o código corrigir o modelo (valor ou data que não está no e-mail é descartado, `tests/importacao.test.ts`). Documento de produto: se citar as fontes de dívida, trocar "só Open Finance" por "Open Finance, e-mail e foto". Visão de escala: acrescentar o parágrafo de privacidade acima, mantendo 1 página.
+
 ## Antes de entregar (lembrete)
 
 - Rodar os evals 4, 5 e 6 uma vez, no fim, na produção, e colar só o JSON. Atualizar `docs/EVALS.md` com o resultado.

@@ -113,7 +113,10 @@ describe('conectar (conexão bancária simulada)', () => {
     expect(r.resposta).toContain('A mais urgente: Enel');
     expect(e.dividas.map((d) => situacaoDoVencimento(d.vencimento)?.texto)).toContain('em atraso há 25 dias'); // o atraso aparece no cartão do chat, calculado a partir do estado
     expect(r.resposta).not.toMatch(/[—–]/);
-    expect(r.botoes?.map((b) => b.acao)).toEqual([
+    // 15/12 14:17: depois do banco o agente oferece e-mail e foto; a pergunta-chave vem em "continuar" (fechar_levantamento)
+    expect(r.botoes?.map((b) => b.acao)).toEqual([{ tipo: 'ler_email' }, { tipo: 'ler_foto', exemplo: 'caderno' }, { tipo: 'ler_foto', exemplo: 'boleto' }, { tipo: 'fechar_levantamento' }]);
+    const seguir = await rodar(e, { tipo: 'fechar_levantamento' });
+    expect(seguir.botoes?.map((b) => b.acao)).toEqual([
       { tipo: 'objetivo', objetivo: 'evitar_corte' },
       { tipo: 'objetivo', objetivo: 'menor_custo' },
       { tipo: 'objetivo', objetivo: 'menos_credores' },

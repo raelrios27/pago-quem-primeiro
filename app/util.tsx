@@ -5,8 +5,8 @@ import type { Evento } from '../src/agent/trilha';
 
 export type BotaoAgente = { rotulo: string; acao: Record<string, unknown> };
 export type Msg = { de: 'dono' | 'agente'; texto: string; opcoes?: string[]; botoes?: BotaoAgente[]; tom?: 'erro' | 'seguro'; cartao?: Cartao };
-export type Cartao = 'retrato' | 'sugestoes' | 'propostas' | 'pagamentos';
-export const CARTAO_DA_ACAO: Record<string, Cartao> = { conectar: 'retrato', editar_caixa: 'retrato', adicionar_receita: 'retrato', cobertura: 'retrato', objetivo: 'sugestoes', conferir_ajuste: 'sugestoes', voltar_ao_plano: 'sugestoes', aprovar: 'propostas', contraproposta: 'propostas', nova_proposta: 'propostas', credor_responde: 'propostas', fechar_acordos: 'pagamentos', pagamento: 'pagamentos', avancar_mes: 'pagamentos', credor_confirma: 'pagamentos' };
+export type Cartao = 'retrato' | 'importacao' | 'sugestoes' | 'propostas' | 'pagamentos';
+export const CARTAO_DA_ACAO: Record<string, Cartao> = { conectar: 'retrato', editar_caixa: 'retrato', adicionar_receita: 'retrato', cobertura: 'retrato', ler_email: 'importacao', ler_foto: 'importacao', confirmar_importacao: 'retrato', objetivo: 'sugestoes', conferir_ajuste: 'sugestoes', voltar_ao_plano: 'sugestoes', aprovar: 'propostas', contraproposta: 'propostas', nova_proposta: 'propostas', credor_responde: 'propostas', fechar_acordos: 'pagamentos', pagamento: 'pagamentos', avancar_mes: 'pagamentos', credor_confirma: 'pagamentos' };
 export type Aba = 'retrato' | 'plano' | 'cobertura' | 'propostas' | 'credor' | 'pagamentos' | 'trilha';
 export const ABA_DA_ACAO: Record<string, Aba> = { conectar: 'retrato', editar_caixa: 'retrato', adicionar_receita: 'retrato', objetivo: 'plano', contraproposta: 'propostas', nova_proposta: 'propostas', credor_responde: 'propostas', credor_confirma: 'credor', consultar_cnpj: 'credor', pagamento: 'pagamentos' };
 export type Item = Evento | { tipo: 'turno'; n: number; texto: string };
@@ -23,7 +23,7 @@ export const EXEMPLO =
 // O agente abre a conversa: o primeiro passo é dele, sem chamar modelo (é texto fixo).
 export const ABERTURA: Msg = {
   de: 'agente',
-  texto: 'Oi, Dona Maria! Eu sou o agente do Pago quem primeiro.\nEu organizo as suas dívidas e digo o que pagar primeiro, sem passar do que cabe no seu caixa.\nPosso conectar as suas contas (é simulado, com dados de exemplo) e olhar o seu mês?',
+  texto: 'Oi, Dona Maria! Eu sou o agente do Pago quem primeiro.\nEu organizo as suas dívidas e digo o que pagar primeiro, sem passar do que cabe no seu caixa.\nPara começar, posso conectar o seu banco pelo Open Finance (é simulado, com dados de exemplo). Eu vou puxar:\n• o saldo das suas contas\n• as entradas e saídas dos últimos 3 meses\n• as parcelas que você já paga\n• as dívidas e boletos que o banco já conhece\nNão puxo senha e não pago nada sozinho.',
   botoes: [{ rotulo: 'Conectar minhas contas (simulado)', acao: { tipo: 'conectar' } }],
 };
 
@@ -31,7 +31,7 @@ export const brlCurto = (centavos: number) => (centavos / 100).toLocaleString('p
 export const brl = (centavos: number) => (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 export const NOME_CENARIO = { prazo_primeiro: 'Prazo primeiro', menor_custo: 'Menor custo', menos_credores: 'Menos credores' } as const;
 export const OBJETIVOS: Objetivo[] = ['evitar_corte', 'menor_custo', 'menos_credores', 'decidir_por_mim'];
-export const NOME_FONTE = { open_finance: 'Conexão bancária', base_serasa: 'Base Serasa', boleto: 'Boleto a pagar', declarada: 'Dita por você' } as const;
+export const NOME_FONTE = { open_finance: 'Open Finance', base_serasa: 'Base Serasa', boleto: 'Boleto no banco', declarada: 'Dita por você', email: 'E-mail', foto: 'Foto' } as const;
 export const quandoBR = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 export const NOME_ORIGEM = { real: 'API real', salva: 'taxa salva', simulada: 'simulado', codigo: 'código', modelo: 'modelo' } as const;
 export const maiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);

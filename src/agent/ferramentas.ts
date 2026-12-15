@@ -4,6 +4,7 @@ import { acumulado, custoDeEsperar, parcelaPrice, taxaAnualParaMensal } from '..
 import { limite } from '../core/cash';
 import { regrasEditais } from '../core/editais';
 import { TAXAS_SALVAS } from '../dados/taxas';
+import { CAIXA_DE_ENTRADA_EXEMPLO, FOTOS_EXEMPLO } from '../fixtures/importacoes';
 import type { Ferramenta } from './llm';
 import type { Origem } from './trilha';
 
@@ -158,6 +159,27 @@ const lerExtrato: DefFerramenta = {
   },
 };
 
+// ---------- ler_caixa_de_entrada e ler_foto (simulados: documentos sintéticos) ----------
+// A caixa de entrada e as fotos são de exemplo. O que elas devolvem é texto de terceiro: o Leitor o recebe delimitado.
+
+const lerCaixaDeEntrada: DefFerramenta = {
+  nome: 'ler_caixa_de_entrada',
+  descricao: 'Lista os e-mails do mês na caixa de entrada de exemplo (sintética). Sem argumentos.',
+  schema: z.object({}),
+  async executar() {
+    return { dados: { emails: CAIXA_DE_ENTRADA_EXEMPLO }, origem: 'simulada' };
+  },
+};
+
+const lerFoto: DefFerramenta = {
+  nome: 'ler_foto',
+  descricao: 'Devolve o texto que um leitor de imagem (OCR) tiraria de uma foto de exemplo: o caderno do fiado ou um boleto.',
+  schema: z.object({ exemplo: z.enum(['caderno', 'boleto']) }),
+  async executar(a: { exemplo: 'caderno' | 'boleto' }) {
+    return { dados: { documento: FOTOS_EXEMPLO[a.exemplo] }, origem: 'simulada' };
+  },
+};
+
 // ---------- regras_editais (texto público e estático, com fonte) ----------
 
 const RegrasEditais = z.object({ tema: z.enum(['divida_uniao']) });
@@ -176,5 +198,7 @@ export const REGISTRO: Record<string, DefFerramenta> = {
   calculo,
   taxa_mercado: taxaMercado,
   ler_extrato: lerExtrato,
+  ler_caixa_de_entrada: lerCaixaDeEntrada,
+  ler_foto: lerFoto,
   regras_editais,
 };

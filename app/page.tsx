@@ -10,6 +10,7 @@ import type { Evento } from '../src/agent/trilha';
 import { ABA_DA_ACAO, ABERTURA, CARTAO_DA_ACAO, CASO_VAZIO, EXEMPLO, Rico, brl, curto, type Caso, type Cartao, type Item, type Lancamento, type Msg } from './util';
 import { PainelCobertura, PainelCredor, PainelRetrato, PainelTrilha, Roda, type OpcoesPagamento } from './paineis';
 import { CartaoPagamentos, CartaoPropostas, CartaoRetrato, CartoesSugestoes } from './cartoes';
+import { CartaoImportacao } from './origem';
 import { textoDaOferta } from './proposta';
 import { ConteudoNumero, Numeros, Sheet, TITULO_NUMERO, type QualNumero } from './ui';
 
@@ -223,6 +224,7 @@ export default function Pagina() {
               <div className="fala-agente">
                 <div><Rico texto={m.texto} /></div>
                 {m.cartao === 'retrato' && ultimo('retrato') === i && estadoCaso && <CartaoRetrato e={estadoCaso} ajustar={() => abrirAjuste('dividas')} />}
+                {m.cartao === 'importacao' && ultimo('importacao') === i && <CartaoImportacao imp={estadoCaso?.importacao ?? null} />}
                 {m.cartao === 'sugestoes' && ultimo('sugestoes') === i && plano && <CartoesSugestoes plano={plano} caso={caso} e={estadoCaso} ocupado={ocupado} aprovar={aprovarCenario} pedirObjetivo={pedirObjetivo} />}
                 {m.cartao === 'propostas' && ultimo('propostas') === i && (
                   <CartaoPropostas

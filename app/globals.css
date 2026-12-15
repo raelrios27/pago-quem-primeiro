@@ -258,3 +258,37 @@ input, select, textarea { background: var(--papel); }
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
 @media (max-width: 380px) { .num small { font-size: 11px; } .seta { width: 10px; height: 10px; } .topo-num { gap: 2px; } }
+
+/* Origem de cada conta: de onde veio e o quanto confiar */
+.linhas li { flex-wrap: wrap; }
+.origem { display: flex; align-items: center; gap: 10px; flex-basis: 100%; width: 100%; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--linha); border-radius: 12px; background: var(--fundo); }
+.origem-icone { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--azul-claro); color: var(--azul); }
+.origem-email .origem-icone { background: var(--acento-claro); color: var(--acento-forte); }
+.origem-foto .origem-icone { background: var(--aviso-claro); color: var(--aviso); }
+.origem-texto { min-width: 0; flex: 1; display: flex; flex-direction: column; line-height: 1.3; }
+.origem-texto strong { font-size: 13px; font-weight: 700; }
+.origem-texto small { font-size: 12px; color: var(--suave); overflow-wrap: anywhere; }
+.origem-selo { flex: none; align-self: flex-start; font-size: 11px; font-weight: 700; color: var(--suave); border: 1px solid var(--linha); border-radius: 999px; padding: 1px 8px; background: var(--papel); white-space: nowrap; }
+.origem-mini { display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--suave); }
+.origem-mini svg { width: 14px; height: 14px; }
+.origem-mini.origem-email svg { color: var(--acento-forte); }
+.origem-mini.origem-foto svg { color: var(--aviso); }
+.divida .origem { margin-top: 6px; }
+@media (max-width: 380px) { .origem { flex-wrap: wrap; } .origem-selo { margin-left: 40px; } }
+
+/* O que o agente achou em e-mail e foto (ainda não entrou no caso) */
+.achada .nota { font-size: 13px; }
+.duvidas { margin: 8px 0 0; padding: 0 0 0 18px; font-size: 13px; color: var(--aviso); }
+.deixei { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--linha); }
+.deixei h4 { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--suave); }
+.linha-deixei { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; font-size: 13px; }
+.linha-deixei .chip { flex: none; margin-top: 1px; }
+.leitura { margin-top: 8px; }
+.leitura summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--acento-forte); min-height: 32px; display: flex; align-items: center; }
+.leitura-item { display: flex; flex-direction: column; padding: 4px 0; font-size: 13px; }
+.leitura-item small { overflow-wrap: anywhere; }
+.foto-exemplo { margin: 8px 0 4px; }
+.foto-exemplo figcaption { font-size: 12px; font-weight: 600; color: var(--suave); margin-bottom: 6px; }
+.foto-exemplo pre { margin: 0; padding: 12px 14px; font-family: var(--corpo); font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 6px; box-shadow: 0 1px 3px rgba(29, 26, 59, 0.18); }
+.papel-caderno { background-color: #fffdf3; background-image: repeating-linear-gradient(transparent 0, transparent 20px, #cfd8ee 20px, #cfd8ee 21px); border-left: 3px solid #e7a0a0; transform: rotate(-0.6deg); }
+.papel-boleto { background: #ffffff; border: 1px dashed #b9b6cc; font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important; font-size: 12px !important; transform: rotate(0.4deg); }

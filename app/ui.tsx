@@ -5,6 +5,7 @@ import type { Acordo, EstadoCaso } from '../src/agent/estado';
 import { caixaLivre, limite } from '../src/core/cash';
 import { caixaDaOnda } from '../src/core/negociacao';
 import { DATA_DA_SIMULACAO, dataBR, situacaoDoVencimento, totalDasContas } from '../src/core/retrato';
+import { CartaoDeOrigem } from './origem';
 import { brl, brlCurto, maiuscula } from './util';
 
 // Gaveta nativa (<dialog>): no celular sobe de baixo (bottom sheet), no desktop entra pela direita.
@@ -92,6 +93,7 @@ export function ConteudoNumero({ q, e, ajustar }: { q: QualNumero; e: EstadoCaso
                   {s && <span className={`chip ${s.atrasada ? 'alerta' : ''}`} style={{ marginLeft: 8 }}>{s.atrasada ? `atrasada ${s.dias} d` : s.texto}</span>}
                 </span>
                 <strong>{brl(d.principal)}</strong>
+                <CartaoDeOrigem d={d} />
               </li>
             );
           })}

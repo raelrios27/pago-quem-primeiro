@@ -19,8 +19,8 @@ export function dividasDoRetrato(): Divida[] {
   const banco = donaMaria.dividas.find((d) => d.id === 'banco')!;
   const doc = (nome: string) => formatarCnpj(cnpjSinteticoDe(nome));
   return [
-    DividaSchema.parse({ ...enel, credorId: enel.id, vencimento: '2026-11-20', credorDoc: doc(enel.credorNome), fonte: 'boleto' }),
-    DividaSchema.parse({ ...banco, credorId: banco.id, vencimento: '2026-12-05', credorDoc: doc(banco.credorNome), fonte: 'open_finance' }),
+    DividaSchema.parse({ ...enel, credorId: enel.id, vencimento: '2026-11-20', credorDoc: doc(enel.credorNome), fonte: 'boleto', origemDetalhe: 'Boleto registrado no seu banco (DDA), puxado pelo Open Finance simulado' }),
+    DividaSchema.parse({ ...banco, credorId: banco.id, vencimento: '2026-12-05', credorDoc: doc(banco.credorNome), fonte: 'open_finance', origemDetalhe: 'Cheque especial da sua conta, puxado pelo Open Finance simulado' }),
   ];
 }
 

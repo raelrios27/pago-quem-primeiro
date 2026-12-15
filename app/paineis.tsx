@@ -11,6 +11,7 @@ import { cenariosCoincidem } from '../src/agent/coincidem';
 import { CATEGORIAS, avisoCobertura, type CategoriaId, type Cobertura, type RespostaCobertura } from '../src/core/cobertura';
 import type { Evento } from '../src/agent/trilha';
 
+import { CartaoDeOrigem } from './origem';
 import { ABA_DA_ACAO, ABERTURA, Aba, BotaoAgente, CASO_VAZIO, Caso, CenarioId, DividaResumo, EXEMPLO, Item, Lancamento, Linha, Msg, NOME_CENARIO, NOME_FONTE, NOME_ORIGEM, OBJETIVOS, Rico, brl, curto, maiuscula, numeroBR, quandoBR } from './util';
 
 export type AjusteEnvio = { dividaId: string; entradaReais: number; parcelas: number; totalReais?: number };
@@ -117,9 +118,8 @@ export function PainelRetrato({
                 {d.vencimento && <span>vencimento {dataBR(d.vencimento)}</span>}
                 {sit && <span className={`etiqueta ${sit.atrasada ? 'alerta' : 'aviso'}`}>{sit.texto}</span>}
                 {d.prazoDuro && <span className="etiqueta alerta">prazo duro {dataBR(d.prazoDuro.data)}</span>}
-                {d.fonte && <span className="chip">{NOME_FONTE[d.fonte]}</span>}
-                <span className="chip">{d.selo === 'registrada' ? 'registrada' : 'dita por você'}</span>
               </div>
+              <CartaoDeOrigem d={d} />
               {d.credorDoc && <small className="nota">{d.credorDoc.startsWith('Sem CNPJ') ? d.credorDoc : `CNPJ do credor (exemplo sintético): ${d.credorDoc}`}</small>}
             </div>
           );

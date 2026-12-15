@@ -18,7 +18,7 @@ export function numerosDoTexto(texto: string): number[] {
 }
 const suportado = (v: number, apoio: number[]) => apoio.some((n) => Math.abs(n - v) <= 0.005);
 
-const slug = (s: string) =>
+export const slug = (s: string) =>
   s
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')

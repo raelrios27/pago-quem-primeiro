@@ -15,13 +15,18 @@ import { descreverOferta } from '../core/resumo';
 import type { Divida, Idioma } from '../core/types';
 import { cabeNoLimite, desembolsoPorMes } from '../core/wave';
 import { ROTULO_TAXA, dividirPagamento } from '../core/taxa';
-import { EstadoCasoSchema, type EstadoCaso, type OfertaVisivelSchema, type PlanoVisivel, type PropostaVisivel } from './estado';
+import { EstadoCasoSchema, type EstadoCaso, type OfertaVisivelSchema, type OrigemImportacao, type PlanoVisivel, type PropostaVisivel } from './estado';
 import { planejar } from './estrategista';
 import type { ClienteLLM } from './llm';
 import type { Deps } from './ferramentas';
 import type { CtxAgente } from './loop';
 import { redigirCartas, descreverOfertaNoIdioma } from './redator';
 import { consultarCnpjBrasilApi } from './receita';
+import { lerDocumentos } from './importacao';
+import { mesmoCredor } from './leitor';
+import { SaidaInvalida } from './subagente';
+import { usarFerramenta } from './loop';
+import type { Documento } from '../fixtures/importacoes';
 import { Trilha, type Evento, type ResumoTurno } from './trilha';
 
 // Ações do dono por botão. A decisão e as contas são código; o modelo só escreve os textos (Redator).
@@ -77,6 +82,12 @@ export const AcaoSchema = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('editar_caixa'), campo: z.enum(['entradas', 'saidasEssenciais', 'parcelasEmCurso']), valorReais: z.number().min(0).max(10_000_000) }),
   z.object({ tipo: z.literal('adicionar_receita'), descricao: z.string().trim().min(1).max(60), valorReais: z.number().positive().max(10_000_000) }),
   z.object({ tipo: z.literal('objetivo'), objetivo: ObjetivoSchema }),
+  // Levantamento além do banco (tudo simulado e com confirmação): o agente lê o e-mail ou uma foto de exemplo e propõe contas novas.
+  z.object({ tipo: z.literal('ler_email') }),
+  z.object({ tipo: z.literal('ler_foto'), exemplo: z.enum(['caderno', 'boleto']) }),
+  z.object({ tipo: z.literal('confirmar_importacao') }),
+  z.object({ tipo: z.literal('descartar_importacao') }),
+  z.object({ tipo: z.literal('fechar_levantamento') }),
 ]);
 export type Acao = z.infer<typeof AcaoSchema>;
 
@@ -182,6 +193,22 @@ async function atualizarSugestoes(ctx: CtxAgente, estado: EstadoCaso): Promise<s
 }
 
 const BOTOES_OBJETIVO: BotaoSugerido[] = (['evitar_corte', 'menor_custo', 'menos_credores', 'decidir_por_mim'] as const).map((o) => ({ rotulo: ROTULO_OBJETIVO[o], acao: { tipo: 'objetivo', objetivo: o } }));
+
+const ROTULO_ORIGEM: Record<OrigemImportacao, string> = { email: 'Procurar no meu e-mail (simulado)', foto_caderno: 'Foto do meu caderno (exemplo)', foto_boleto: 'Foto de um boleto (exemplo)' };
+const ACAO_DA_ORIGEM: Record<OrigemImportacao, Acao> = { email: { tipo: 'ler_email' }, foto_caderno: { tipo: 'ler_foto', exemplo: 'caderno' }, foto_boleto: { tipo: 'ler_foto', exemplo: 'boleto' } };
+const TITULO_ORIGEM: Record<OrigemImportacao, string> = { email: 'o seu e-mail', foto_caderno: 'a foto do caderno', foto_boleto: 'a foto do boleto' };
+
+// O que ainda dá para a dona pedir ao agente ler, mais a saída "pode seguir".
+function botoesDoLevantamento(estado: EstadoCaso): BotaoSugerido[] {
+  const faltam = (['email', 'foto_caderno', 'foto_boleto'] as const).filter((o) => !estado.importacoesFeitas.includes(o));
+  return [
+    ...faltam.map((o) => ({ rotulo: ROTULO_ORIGEM[o], acao: ACAO_DA_ORIGEM[o] })),
+    { rotulo: estado.importacoesFeitas.length > 0 ? 'Está completo, continuar' : 'Não preciso, continuar', acao: { tipo: 'fechar_levantamento' } as Acao },
+  ];
+}
+
+const mesmoCredorEValor = (a: Divida, b: Divida) => a.principal === b.principal && mesmoCredor(a.credorNome, b.credorNome);
+const nContas = (k: number) => `${k} ${k === 1 ? 'conta' : 'contas'}`;
 
 export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<ResultadoAcao> {
   const acao = AcaoSchema.parse(entrada.acao);
@@ -392,13 +419,20 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     const lim = limite(cx);
     const total = estado.dividas.reduce((s, x) => s + x.principal, 0);
     trilha.emitir({ tipo: 'tool_result', agente: 'maestro', ferramenta: 'conectar_open_finance', resultado: { contas: estado.retrato.contas.length, dividas: estado.dividas.length, caixaLivre: cx, limite: lim }, origem: 'simulada', ms: 0 });
-    const lista = estado.dividas.map((x) => `${x.credorNome} (${formatarBRL(x.principal)}${situacaoDoVencimento(x.vencimento)?.atrasada ? `, ${situacaoDoVencimento(x.vencimento)!.texto}` : ''})`).join('; ');
     const urgentes = estado.dividas.filter((x) => x.prazoDuro).map((x) => {
       const dias = diasEntre(DATA_DA_SIMULACAO, x.prazoDuro!.data);
-      return `${x.credorNome}: ${x.prazoDuro!.motivo} em ${dataBR(x.prazoDuro!.data)}${dias >= 0 ? ` (faltam ${dias} dias)` : ' (o prazo já passou)'}`;
+      return `${x.credorNome}, com ${x.prazoDuro!.motivo} em ${dataBR(x.prazoDuro!.data)}${dias >= 0 ? ` (faltam ${dias} dias)` : ' (o prazo já passou)'}`;
     });
-    resposta = `Conectei as suas contas (simulado) e li o seu mês.\nAchei ${estado.dividas.length} ${estado.dividas.length === 1 ? 'dívida' : 'dívidas'}, ${formatarBRL(total)} no total.${urgentes.length > 0 ? ` A mais urgente: ${urgentes[0]}.` : ''}\nDepois do essencial, sobram ${formatarBRL(cx)} por mês e eu uso até ${formatarBRL(lim)}. Toque nos números lá em cima para ver a conta.\nFalta alguma dívida ou receita? Se não, me diga o que pesa mais para você agora:`;
-    botoes = BOTOES_OBJETIVO;
+    const saldo = totalDasContas(estado.retrato.contas);
+    resposta = [
+      'Conectei o seu banco pelo Open Finance (simulado). Puxei:',
+      `• ${estado.retrato.contas.length} contas, com ${formatarBRL(saldo)} de saldo no total`,
+      `• entradas e saídas dos últimos 3 meses: sobram ${formatarBRL(cx)} por mês e eu uso até ${formatarBRL(lim)}`,
+      `• as parcelas que você já paga: ${formatarBRL(estado.caixa.parcelasEmCurso)} por mês`,
+      `• ${estado.dividas.length} ${estado.dividas.length === 1 ? 'dívida que o banco já conhece' : 'dívidas que o banco já conhece'}: ${formatarBRL(total)} no total${urgentes.length > 0 ? `. A mais urgente: ${urgentes[0]}` : ''}`,
+      'Conta de consumo, boleto e caderno nem sempre passam pelo banco. Quer que eu procure o que falta?',
+    ].join('\n');
+    botoes = botoesDoLevantamento(estado);
   } else if (acao.tipo === 'editar_caixa') {
     if (!estado.caixa) throw new AcaoRecusada('Ainda não há caixa. Conecte as suas contas ou conte a situação na conversa.');
     if (estado.negociacao) throw new AcaoRecusada('Há uma negociação aberta. Feche a onda ou volte ao plano antes de mudar o caixa.');
@@ -458,6 +492,100 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     const abertura = acao.objetivo === 'decidir_por_mim' ? 'Combinado, eu decido.' : `Entendi: o mais importante para você é ${ROTULO_OBJETIVO[acao.objetivo].toLowerCase()}.`;
     const jeitos = pl.sugestoes.length > 1 ? 'Montei 2 jeitos de pagar para você comparar.' : 'Pelo seu caixa deste mês, só existe um jeito de pagar.';
     resposta = `${abertura}\n${jeitos} Os valores são calculados, não chutados, e já cabem no seu limite. Nada foi enviado ainda.`;
+  } else if (acao.tipo === 'ler_email' || acao.tipo === 'ler_foto') {
+    // Leitura simulada de documentos de exemplo. O modelo lê; o código confere; nada entra no caso sem a confirmação da dona.
+    const origem: OrigemImportacao = acao.tipo === 'ler_email' ? 'email' : acao.exemplo === 'caderno' ? 'foto_caderno' : 'foto_boleto';
+    if (!estado.retrato) throw new AcaoRecusada('Primeiro conecte as suas contas. Depois eu procuro o que falta.');
+    if (estado.negociacao) throw new AcaoRecusada('Há uma negociação aberta. Feche a onda ou volte ao plano antes de acrescentar dívidas.');
+    if (estado.importacoesFeitas.includes(origem)) throw new AcaoRecusada(`Eu já li ${TITULO_ORIGEM[origem]} neste caso.`);
+    let docs: Documento[];
+    if (acao.tipo === 'ler_email') {
+      docs = ((await usarFerramenta(ctx, 'leitor', 'ler_caixa_de_entrada', {})).dados as { emails: Documento[] }).emails;
+    } else {
+      docs = [((await usarFerramenta(ctx, 'leitor', 'ler_foto', { exemplo: acao.exemplo })).dados as { documento: Documento }).documento];
+    }
+    let r;
+    try {
+      r = await lerDocumentos(ctx, docs, estado.dividas);
+    } catch (e) {
+      if (e instanceof TodosFalharam || e instanceof SaidaInvalida) {
+        throw new AcaoRecusada('Não consegui ler agora: os modelos de IA não responderam direito. Nada foi adicionado. Tente de novo em instantes, ou use "Falta alguma dívida?" para lançar na mão.');
+      }
+      throw e;
+    }
+    estado.importacao = { origem, itens: r.itens, ignorados: r.ignorados, repetidas: r.repetidas, duvidas: r.duvidas, leitura: docs.map((x) => ({ titulo: x.titulo, de: x.endereco ? `${x.de} <${x.endereco}>` : x.de, texto: x.texto })) };
+    trilha.emitir({ tipo: 'tool_result', agente: 'leitor', ferramenta: 'propor_contas', resultado: { origem, achei: r.itens.map((x) => x.credorNome), repetidas: r.repetidas, ignorados: r.ignorados.length, duvidas: r.duvidas.length }, origem: 'codigo', ms: 0 });
+    const soma = r.itens.reduce((t, x) => t + x.principal, 0);
+    const o = (k: number, um: string, varios: string) => `${k} ${k === 1 ? um : varios}`;
+    const ignoradosSuspeitos = r.ignorados.filter((x) => x.suspeito).length;
+    const ignoradosOutros = r.ignorados.length - ignoradosSuspeitos;
+    const notas = [
+      r.repetidas.length > 0 ? `Já estava na lista, não repeti: ${r.repetidas.join(', ')}.` : '',
+      ignoradosSuspeitos > 0 ? `Barrei ${o(ignoradosSuspeitos, 'mensagem suspeita', 'mensagens suspeitas')} (parece golpe).` : '',
+      ignoradosOutros > 0 ? `Deixei de fora ${o(ignoradosOutros, 'item que não é cobrança', 'itens que não são cobrança')}.` : '',
+      r.duvidas.length > 0 ? `${o(r.duvidas.length, 'valor que não consegui ler', 'valores que não consegui ler')}: você pode lançar na mão em "Falta alguma dívida?".` : '',
+    ].filter(Boolean);
+    if (r.itens.length === 0) {
+      estado.importacao = null;
+      estado.importacoesFeitas = [...estado.importacoesFeitas, origem];
+      resposta = [`Li ${origem === 'email' ? `${docs.length} e-mails` : 'a foto'} e não achei cobrança nova.`, ...notas, 'Quer que eu procure em outro lugar?'].join('\n');
+      botoes = botoesDoLevantamento(estado);
+    } else {
+      resposta = [
+        origem === 'email' ? `Li ${docs.length} e-mails da sua caixa de entrada (de exemplo).` : `Li ${origem === 'foto_caderno' ? 'a foto do caderno' : 'a foto do boleto'} (de exemplo, a leitura é simulada).`,
+        `Achei ${o(r.itens.length, 'cobrança nova', 'cobranças novas')}: ${formatarBRL(soma)} no total.`,
+        ...notas,
+        'Só entram na sua lista se você confirmar.',
+      ].join('\n');
+      botoes = [
+        { rotulo: `Adicionar ${nContas(r.itens.length)}`, acao: { tipo: 'confirmar_importacao' } },
+        { rotulo: 'Agora não', acao: { tipo: 'descartar_importacao' } },
+      ];
+    }
+  } else if (acao.tipo === 'confirmar_importacao') {
+    const imp = estado.importacao;
+    if (!imp || imp.itens.length === 0) throw new AcaoRecusada('Não há contas esperando a sua confirmação.');
+    if (estado.negociacao) throw new AcaoRecusada('Há uma negociação aberta. Feche a onda ou volte ao plano antes de acrescentar dívidas.');
+    if (estado.dividas.length + imp.itens.length > 30) throw new AcaoRecusada('O caso passaria do máximo de dívidas.');
+    // O estado vem do cliente: confere de novo que nenhuma já está na lista e que o id não repete.
+    const ids = new Set(estado.dividas.map((x) => x.id));
+    const novas = imp.itens
+      .filter((x) => !estado.dividas.some((e) => mesmoCredorEValor(e, x)))
+      .map((x) => {
+        let id = x.id;
+        for (let n = 2; ids.has(id); n++) id = `${x.id}-${n}`;
+        ids.add(id);
+        return { ...x, id, credorId: id };
+      });
+    if (novas.length === 0) throw new AcaoRecusada('Essas contas já estão na lista.');
+    estado.dividas = [...estado.dividas, ...novas];
+    estado.importacoesFeitas = [...new Set([...estado.importacoesFeitas, imp.origem])];
+    estado.importacao = null;
+    const descartou = estado.plano !== null;
+    estado.plano = null;
+    trilha.emitir({ tipo: 'tool_result', agente: 'dono', ferramenta: 'confirmar_importacao', resultado: { origem: imp.origem, adicionadas: novas.map((x) => x.credorNome) }, origem: 'codigo', ms: 0 });
+    const total = estado.dividas.reduce((t, x) => t + x.principal, 0);
+    const urgente = novas.find((x) => x.prazoDuro);
+    resposta = [
+      `Adicionei ${nContas(novas.length)}. Agora são ${estado.dividas.length} dívidas, ${formatarBRL(total)} no total.`,
+      urgente?.prazoDuro ? `${urgente.credorNome} tem prazo duro: ${urgente.prazoDuro.motivo} em ${dataBR(urgente.prazoDuro.data)}.` : '',
+      descartou ? 'Como as dívidas mudaram, o plano anterior caiu.' : '',
+      botoesDoLevantamento(estado).length > 1 ? 'Quer que eu procure em mais algum lugar?' : 'Já olhei tudo o que eu sabia olhar.',
+    ].filter(Boolean).join('\n');
+    botoes = botoesDoLevantamento(estado);
+  } else if (acao.tipo === 'descartar_importacao') {
+    if (!estado.importacao) throw new AcaoRecusada('Não há contas esperando a sua confirmação.');
+    estado.importacao = null;
+    trilha.emitir({ tipo: 'tool_result', agente: 'dono', ferramenta: 'descartar_importacao', resultado: { descartou: true }, origem: 'codigo', ms: 0 });
+    resposta = 'Tudo bem, não adicionei nada. A sua lista continua como estava.';
+    botoes = botoesDoLevantamento(estado);
+  } else if (acao.tipo === 'fechar_levantamento') {
+    if (!estado.caixa || estado.dividas.length === 0) throw new AcaoRecusada('Faltam dívidas ou caixa. Conecte as suas contas ou conte a situação na conversa.');
+    if (estado.importacao) throw new AcaoRecusada('Antes, diga se eu adiciono as contas que achei.');
+    const cx = caixaLivre(estado.caixa);
+    const total = estado.dividas.reduce((t, x) => t + x.principal, 0);
+    resposta = `Fechado o levantamento: ${estado.dividas.length} dívidas, ${formatarBRL(total)} no total. Eu uso até ${formatarBRL(limite(cx))} por mês.\nO que pesa mais para você agora?`;
+    botoes = BOTOES_OBJETIVO;
   } else if (acao.tipo === 'voltar_ao_plano') {
     if (!estado.negociacao) throw new AcaoRecusada('Não há negociação aberta.');
     estado.negociacao = null;

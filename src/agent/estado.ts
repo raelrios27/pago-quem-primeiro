@@ -97,6 +97,21 @@ export const MovimentoSchema = z.object({
 });
 export type Movimento = z.infer<typeof MovimentoSchema>;
 
+// Fontes que a dona pode pedir para o agente ler além do banco. Cada uma vale uma vez por caso.
+export const OrigemImportacaoSchema = z.enum(['email', 'foto_caderno', 'foto_boleto']);
+export type OrigemImportacao = z.infer<typeof OrigemImportacaoSchema>;
+
+// O que o agente achou num documento e ainda NÃO entrou no caso: só entra se a dona confirmar.
+export const ImportacaoPendenteSchema = z.object({
+  origem: OrigemImportacaoSchema,
+  itens: z.array(DividaSchema).max(20),
+  ignorados: z.array(z.object({ titulo: z.string().max(160), motivo: z.string().max(220), suspeito: z.boolean().default(false) })).max(20),
+  repetidas: z.array(z.string().max(80)).max(20).default([]),
+  duvidas: z.array(z.string().max(240)).max(20).default([]),
+  leitura: z.array(z.object({ titulo: z.string().max(160), de: z.string().max(120), texto: z.string().max(1800) })).max(10).default([]), // o texto que o agente leu, para a dona conferir
+});
+export type ImportacaoPendente = z.infer<typeof ImportacaoPendenteSchema>;
+
 export const EstadoCasoSchema = z.object({
   idioma: IdiomaSchema.default('pt'),
   dividas: z.array(DividaSchema).max(30).default([]),
@@ -122,6 +137,8 @@ export const EstadoCasoSchema = z.object({
   logCaixa: z.array(LogCaixaSchema).max(200).default([]), // registro de quem mudou o quê no caixa
   receitasExtras: z.array(ReceitaExtraSchema).max(10).default([]),
   movimentos: z.array(MovimentoSchema).max(100).default([]), // pagamentos na rede (dividem a taxa da plataforma)
+  importacoesFeitas: z.array(OrigemImportacaoSchema).max(3).default([]), // fontes que a dona já confirmou (e-mail, caderno, boleto)
+  importacao: ImportacaoPendenteSchema.nullable().default(null),
 });
 
 export type EstadoCaso = z.infer<typeof EstadoCasoSchema>;
