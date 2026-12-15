@@ -209,7 +209,7 @@ Plano de código para terça (HIPÓTESE de tempo, sem base histórica):
 - Ajuste de cada proposta pela dona (entrada, parcelas e início, com G1 e a faixa "aceite provável" ou "será analisada"): de 1,5 a 2h.
 - Pagamento simulado, jornada completa (entrada e parcelas por mês, os dois caminhos, queda do acordo e novo plano): de 2,5 a 3h.
 - CNPJ ligado ao pagamento, com fixture de reserva: cerca de 1h.
-- Congelamento: o plano original era às 14h, e as 7 a 8h de código de terça não cabem entre 8h e 14h. A hora do congelamento depende da decisão sobre o déficit de horas em `docs/HANDOFF.md`, seção 5.
+- Congelamento: o plano original era às 14h, e as 7 a 8h de código de terça não cabem entre 8h e 14h. A hora do congelamento é definida depois do primeiro bloco de código (`docs/HANDOFF.md`, seção 4).
 - Depois: README completo, documento de produto, registro de IA, Visão de escala, slides 4, 5 e 7 reconciliados com o que existe, PDF, revisão e e-mail. O quadro de horas e as contas estão em `docs/HANDOFF.md`.
 
 ## 16. Decisões
@@ -217,7 +217,7 @@ Plano de código para terça (HIPÓTESE de tempo, sem base histórica):
 Decididas pelo dono em 14/12/2026 (palavras e horário em `docs/DECISOES.md`): estágio 2 da Cobertura cortado; CNPJ mantido; pagamento simulado como jornada completa, com entrada e parcelas; ajuste de cada proposta pela dona entra; Cobertura e `regras_editais` provadas só por teste automático; refino de qualidade fica para o fim; README completo; documento de produto, registro de IA e Visão de escala saem autônomos, com seções que espelham a lista do desafio; roteiro completo dos slides 5 a 7; prints no lugar de gravação; dívida com a União ao vivo; as 7 categorias da pergunta de completude, como dados; textos do storytelling e dos slides ajustados ao que a POC faz; multilíngue congelado; Asaas cortado.
 
 Em aberto:
-1. Como resolver o déficit de horas (15,5 a 18h de trabalho para no máximo 13,5h): alavancas e pergunta em `docs/HANDOFF.md`, seção 5.
+1. Déficit de horas (15,5 a 18h de trabalho para no máximo 13,5h): sequência decidida pelo dono às 22h29 (entregáveis sem código primeiro, funcionalidades depois, o que não ficar pronto declarado como "desenho" ou "fora da POC"). Detalhes em `docs/HANDOFF.md`, seções 4 e 5. A ordem das funcionalidades e as alavancas de reserva ainda dependem do primeiro bloco de código.
 2. Efeito de "paga" sobre a reserva e o caixa do mês, e o que o não pagamento de uma parcela faz com o acordo. Regras propostas na seção 6, a confirmar ao implementar.
 3. Data da apresentação (a banca não informou).
 4. Revisão humana dos 3 planos (teste 7), que é tarefa do dono.

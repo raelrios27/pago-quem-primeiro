@@ -28,12 +28,19 @@ Tudo em `docs/DECISOES.md`, com as palavras do dono. Resumo do que mais pesa ago
 
 ## 4. Pendências, na ordem
 
-Código, terça de manhã (HIPÓTESE de tempo, sem base histórica). A ordem de execução depende da decisão da seção 5.
+Sequência de execução decidida pelo dono às 22h29 ("Sigo sua recomendação"):
+- Fase 1, sem depender de código, começando hoje à noite: README (item 6), documento de produto (item 7), Visão de escala (item 9) e o esqueleto do registro de IA (item 8, com os exemplos que já existem).
+- Fase 2, código, na ordem da jornada: Cobertura e `regras_editais` (item 1), ajuste da proposta (item 2), pagamento completo (item 3), CNPJ (item 4). Confirmar essa ordem com o dono antes de começar, porque ele nunca ranqueou o valor de cada um. Cronometrar o primeiro bloco. Se passar do previsto, reestimar e avisar o dono na hora, e só então aplicar as alavancas (a) e (b) da seção 5.
+- Fase 3: ajustar os textos do storytelling e dos slides ao que ficou construído (item 10 e seção 6), slides 4, 5 e 7, prints, PDF, atualizar README e registro de IA com o que existe de fato, teste 7 do dono, revisão final e envio.
+- Regra: o que não estiver pronto na hora de congelar vira "desenho" ou "fora da POC", declarado nos slides, no documento e no README. O dono é avisado no momento em que isso for decidido, não depois.
+- Hora de congelar: definir depois do primeiro bloco de código. A fase 3 pede cerca de 5h (slides 3h, ajuste de textos e prints 1h, revisão final 1h, HIPÓTESE), então, para enviar até as 20h, o congelamento cai o mais tardar por volta das 15h (INFERÊNCIA do assistente).
+
+Código, terça de manhã (HIPÓTESE de tempo, sem base histórica).
 1. Cobertura estágio 1 e `regras_editais` mínima, cerca de 2h. Pergunta de completude por categoria, com "tenho", "não tenho" e "não sei", usando as 7 categorias do desenho como lista de dados (`docs/SPEC.md`, seção 4). "Não sei" vira lacuna marcada, com aviso no plano e onde conferir (Regularize, e-CAC). Para a União: Edital PGDAU 6/2026 prorrogado pelo 10/2026 até 19h de 29/01/2027 (FATO, várias fontes; reconfirmar na página oficial da PGFN), e o código cria prazo duro com motivo e fonte quando o dono informa a dívida, digitada ao vivo, sem persona nova. Teste automático e um print.
 2. Ajuste de cada proposta pela dona, de 1,5 a 2h: quanto oferece (entrada), em quantas parcelas e a partir de quando. A tela diz se cabe no limite (G1) e se está dentro da faixa ("aceite provável" ou "será analisada", sem expor os números). O agente nunca promete desconto. Hoje o app só aprova um dos três cenários.
 3. Pagamento simulado, jornada completa, de 2,5 a 3h. Definição em `docs/SPEC.md`, seção 6: "aguardando pagamento", entrada e parcelas mês a mês com o botão de avançar o mês, "Simular pagamento" e "Simular não pagamento" (o acordo cai, libera a reserva, o agente avisa e refaz o plano), caminho da rede (Pix da plataforma, favorecido conferido contra o CNPJ) e caminho do informal (botão "Paguei"). Estender o estado do cliente, a trilha, o calendário e os testes.
 4. CNPJ, cerca de 1h: BrasilAPI, fixture de reserva marcada como simulada, G12 (divergência de favorecido bloqueia o pagamento).
-5. Congelamento de funcionalidades: o plano era 14h de terça. Com 7 a 8h de código a partir das 8h, não cabe. A hora depende da decisão da seção 5.
+5. Congelamento de funcionalidades: o plano era 14h de terça. Com 7 a 8h de código a partir das 8h, não cabe. A hora é definida depois do primeiro bloco de código, conforme a sequência acima.
 
 A confirmar ao implementar: efeito de "paga" sobre a reserva e o caixa do mês (regra proposta: o valor pago sai do caixa do mês, e as parcelas seguintes seguem como parcelas em curso), e se o não pagamento de uma parcela derruba o acordo inteiro (interpretação do assistente a partir do storytelling).
 
@@ -55,8 +62,8 @@ Documentos e slides:
 - Decisões de 22h23 ampliaram o escopo: a jornada de pagamento completa (entrada e parcelas, meses, queda do acordo e novo plano) em vez da versão B, de 1,5h para 2,5 a 3h; e o ajuste de cada proposta pela dona, de 1,5 a 2h.
 - Soma item a item às 22h50: código de 7,0 a 8,0h (Cobertura 2h, ajuste da proposta 1,5 a 2h, pagamento completo 2,5 a 3h, CNPJ 1h) mais não código de 8,5 a 10h (README 1h, documento de produto 1,5 a 2h, registro de IA 0,5 a 1h, Visão de escala 0,5 a 1h, slides 3h, ajuste de textos e prints 1h, revisão final 1h). Total de 15,5 a 18h.
 - Disponível: até cerca de 1h30 hoje à noite mais terça das 8h às 20h, no máximo 13,5h, e parte é do dono (teste 7, revisão, envio). Déficit de 2 a 4,5h.
-- O dono ainda não decidiu como resolver. O assistente não corta sozinho o que o dono mandou manter. Alavancas que o assistente vai propor ao dono, dentro do que ele já aceitou (nenhuma está decidida): (a) pagamento completo com um botão "avançar o mês" que paga todas as parcelas do mês ou deixa uma sem pagar, em vez de um botão por parcela, economia de 0,5 a 1h; (b) ajuste da proposta só de entrada e parcelas, com o início fixo no mês seguinte, economia de 0,5h; (c) sequência: fazer primeiro os entregáveis que não dependem de código e as funcionalidades depois, na ordem de valor para a jornada, e declarar como "desenho" ou "fora da POC" o que não ficar pronto; (d) calibrar medindo o primeiro bloco de código, porque as estimativas do assistente não têm base histórica; (e) o dono trabalhar mais horas do que o previsto, o que só ele decide.
-- Pergunta pendente para o dono: qual sequência e quais alavancas. A recomendação do assistente é (c), com (a) e (b) se o primeiro bloco mostrar que as estimativas estão baixas.
+- Decisão do dono em 22h29: seguir a recomendação do assistente, que é a alavanca (c) com (a) e (b) em reserva e a medição (d). O assistente não corta sozinho o que o dono mandou manter. Alavancas propostas: (a) pagamento completo com um botão "avançar o mês" que paga todas as parcelas do mês ou deixa uma sem pagar, em vez de um botão por parcela, economia de 0,5 a 1h; (b) ajuste da proposta só de entrada e parcelas, com o início fixo no mês seguinte, economia de 0,5h; (c) sequência: fazer primeiro os entregáveis que não dependem de código e as funcionalidades depois, na ordem de valor para a jornada, e declarar como "desenho" ou "fora da POC" o que não ficar pronto; (d) calibrar medindo o primeiro bloco de código, porque as estimativas do assistente não têm base histórica; (e) o dono trabalhar mais horas do que o previsto, o que só ele decide.
+- Decidido: (c) agora; (a) e (b) só se o primeiro bloco de código mostrar estimativas baixas; (d) medir o primeiro bloco. A alavanca (e), horas extras do dono, não foi oferecida nem pedida.
 
 ## 6. O que o storytelling e os slides dizem e a POC não faz
 
@@ -106,4 +113,4 @@ O app real precisa, na Vercel, de `GEMINI_API_KEY`, `GROQ_API_KEY` e `ADMIN_TOKE
 1. Clonar o repositório e ler, nesta ordem, `docs/DECISOES.md`, `docs/HANDOFF.md`, `docs/SPEC.md`, `docs/EVALS.md`. Rodar `npm test`.
 2. Ler o storytelling e o artefato dos slides (somente leitura).
 3. Dizer ao dono, em poucas linhas, o que entendeu e o que ainda está em aberto (seção 4), sem propor nada que contrarie `docs/DECISOES.md`.
-4. Começar pelo README. Depois seguir a ordem da seção 4, anunciando o próximo passo antes de cada um.
+4. Começar pelo README. Depois seguir a sequência decidida às 22h29 (seção 4: fase 1, fase 2, fase 3), anunciando o próximo passo antes de cada um.

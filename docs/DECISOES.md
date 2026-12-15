@@ -77,6 +77,8 @@ Regra do dono: "Mantenha o que você não concorda cortar. E, é imprescindível
 
 Consequência de horas, que o dono ainda não resolveu: o escopo passou a somar de 15,5 a 18h para no máximo 13,5h disponíveis. Ver `docs/HANDOFF.md`, seção 5.
 
+22:29. "Sigo sua recomendação." Sequência decidida para resolver o déficit de horas: (c) fazer primeiro os entregáveis que não dependem de código (README, documento de produto, Visão de escala, registro de IA) e depois as funcionalidades, na ordem de valor para a jornada; o que não ficar pronto vira "desenho" ou "fora da POC", declarado. As alavancas (a) pagamento com um botão "avançar o mês" e (b) ajuste da proposta só de entrada e parcelas ficam em reserva: só entram se o primeiro bloco de código mostrar que as estimativas estão baixas, e o dono é avisado na hora. O primeiro bloco de código é cronometrado para calibrar (d). Horas extras do dono (e) não foram oferecidas nem pedidas.
+
 ## D. Decisões anteriores a 14/12 à noite (resumo do assistente, sem hora exata)
 
 - Dona Maria como fio da história. Pitch com 8 slides conforme o desafio; slides 1 a 3 prontos.
