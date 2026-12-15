@@ -73,6 +73,10 @@ Regra do dono: "Mantenha o que você não concorda cortar. E, é imprescindível
 
 22:14. Confirmações: "Si, estão certo" (leitura dos itens 5 e 7 a 9). "Pagamento versão B, já que custa só 30min a mais": pagamento com "simular pagamento" e "simular não pagamento". "E aprovo a dívida com a união ao vivo": sem persona nova. Instrução: "seja cirúrgico para que no chat novo eu consiga continuar como se toda a conversa tivesse sido iniciada por ele, é inadmissível você perder definições (como a questão do pagamento) como já aconteceu, ou seja, tome muito cuidado."
 
+22:23. Respostas aos três avisos do assistente: "1. Ok." (horas). "2. Precisa ter, já que a aplicação vai pro ar." O ajuste de cada proposta pela dona entra no app: construir, não rotular (o assistente havia recomendado rotular). "3. Tem que ajustar." Os textos do storytelling e dos slides que descrevem o que a POC não faz (boletos, foto e fala, idiomas, selos, antecipação, interruptor, números do exemplo) são ajustados para refletir o que existe. Instrução: "Siga com suas recomendações, exceto pelo pagamento. Gostaria de mostrar uma jornada completa, simulada, respeitando claro os requisitos do case." Recomendações adotadas: as 7 categorias da pergunta de completude, como dados. Exceção: o pagamento simulado deixa de ser só a entrada e passa a cobrir a jornada completa, com entrada e parcelas ao longo dos meses (a recomendação do assistente de cobrir só a entrada não foi adotada). A regra de efeito de "paga" sobre a reserva e o caixa do mês fica como proposta do assistente, a confirmar ao implementar.
+
+Consequência de horas, que o dono ainda não resolveu: o escopo passou a somar de 15,5 a 18h para no máximo 13,5h disponíveis. Ver `docs/HANDOFF.md`, seção 5.
+
 ## D. Decisões anteriores a 14/12 à noite (resumo do assistente, sem hora exata)
 
 - Dona Maria como fio da história. Pitch com 8 slides conforme o desafio; slides 1 a 3 prontos.

@@ -4,13 +4,13 @@ Versão de 14/12/2026, revisada às 22h30 depois de auditar a SPEC contra o stor
 
 ## 1. Escopo da POC
 
-Entra: Dona Maria (confeitaria, ME) como fio da demo, Marina (salão) e Renata (oficina) como perfis de estudo e de teste. Chat em texto, em português. Inventário de dívidas a partir de fontes simuladas mais o que o dono diz. Caixa livre e limite de cada onda. Ordem de pagamento em três cenários. Onda de propostas aprovada por botão. Credor simulado que aceita, recusa ou contrapõe. Calendário de pagamento. Minuta por credor. Trilha de decisão. Cobertura mínima: o agente faz a pergunta de completude por categoria ("tenho", "não tenho", "não sei") para reduzir o esquecimento de dívida, com atenção especial à dívida com o governo (seção 4, a construir na terça). Pagamento simulado, versão B (decisão do dono em 14/12/2026, 22h14): depois do aceite, o acordo fica "aguardando pagamento" e o dono simula o pagamento ou o não pagamento (seção 6, a construir na terça).
+Entra: Dona Maria (confeitaria, ME) como fio da demo, Marina (salão) e Renata (oficina) como perfis de estudo e de teste. Chat em texto, em português. Inventário de dívidas a partir de fontes simuladas mais o que o dono diz. Caixa livre e limite de cada onda. Ordem de pagamento em três cenários. Onda de propostas aprovada por botão. Credor simulado que aceita, recusa ou contrapõe. Calendário de pagamento. Minuta por credor. Trilha de decisão. Cobertura mínima: o agente faz a pergunta de completude por categoria ("tenho", "não tenho", "não sei") para reduzir o esquecimento de dívida, com atenção especial à dívida com o governo (seção 4, a construir na terça). Pagamento simulado como jornada completa (decisão do dono em 14/12/2026, 22h14 e ampliada às 22h23): depois do aceite, o acordo fica "aguardando pagamento", e o dono simula o pagamento ou o não pagamento da entrada e das parcelas, mês a mês (seção 6, a construir na terça). Ajuste de cada proposta pela dona (quanto oferece, em quantas parcelas e a partir de quando): entra, decisão de 22h23 (seção 6, passo 3, a construir).
 
 Fica fora: envio real de mensagem, WhatsApp, login e cadastro, Open Finance real, pagamento real (nenhum dinheiro se move), MEI, ponta do credor (cadastro, aceite real, repasse), áudio, Asaas sandbox (cortado: serve para receber cobrança, não encaixa neste caso).
 
 Multilíngue: congelado em 14/12/2026 por decisão do dono. O escopo declarado é o português. Inglês e espanhol continuam no código (detecção do idioma, cartas de proposta com texto fixo, G4 nos três idiomas), mas ficam como experimental, sem validação completa, fora da demo e dos slides, e listados em "o que ficou de fora".
 
-Cortes decididos pelo dono em 14/12/2026: estágio 2 da Cobertura (boletos simulados e cruzamento "é a mesma dívida?"), nova rodada de eval ao vivo para a Cobertura, gravação de reserva (trocada por prints) e persona nova com dívida com a União (a dívida é digitada ao vivo na demo). O dono mandou manter: CNPJ, README completo, roteiro falado completo dos slides 5 a 7 e o pagamento simulado. O refino de qualidade do Maestro e do Estrategista fica para o fim, se sobrar tempo. Se o tempo estourar mesmo assim, o assistente pergunta ao dono o que cortar e não corta sozinho o que ele mandou manter. Os seis entregáveis do desafio não se cortam.
+Cortes decididos pelo dono em 14/12/2026: estágio 2 da Cobertura (boletos simulados e cruzamento "é a mesma dívida?"), nova rodada de eval ao vivo para a Cobertura, gravação de reserva (trocada por prints) e persona nova com dívida com a União (a dívida é digitada ao vivo na demo). O dono mandou manter: CNPJ, README completo, roteiro falado completo dos slides 5 a 7 e o pagamento simulado, agora como jornada completa. O refino de qualidade do Maestro e do Estrategista fica para o fim, se sobrar tempo. Se o tempo estourar mesmo assim, o assistente pergunta ao dono o que cortar e não corta sozinho o que ele mandou manter. Os seis entregáveis do desafio não se cortam.
 
 ## 2. Decisões de stack, com o porquê
 
@@ -77,11 +77,11 @@ O Maestro não recebe o texto que o Estrategista escreveu antes da conta (ele co
 
 1. Entender a situação: Leitor lê o que o dono diz e o extrato; a Cobertura (a construir) provoca as categorias. O dono confirma por botões e só digita o que falta. FATO: nas execuções ao vivo de 14/12/2026 o modelo foi direto ao plano sem pedir confirmação da lista, porque isso é só instrução de prompt e não é imposto em código. Mitigação já feita: o plano diz quantas dívidas considerou, lista os nomes e pede para avisar se faltar alguma.
 2. Montar o plano: Estrategista chama `taxa_mercado` e `calculo`, entrega 3 cenários. Quando os três dão o mesmo resultado, a tela diz "Nesta onda só há uma forma de pagar".
-3. Aprovar a onda: o dono aprova um dos três cenários. O código mostra se cabe no limite e se está dentro da faixa, sem expor o piso do credor. DIVERGÊNCIA ABERTA: o desenho do storytelling diz que a dona ajusta cada proposta (quanto oferece, em quantas parcelas e a partir de quando), e o app hoje não tem esse ajuste (seções 16 e 17).
+3. Aprovar a onda: o dono escolhe um dos três cenários e ajusta cada proposta (quanto oferece, em quantas parcelas e a partir de quando). O código mostra se cabe no limite (G1) e se está dentro da faixa ("aceite provável" ou "será analisada"), sem expor o piso do credor. A POC já aprova o cenário; o ajuste por proposta é decisão do dono de 14/12, 22h23, e está a construir (o storytelling já o descrevia).
 4. O credor responde: Credor simulado decide, Redator escreve o texto. Contraproposta volta como oferta nova, nunca como edição. O dono aceita ou recusa.
 5. Fechar e repetir: acordo vira calendário, cada vaga liberada puxa a próxima onda (cada onda é um mês). Mês 2 simulado: o dono atualiza o caixa e o agente refaz o plano. No código, a entrada cai no mês da onda e as parcelas nos meses seguintes (HIPÓTESE de desenho); parcelas do mês 2 contam como `parcelasEmCurso`.
 
-Pagamento simulado, versão B (decisão do dono em 14/12/2026, 22h14). A definição de pagamento já existia no storytelling e na SPEC original, e eu a tirei por engano quando reescrevi esta SPEC à noite. Está restaurada aqui:
+Pagamento simulado, jornada completa (decisão do dono em 14/12/2026: versão B às 22h14, ampliada às 22h23 para cobrir entrada e parcelas). A definição de pagamento já existia no storytelling e na SPEC original, e eu a tirei por engano quando reescrevi esta SPEC à noite. Está restaurada aqui:
 - Depois do aceite (o credor simulado aceita dentro da faixa, ou o dono aceita a contraproposta), o acordo passa a "aguardando pagamento" e mantém a reserva de caixa.
 - Dois botões simulados. "Simular pagamento": aguardando pagamento vira paga e o calendário é atualizado. "Simular não pagamento": vence o prazo de pagamento, o acordo cai, a reserva é liberada, o agente avisa e o plano é refeito. O prazo de pagamento é um parâmetro, com valor a definir (HIPÓTESE).
 - Credor da rede (Limpa Nome): Pix ou boleto da plataforma para a conta verificada, e o favorecido é conferido contra o CNPJ original do credor (ferramenta `cnpj`). Divergência bloqueia o pagamento. O link nunca traz o destino do pagamento. O agente nunca move dinheiro.
@@ -89,7 +89,10 @@ Pagamento simulado, versão B (decisão do dono em 14/12/2026, 22h14). A defini�
 - A trilha registra o envio e o pagamento, ambos simulados.
 - Estados, já existentes no núcleo (`src/core/types.ts`): enviada, aceita, aguardando pagamento, paga, recusada, expirada, retirada. Enviada, aceita e aguardando pagamento mantêm a reserva. Recusada, expirada e retirada liberam. O nome do estado do acordo que cai por não pagamento está em aberto (candidato: expirada).
 - O estado do caso no cliente (`src/agent/estado.ts`) guarda hoje só aceita, contraproposta e recusada, e precisa ser estendido.
-- Em aberto, a confirmar com o dono ao implementar (seção 16): se o pagamento simulado cobre só a entrada ou também as parcelas, e o efeito de "paga" sobre a reserva e o caixa do mês, que o storytelling não define.
+- Cobertura do pagamento (decisão do dono, 22h23): entrada e parcelas, ao longo dos meses. Com o botão de avançar o mês, cada parcela que vence pode ser paga ou não paga. Interpretação do assistente, a confirmar ao implementar: o não pagamento de qualquer item derruba o acordo, libera a reserva, o agente avisa e o plano é refeito.
+- Em aberto, a confirmar ao implementar (seção 16): o efeito de "paga" sobre a reserva e o caixa do mês, que o storytelling não define. Regra proposta pelo assistente: o valor pago sai do caixa do mês e as parcelas seguintes seguem como parcelas em curso, como hoje.
+
+Jornada completa simulada (meta do dono, 22h23, "respeitando os requisitos do case"). Passos que a demo deve mostrar de ponta a ponta, em português, com dado sintético: (1) o dono descreve a situação ou usa o exemplo; (2) a Cobertura faz a pergunta de completude e a dívida com a União é digitada ao vivo, com prazo duro vindo de `regras_editais`; (3) o plano em 3 cenários; (4) o dono ajusta cada proposta e aprova a onda; (5) o credor simulado aceita, contrapõe ou recusa, e o dono decide a contraproposta; (6) o acordo aceito fica aguardando pagamento, com o instrumento simulado do caminho da rede (favorecido conferido contra o CNPJ) ou o "Paguei" do informal; (7) o dono simula o pagamento da entrada; (8) avança o mês, as parcelas vencem e cada uma é paga ou não paga; (9) o não pagamento derruba o acordo, libera a reserva e o plano é refeito; (10) a trilha registra tudo.
 
 ## 7. Ferramentas e APIs
 
@@ -199,34 +202,33 @@ Onde entra nas entregas: Visão de escala (riscos e mitigações), uma linha no 
 
 Construído e no ar em https://pago-quem-primeiro.vercel.app: núcleo de cálculo e Guardião (G1 a G11), Maestro, Leitor, Estrategista, Redator, credor simulado, `/api/turn`, `/api/acao` (aprovar cenário, aceitar ou recusar contraproposta, próxima onda, voltar ao plano), `/api/saude`, `/api/evals`, rotas de modelo com reserva, trilha, calendário de pagamento, mês 2. O núcleo já tem os 7 estados de proposta e a regra de reserva. Último commit de código: `a0a3bba`.
 
-Não construído: Cobertura (estágio 1), `regras_editais`, `cnpj`, pagamento simulado (versão B), G12, e os estados de pagamento no estado do cliente. Cortado: `ler_boletos` e o cruzamento "é a mesma dívida?".
+Não construído: Cobertura (estágio 1), `regras_editais`, `cnpj`, ajuste de cada proposta pela dona, pagamento simulado (jornada completa), G12, e os estados de pagamento no estado do cliente. Cortado: `ler_boletos` e o cruzamento "é a mesma dívida?".
 
 Plano de código para terça (HIPÓTESE de tempo, sem base histórica):
 - Cobertura estágio 1 e `regras_editais` mínima: cerca de 2h. Sem persona nova: a dívida com a União é digitada ao vivo na demo, e um teste automático e um print cobrem o caso.
-- Pagamento simulado, versão B: cerca de 1,5h.
+- Ajuste de cada proposta pela dona (entrada, parcelas e início, com G1 e a faixa "aceite provável" ou "será analisada"): de 1,5 a 2h.
+- Pagamento simulado, jornada completa (entrada e parcelas por mês, os dois caminhos, queda do acordo e novo plano): de 2,5 a 3h.
 - CNPJ ligado ao pagamento, com fixture de reserva: cerca de 1h.
-- Congelar funcionalidades às 14h, depois de conferir tudo no app publicado.
+- Congelamento: o plano original era às 14h, e as 7 a 8h de código de terça não cabem entre 8h e 14h. A hora do congelamento depende da decisão sobre o déficit de horas em `docs/HANDOFF.md`, seção 5.
 - Depois: README completo, documento de produto, registro de IA, Visão de escala, slides 4, 5 e 7 reconciliados com o que existe, PDF, revisão e e-mail. O quadro de horas e as contas estão em `docs/HANDOFF.md`.
 
 ## 16. Decisões
 
-Decididas pelo dono em 14/12/2026 (palavras e horário em `docs/DECISOES.md`): estágio 2 da Cobertura cortado; CNPJ mantido; pagamento simulado entra, versão B; Cobertura e `regras_editais` provadas só por teste automático; refino de qualidade fica para o fim; README completo; documento de produto, registro de IA e Visão de escala saem autônomos, com seções que espelham a lista do desafio; roteiro completo dos slides 5 a 7; prints no lugar de gravação; dívida com a União ao vivo; multilíngue congelado; Asaas cortado.
+Decididas pelo dono em 14/12/2026 (palavras e horário em `docs/DECISOES.md`): estágio 2 da Cobertura cortado; CNPJ mantido; pagamento simulado como jornada completa, com entrada e parcelas; ajuste de cada proposta pela dona entra; Cobertura e `regras_editais` provadas só por teste automático; refino de qualidade fica para o fim; README completo; documento de produto, registro de IA e Visão de escala saem autônomos, com seções que espelham a lista do desafio; roteiro completo dos slides 5 a 7; prints no lugar de gravação; dívida com a União ao vivo; as 7 categorias da pergunta de completude, como dados; textos do storytelling e dos slides ajustados ao que a POC faz; multilíngue congelado; Asaas cortado.
 
-Em aberto, a confirmar com o dono ao implementar:
-1. Quantas das 7 categorias da pergunta de completude entram na POC. Recomendação do assistente: as 7, como lista de dados, porque o custo é quase o mesmo.
-2. O pagamento simulado cobre só a entrada ou também as parcelas. Recomendação do assistente: só a entrada, e as parcelas seguem como parcelas em curso, como hoje.
-3. Efeito de "paga" sobre a reserva e o caixa do mês. Sugestão: a entrada paga sai do caixa do mês.
-4. Ajuste de cada proposta pela dona (seção 17, item 3): construir, ou reescrever o texto do slide 4 e do storytelling para dizer o que o app faz.
-5. Data da apresentação (a banca não informou).
-6. Revisão humana dos 3 planos (teste 7), que é tarefa do dono.
-7. Depois da entrega, trocar `ADMIN_TOKEN` e as chaves do Gemini e do Groq na Vercel (precisa de aprovação explícita do dono).
+Em aberto:
+1. Como resolver o déficit de horas (15,5 a 18h de trabalho para no máximo 13,5h): alavancas e pergunta em `docs/HANDOFF.md`, seção 5.
+2. Efeito de "paga" sobre a reserva e o caixa do mês, e o que o não pagamento de uma parcela faz com o acordo. Regras propostas na seção 6, a confirmar ao implementar.
+3. Data da apresentação (a banca não informou).
+4. Revisão humana dos 3 planos (teste 7), que é tarefa do dono.
+5. Depois da entrega, trocar `ADMIN_TOKEN` e as chaves do Gemini e do Groq na Vercel (precisa de aprovação explícita do dono).
 
 ## 17. Desenho do storytelling que a POC não implementa
 
-O storytelling e os slides descrevem um produto maior que a POC. Tudo o que está abaixo precisa aparecer como "desenho" ou "fora da POC" nos slides, no documento de produto e na demo, nunca como se existisse (FATO verificado no código em 14/12/2026, salvo onde dito).
+O storytelling e os slides descrevem um produto maior que a POC. Tudo o que está abaixo, exceto o item 3 que será construído, precisa ser ajustado nos textos do storytelling e dos slides (decisão do dono em 22h23) e aparecer como "desenho" ou "fora da POC" nos slides, no documento de produto e na demo, nunca como se existisse (FATO verificado no código em 14/12/2026, salvo onde dito).
 1. Leitura de boletos pelo DDA, de negativações da Serasa e o cruzamento "é a mesma dívida?" (cortado em 14/12).
 2. Leitura de foto, PDF e fala. O Leitor da POC lê texto. Áudio está fora do escopo. O storytelling descreve "Leitores, um por dívida ou documento, em paralelo".
-3. Ajuste de cada proposta pela dona (quanto oferece, em quantas parcelas e a partir de quando). O app só aprova um dos três cenários e aceita ou recusa a contraproposta. Divergência aberta.
+3. Ajuste de cada proposta pela dona (quanto oferece, em quantas parcelas e a partir de quando). O app só aprova um dos três cenários e aceita ou recusa a contraproposta. Decisão do dono em 22h23: construir (seção 6, passo 3).
 4. Link de convite ao credor pequeno, com expiração, válido só para um CNPJ, e cadastro verificado para receber (ponta do credor, fora da POC).
 5. Interruptor para rodar tudo como agente único, como base de comparação e plano B (HIPÓTESE de desenho no storytelling). Não construído.
 6. Selos de confiança: o storytelling tem quatro (Registrada, Documentada, Declarada, Só falada) e o código tem dois (`registrada`, `dita_pelo_dono`).
