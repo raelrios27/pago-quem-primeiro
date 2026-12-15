@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { caixaLivre, limite } from '../core/cash';
+import { FRACAO_COMPROMETIVEL, caixaLivre, limite } from '../core/cash';
 import { CategoriaIdSchema, RespostaCoberturaSchema, categoria, dividaDaCobertura, dividasDaCategoria } from '../core/cobertura';
 import { Proveniencia } from '../core/guardian';
 import { formatarBRL, reais, type Cents } from '../core/money';
@@ -102,7 +102,19 @@ export const AcaoSchema = z.discriminatedUnion('tipo', [
   // Só abrem uma tela no aparelho (o cliente intercepta). O servidor recusa se chegarem aqui.
   z.object({ tipo: z.literal('abrir_anexar') }),
   z.object({ tipo: z.literal('abrir_conta_manual'), indice: z.number().int().min(0).max(9).optional() }),
-  z.object({ tipo: z.literal('confirmar_importacao') }),
+  // A dona marca quais contas entram e pode corrigir qualquer campo. Sem "selecao", entram todas (comportamento antigo).
+  z.object({
+    tipo: z.literal('confirmar_importacao'),
+    selecao: z.array(z.object({
+      indice: z.number().int().min(0).max(19),
+      credorNome: z.string().trim().min(1).max(80).optional(),
+      descricao: z.string().trim().max(120).optional(),
+      valorReais: z.number().positive().max(10_000_000).optional(),
+      vencimento: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+      taxaMesPct: z.number().min(0).max(100).nullable().optional(),
+      credorDoc: z.string().max(30).nullable().optional(),
+    })).max(20).optional(),
+  }),
   z.object({ tipo: z.literal('descartar_importacao') }),
   z.object({ tipo: z.literal('fechar_levantamento') }),
   // Fora da Serasa: a dona paga direto. "simular_pagamento_direto" cria a linha de Pix no extrato (de exemplo) e o agente dá baixa sozinho.
@@ -114,6 +126,8 @@ export type Acao = z.infer<typeof AcaoSchema>;
 
 // Recusa por regra de negócio: a mensagem é para o dono, em linguagem simples, e o estado não muda.
 // Pode levar botões: o erro aparece no chat com os caminhos para tentar de novo ou seguir de outro jeito.
+const maiusc1 = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
 export class AcaoRecusada extends Error {
   constructor(
     mensagem: string,
@@ -294,7 +308,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     const mexeuNoDireto = diretos.find((p) => p.ajustada);
     if (mexeuNoDireto) {
       trilha.emitir({ tipo: 'guard', regra: 'parceiro', motivo: `proposta para "${mexeuNoDireto.div.credorNome}" barrada: o credor não está na base da Serasa`, acao: 'bloqueou' });
-      throw new AcaoRecusada(`${mexeuNoDireto.div.credorNome} está fora da Serasa: não mando proposta a ele. Você paga direto, e eu só guardo o caixa e aviso do prazo.`);
+      throw new AcaoRecusada(`${mexeuNoDireto.div.credorNome} está fora da Serasa: não mando proposta a ele. Você paga direto, e o valor continua reservado no seu caixa.`);
     }
     if (todos.length === diretos.length) throw new AcaoRecusada('Neste plano nenhuma dívida é de credor parceiro, então não há proposta para mandar. As dívidas fora da Serasa você paga direto.');
     if (diretos.length > 0) trilha.emitir({ tipo: 'tool_result', agente: 'maestro', ferramenta: 'separar_por_parceiro', resultado: { negocioPelaSerasa: todos.filter((p) => ehParceiro(p.div)).map((p) => p.div.credorNome), vocePagaDireto: diretos.map((p) => p.div.credorNome) }, origem: 'codigo', ms: 0 });
@@ -500,10 +514,9 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     resposta = [
       'Conectei os seus bancos pelo Open Finance. Puxei:',
       `• ${estado.retrato.contas.length} contas, com ${formatarBRL(saldo)} de saldo no total`,
-      `• entradas e saídas dos últimos 3 meses: sobram ${formatarBRL(cx)} por mês e eu uso até ${formatarBRL(lim)}`,
-      `• as parcelas que você já paga: ${formatarBRL(estado.caixa.parcelasEmCurso)} por mês`,
-      `• ${estado.dividas.length} ${estado.dividas.length === 1 ? 'dívida que o banco já conhece' : 'dívidas que o banco já conhece'}: ${formatarBRL(total)} no total${urgentes.length > 0 ? `. A mais urgente: ${urgentes[0]}` : ''}`,
-      'Nem tudo passa pelo banco: conta de consumo, boleto e caderninho muitas vezes ficam de fora. Para não faltar nada, você pode:',
+      `• caixa livre de ${formatarBRL(cx)} por mês, já descontadas as contas essenciais e as parcelas que você paga (${formatarBRL(estado.caixa.parcelasEmCurso)}). Eu só uso ${Math.round(FRACAO_COMPROMETIVEL * 100)}% disso, ${formatarBRL(lim)}, para sobrar uma folga`,
+      `• ${estado.dividas.length} ${estado.dividas.length === 1 ? 'dívida que eu já conheço' : 'dívidas que eu já conheço'}: ${formatarBRL(total)} no total${urgentes.length > 0 ? `. A mais urgente: ${urgentes[0]}` : ''}`,
+      'Nem tudo passa pelos bancos: conta de consumo, boleto e caderninho muitas vezes ficam de fora. Para não faltar nada, você pode:',
       '• lançar uma conta na mão;',
       '• deixar eu procurar cobranças no seu e-mail;',
       '• anexar uma cobrança: pode ser qualquer coisa, como um boleto em PDF, a foto do caderno ou anotações.',
@@ -596,25 +609,27 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     const o = (k: number, um: string, varios: string) => `${k} ${k === 1 ? um : varios}`;
     const ignoradosSuspeitos = r.ignorados.filter((x) => x.suspeito).length;
     const ignoradosOutros = r.ignorados.length - ignoradosSuspeitos;
-    const notas = [
-      r.modo === 'regras' ? 'Os modelos de IA não responderam agora, então li só o que tem forma fixa (valor, data e juros). Confira com atenção.' : '',
-      r.repetidas.length > 0 ? `Já estava na lista, não repeti: ${r.repetidas.join(', ')}.` : '',
-      ignoradosSuspeitos > 0 ? `Barrei ${o(ignoradosSuspeitos, 'mensagem suspeita', 'mensagens suspeitas')} (parece golpe).` : '',
-      ignoradosOutros > 0 ? `Deixei de fora ${o(ignoradosOutros, 'item que não é cobrança', 'itens que não são cobrança')}.` : '',
-      r.incompletas.length > 0 ? `${o(r.incompletas.length, 'conta sem valor claro', 'contas sem valor claro')}: ${r.incompletas.map((x) => x.credorNome).join(', ')}. Eu deixo o que li preenchido e você completa o valor.` : '',
+    const alerta = r.modo === 'regras' ? 'Os modelos de IA não responderam agora, então li só o que tem forma fixa (valor, data e juros). Confira com atenção.' : '';
+    const leu = origem === 'email' ? `Li ${docs.length} e-mails da sua caixa de entrada` : origem === 'caderno' ? 'Li a foto do caderno' : 'Li o boleto em PDF';
+    const ladoA = r.itens.length > 0 ? `${leu} e achei ${o(r.itens.length, 'cobrança nova', 'cobranças novas')}, ${formatarBRL(soma)} no total.` : `${leu}, mas não achei nenhuma cobrança com valor claro.`;
+    const repetidasTxt = r.repetidas.length > 0 ? `${r.repetidas.join(', ')} já ${r.repetidas.length === 1 ? 'estava' : 'estavam'} na lista, então não repeti.` : '';
+    const descartes = [
+      ignoradosSuspeitos > 0 ? `barrei ${o(ignoradosSuspeitos, 'mensagem suspeita (parece golpe)', 'mensagens suspeitas (parecem golpe)')}` : '',
+      ignoradosOutros > 0 ? `deixei de fora ${o(ignoradosOutros, 'item que não é cobrança', 'itens que não são cobrança')}` : '',
     ].filter(Boolean);
-    const leu = origem === 'email' ? `Li ${docs.length} e-mails da sua caixa de entrada.` : origem === 'caderno' ? 'Li a foto do caderno.' : 'Li o boleto em PDF.';
+    const ladoB = [repetidasTxt, descartes.length > 0 ? `${maiusc1(descartes.join(' e '))}.` : ''].filter(Boolean).join(' ');
+    const fluxo = ladoB ? `${ladoA} ${ladoB}` : ladoA;
+    const semValor = r.incompletas.length > 0 ? `${o(r.incompletas.length, 'conta ficou sem valor claro', 'contas ficaram sem valor claro')} (${r.incompletas.map((x) => x.credorNome).join(', ')}): deixo o que li preenchido e você completa o valor.` : '';
     if (r.itens.length === 0 && r.incompletas.length === 0) {
       estado.importacao = null;
       estado.importacoesFeitas = [...estado.importacoesFeitas, origem];
-      resposta = [`${leu} Não achei cobrança nova.`, ...notas, 'Quer complementar de outro jeito?'].join('\n');
+      resposta = [alerta, `${leu}. Não achei cobrança nova.${ladoB ? ` ${ladoB}` : ''}`, 'Quer complementar de outro jeito?'].filter(Boolean).join('\n');
       botoes = botoesDoLevantamento(estado);
     } else {
       resposta = [
-        leu,
-        r.itens.length > 0 ? `Achei ${o(r.itens.length, 'cobrança nova', 'cobranças novas')}: ${formatarBRL(soma)} no total.` : 'Não achei nenhuma cobrança com valor claro.',
-        ...notas,
-        r.itens.length > 0 ? 'Só entram na sua lista se você confirmar.' : '',
+        alerta,
+        [fluxo, semValor].filter(Boolean).join(' '),
+        r.itens.length > 0 ? 'Marque as que você quer adicionar. Nada entra na lista sem a sua confirmação, e você pode corrigir qualquer campo.' : '',
       ].filter(Boolean).join('\n');
       botoes = [...(r.itens.length > 0 ? [{ rotulo: `Adicionar ${nContas(r.itens.length)}`, acao: { tipo: 'confirmar_importacao' } as Acao }] : []), ...botoesDeCompletar(estado)];
     }
@@ -685,7 +700,40 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     if (estado.dividas.length + imp.itens.length > 30) throw new AcaoRecusada('O caso passaria do máximo de dívidas.');
     // O estado vem do cliente: confere de novo que nenhuma já está na lista e que o id não repete.
     const ids = new Set(estado.dividas.map((x) => x.id));
-    const novas = imp.itens
+    // Quais entram e com quais correções. Tudo o que a dona corrige vale como "dita por ela" (o valor é dela, não do documento).
+    const escolhidas = acao.selecao ?? imp.itens.map((_, indice) => ({ indice }));
+    if (escolhidas.length === 0) throw new AcaoRecusada('Marque pelo menos uma conta para adicionar.');
+    const vistas = new Set<number>();
+    const aplicadas = escolhidas.map((sel) => {
+      const base = imp.itens[sel.indice];
+      if (!base || vistas.has(sel.indice)) throw new AcaoRecusada('Essa conta não está mais esperando a sua confirmação.');
+      vistas.add(sel.indice);
+      const ed = sel as { credorNome?: string; descricao?: string; valorReais?: number; vencimento?: string | null; taxaMesPct?: number | null; credorDoc?: string | null };
+      let x: Divida = { ...base };
+      let corrigida = false;
+      if (ed.credorNome !== undefined && ed.credorNome !== x.credorNome) { x.credorNome = ed.credorNome; corrigida = true; }
+      if (ed.descricao !== undefined && ed.descricao !== x.descricao) { x.descricao = ed.descricao; corrigida = true; }
+      if (ed.valorReais !== undefined && reais(ed.valorReais) !== x.principal) { x.principal = reais(ed.valorReais); corrigida = true; }
+      if (ed.vencimento !== undefined && ed.vencimento !== (x.vencimento ?? null)) { x.vencimento = ed.vencimento; corrigida = true; }
+      if (ed.taxaMesPct !== undefined) {
+        const nova = ed.taxaMesPct === null ? null : ed.taxaMesPct / 100;
+        if (nova === null ? x.taxaMes !== null : x.taxaMes === null || Math.abs(nova - x.taxaMes) > 1e-9) { x.taxaMes = nova; corrigida = true; }
+      }
+      if (ed.credorDoc !== undefined) {
+        const doc = ed.credorDoc?.trim() || null;
+        if (doc && !cnpjValido(doc)) throw new AcaoRecusada(`O CNPJ de ${x.credorNome} não parece válido. Confira os 14 números ou deixe em branco.`);
+        if (doc !== (x.credorDoc ?? null)) {
+          x.credorDoc = doc;
+          x.tipoCredor = doc ? (x.tipoCredor === 'informal' ? 'fornecedor' : x.tipoCredor) : (x.tipoCredor === 'fornecedor' ? 'informal' : x.tipoCredor);
+          corrigida = true;
+        }
+      }
+      if (corrigida) {
+        x = { ...x, selo: 'dita_pelo_dono', origemDetalhe: `${(base.origemDetalhe ?? '').slice(0, 120)}${base.origemDetalhe ? ' ' : ''}Corrigida por você.`.slice(0, 160) };
+      }
+      return x;
+    });
+    const novas = aplicadas
       .filter((x) => !estado.dividas.some((e) => mesmoCredorEValor(e, x)))
       .map((x) => {
         let id = x.id;
@@ -694,6 +742,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
         return { ...x, id, credorId: id };
       });
     if (novas.length === 0) throw new AcaoRecusada('Essas contas já estão na lista.');
+    const naoMarcadas = imp.itens.length - escolhidas.length;
     estado.dividas = [...estado.dividas, ...novas];
     // Se sobrou conta para completar, a leitura continua aberta; senão, esta origem está feita.
     if (imp.incompletas.length > 0) estado.importacao = { ...imp, itens: [] };
@@ -709,6 +758,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     resposta = [
       `Adicionei ${nContas(novas.length)}. Agora são ${estado.dividas.length} dívidas, ${formatarBRL(total)} no total.`,
       urgente?.prazoDuro ? `${urgente.credorNome} tem prazo duro: ${urgente.prazoDuro.motivo} em ${dataBR(urgente.prazoDuro.data)}.` : '',
+      naoMarcadas > 0 ? `${naoMarcadas === 1 ? 'Uma conta que você não marcou ficou' : `${naoMarcadas} contas que você não marcou ficaram`} de fora.` : '',
       descartou ? 'Como as dívidas mudaram, o plano anterior caiu.' : '',
       estado.importacao ? 'Falta completar o valor de ' + estado.importacao.incompletas.map((x) => x.credorNome).join(', ') + '.' : 'Quer complementar de outro jeito?',
     ].filter(Boolean).join('\n');
@@ -732,9 +782,8 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     resposta = [
       `Fechado o levantamento: ${estado.dividas.length} dívidas, ${formatarBRL(total)} no total. Eu uso até ${formatarBRL(limite(cx))} por mês.`,
       pelaSerasa.length > 0 ? `**Negocio pela Serasa** (${pelaSerasa.length}, ${somar(pelaSerasa)}): ${nomes(pelaSerasa)}. São credores parceiros: a proposta vai para a fila deles, com prazo para responder.` : '',
-      foraDela.length > 0 ? `**Fora da Serasa** (${foraDela.length}, ${somar(foraDela)}): ${nomes(foraDela)}. Esses credores não estão na base, então eu não mando proposta nem falo com eles. Você paga direto, no seu tempo. Eu guardo o caixa e aviso do prazo.` : '',
-      'Ser parceiro só muda o caminho de cada dívida. Quem vem primeiro no plano depende só do seu caixa, dos prazos e dos juros.',
-      'Por onde começamos? Nenhuma linha ignora as outras: a que você escolher só pesa mais na hora de decidir quem recebe primeiro. Prazo duro e limite do mês continuam valendo.',
+      foraDela.length > 0 ? `**Fora da Serasa** (${foraDela.length}, ${somar(foraDela)}): ${nomes(foraDela)}. Esses credores não estão na base, então eu não mando proposta nem falo com eles. Você paga direto, no seu tempo.` : '',
+      'Por onde começamos? Nenhuma linha ignora as outras: a que você escolher só pesa mais na hora de decidir quem recebe primeiro. Prazo duro e limite do mês continuam valendo. Ser parceiro da Serasa não muda o critério da recomendação, só facilita a negociação.',
       `• ${ROTULO_OBJETIVO.evitar_corte}: ${DETALHE_OBJETIVO.evitar_corte.toLowerCase()}.`,
       `• ${ROTULO_OBJETIVO.menos_credores}: ${DETALHE_OBJETIVO.menos_credores.toLowerCase()}.`,
       `• ${ROTULO_OBJETIVO.menor_custo}: ${DETALHE_OBJETIVO.menor_custo.toLowerCase()}.`,

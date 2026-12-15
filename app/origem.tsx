@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ContaIncompleta, ImportacaoPendente, OrigemImportacao } from '../src/agent/estado';
 import { cnpjValido, formatarCnpj } from '../src/core/cnpj';
 import { dataBR, situacaoDoVencimento } from '../src/core/retrato';
 import type { Divida } from '../src/core/types';
+import { mascaraMoeda } from './proposta';
 import { NOME_FONTE, brl, maiuscula, numeroBR } from './util';
 
 // De onde cada conta veio. A origem é parte da confiança: uma conta do banco, uma lida de e-mail e uma anotada
@@ -103,19 +104,104 @@ const TITULO_DA_LEITURA: Record<OrigemImportacao, string> = {
   recorrente: 'Contas que se repetem todo mês',
 };
 
-// O que o agente achou num documento e ainda não entrou no caso. A dona decide pelos botões da mensagem.
-export function CartaoImportacao({ imp, completar }: { imp: ImportacaoPendente | null; completar: (indice: number) => void }) {
+// O que a dona marcou e corrigiu em cada conta achada. Só vão para o servidor os campos que ela mudou.
+export interface ItemSelecionado {
+  indice: number;
+  credorNome?: string;
+  descricao?: string;
+  valorReais?: number;
+  vencimento?: string | null;
+  taxaMesPct?: number | null;
+  credorDoc?: string | null;
+}
+export interface SelecaoDaLeitura { selecao: ItemSelecionado[]; invalida: boolean }
+
+interface Edicao { nome: string; descricao: string; valor: string; venc: string; taxa: string; cnpj: string }
+const edicaoDe = (d: Divida): Edicao => ({
+  nome: d.credorNome,
+  descricao: d.descricao,
+  valor: mascaraMoeda(String(d.principal)),
+  venc: d.vencimento ?? '',
+  taxa: d.taxaMes === null ? '' : String(Math.round(d.taxaMes * 10000) / 100).replace('.', ','),
+  cnpj: d.credorDoc ? (cnpjValido(d.credorDoc) ? formatarCnpj(d.credorDoc) : d.credorDoc) : '',
+});
+const errosDaEdicao = (e: Edicao) => ({
+  nome: !e.nome.trim() ? 'Diga quem cobra.' : '',
+  valor: !(numeroBR(e.valor) > 0) ? 'Diga quanto falta pagar.' : '',
+  taxa: e.taxa.trim() && !(numeroBR(e.taxa) >= 0 && numeroBR(e.taxa) <= 100) ? 'Use um número entre 0 e 100.' : '',
+  cnpj: e.cnpj.trim() && !cnpjValido(e.cnpj) ? 'Esse CNPJ não parece válido. Confira os 14 números ou deixe em branco.' : '',
+});
+
+// O que o agente achou num documento e ainda não entrou no caso. A dona marca quais entram, corrige o que quiser e confirma
+// no botão da mensagem ("Adicionar N contas"). Nada entra sem esse passo.
+export function CartaoImportacao({ imp, completar, aoMudar }: { imp: ImportacaoPendente | null; completar: (indice: number) => void; aoMudar?: (s: SelecaoDaLeitura) => void }) {
+  const inicial = (imp?.itens ?? []).map(edicaoDe);
+  const [marcado, setMarcado] = useState<boolean[]>(() => (imp?.itens ?? []).map(() => true));
+  const [edits, setEdits] = useState<Edicao[]>(() => inicial);
+  const [aberto, setAberto] = useState<number | null>(null);
+  useEffect(() => {
+    if (!imp || !aoMudar) return;
+    const selecao: ItemSelecionado[] = [];
+    let invalida = false;
+    imp.itens.forEach((d, k) => {
+      if (!marcado[k]) return;
+      const e = edits[k]!;
+      const o = edicaoDe(d);
+      if (Object.values(errosDaEdicao(e)).some(Boolean)) invalida = true;
+      const it: ItemSelecionado = { indice: k };
+      if (e.nome.trim() !== o.nome) it.credorNome = e.nome.trim();
+      if (e.descricao.trim() !== o.descricao) it.descricao = e.descricao.trim();
+      if (e.valor !== o.valor) it.valorReais = numeroBR(e.valor);
+      if (e.venc !== o.venc) it.vencimento = e.venc || null;
+      if (e.taxa.trim() !== o.taxa) it.taxaMesPct = e.taxa.trim() ? numeroBR(e.taxa) : null;
+      if (e.cnpj.trim() !== o.cnpj) it.credorDoc = e.cnpj.trim() || null;
+      selecao.push(it);
+    });
+    aoMudar({ selecao, invalida });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [marcado, edits, imp]);
   if (!imp) return null;
   const titulo = TITULO_DA_LEITURA[imp.origem];
+  const muda = (k: number, campo: keyof Edicao, v: string) => setEdits((l) => l.map((e, i) => (i === k ? { ...e, [campo]: campo === 'valor' ? mascaraMoeda(v) : v } : e)));
   return (
     <section className="cartao-chat" aria-label={titulo}>
       <h3>
         {titulo}
         {imp.modo === 'regras' && imp.origem !== 'recorrente' && <span className="etiqueta alerta">Leitura por regras</span>}
       </h3>
-      {imp.itens.map((d) => (
-        <Ficha key={d.id} nome={d.credorNome} descricao={d.descricao} doc={d.credorDoc} valor={d.principal / 100} vencimento={d.vencimento} taxaMesPct={d.taxaMes === null ? null : Math.round(d.taxaMes * 10000) / 100} prazoDuro={d.prazoDuro} />
-      ))}
+      {imp.itens.map((d, k) => {
+        const e = edits[k] ?? edicaoDe(d);
+        const er = errosDaEdicao(e);
+        const taxa = e.taxa.trim() ? numeroBR(e.taxa) : null;
+        return (
+          <div key={d.id} className={`conta-lida${marcado[k] ? '' : ' fora'}`}>
+            <Ficha nome={e.nome} descricao={e.descricao} doc={e.cnpj.trim() ? e.cnpj : null} valor={numeroBR(e.valor) > 0 ? numeroBR(e.valor) : null} vencimento={e.venc || null} taxaMesPct={taxa !== null && Number.isFinite(taxa) ? taxa : null} prazoDuro={d.prazoDuro}
+              acao={(
+                <div className="escolher-conta">
+                  <label className="marca">
+                    <input type="checkbox" checked={!!marcado[k]} onChange={(ev) => setMarcado((l) => l.map((x, i) => (i === k ? ev.target.checked : x)))} />
+                    <span>Adicionar esta conta</span>
+                  </label>
+                  <button type="button" className="link" aria-expanded={aberto === k} onClick={() => setAberto(aberto === k ? null : k)}>{aberto === k ? 'Fechar a edição' : 'Corrigir dados'}</button>
+                </div>
+              )}
+            />
+            {aberto === k && (
+              <div className="form-conta editar-lida">
+                <label><span>Quem cobra</span><input value={e.nome} onChange={(ev) => muda(k, 'nome', ev.target.value)} maxLength={80} autoComplete="off" aria-invalid={!!er.nome} />{er.nome && <small className="erro-campo" role="alert">{er.nome}</small>}</label>
+                <label><span>O que é</span><input value={e.descricao} onChange={(ev) => muda(k, 'descricao', ev.target.value)} maxLength={120} autoComplete="off" /></label>
+                <label><span>Falta pagar (R$)</span><input value={e.valor} onChange={(ev) => muda(k, 'valor', ev.target.value)} inputMode="numeric" autoComplete="off" aria-invalid={!!er.valor} />{er.valor && <small className="erro-campo" role="alert">{er.valor}</small>}</label>
+                <div className="duas">
+                  <label><span>Vence em</span><input type="date" value={e.venc} onChange={(ev) => muda(k, 'venc', ev.target.value)} /></label>
+                  <label><span>Juros ao mês (%)</span><input value={e.taxa} onChange={(ev) => muda(k, 'taxa', ev.target.value)} inputMode="decimal" placeholder="Se tiver" autoComplete="off" aria-invalid={!!er.taxa} />{er.taxa && <small className="erro-campo" role="alert">{er.taxa}</small>}</label>
+                </div>
+                <label><span>CNPJ do credor</span><input value={e.cnpj} onChange={(ev) => muda(k, 'cnpj', ev.target.value)} inputMode="numeric" placeholder="Se tiver" autoComplete="off" aria-invalid={!!er.cnpj} />{er.cnpj && <small className="erro-campo" role="alert">{er.cnpj}</small>}</label>
+                <p className="nota">O que você corrigir passa a valer como "dita por você" e eu confiro de novo antes de planejar.</p>
+              </div>
+            )}
+          </div>
+        );
+      })}
       {imp.incompletas.map((c, k) => (
         <Ficha
           key={`${c.credorNome}-${k}`}

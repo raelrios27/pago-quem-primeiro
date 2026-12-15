@@ -17,7 +17,11 @@ export const textoCurto = (o: OfertaDaDona): string =>
 
 export const comoOferta = (dividaId: string, o: OfertaDaDona): Oferta => ({ dividaId, entrada: o.entrada, parcelas: o.parcelas, valorParcela: o.valorParcela, mesInicio: 1 });
 
-const emReais = (centavos: number) => (centavos / 100).toLocaleString('pt-BR', { minimumFractionDigits: centavos % 100 === 0 ? 0 : 2, maximumFractionDigits: 2, useGrouping: false });
+// Campo de valor com duas casas automáticas: a dona digita só os números e eles entram da direita para a esquerda (1, 12, 120 vira 1,20).
+export const mascaraMoeda = (digitos: string) => {
+  const n = digitos.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 9);
+  return ((n === '' ? 0 : Number(n)) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+};
 
 export function EditorDaProposta({
   nome, dividaId, principal, inicial, outras, limite, ocupado, rotuloUsar, rotuloDoInicial = 'Sugerido', usar, cancelar, voltarAoSugerido,
@@ -42,7 +46,7 @@ export function EditorDaProposta({
     const calmo = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     raiz.current?.scrollIntoView({ block: 'center', behavior: calmo ? 'auto' : 'smooth' });
   }, []);
-  const [valor, setValor] = useState(emReais(totalDaProposta(inicial)));
+  const [valor, setValor] = useState(mascaraMoeda(String(totalDaProposta(inicial))));
   const [modo, setModo] = useState<'avista' | 'parcelado'>(inicial.parcelas > 0 ? 'parcelado' : 'avista');
   // Abre já na forma que o agente sugeriu (mesmo número de parcelas), para "Usar" sem mexer não mudar a proposta.
   const [escolha, setEscolha] = useState(() => {
@@ -78,7 +82,7 @@ export function EditorDaProposta({
         Quanto você paga no total?
         <span className="moeda">
           <span aria-hidden="true">R$</span>
-          <input id={`${id}-valor`} inputMode="decimal" autoComplete="off" enterKeyHint="done" value={valor} disabled={ocupado} aria-describedby={`${id}-aviso`} onChange={(e) => { setValor(e.target.value); setEscolha(0); }} />
+          <input id={`${id}-valor`} inputMode="numeric" autoComplete="off" enterKeyHint="done" value={valor} disabled={ocupado} aria-describedby={`${id}-aviso`} onChange={(e) => { setValor(mascaraMoeda(e.target.value)); setEscolha(0); }} />
         </span>
       </label>
       <p className="nota">A dívida hoje é de {brl(principal)}.</p>

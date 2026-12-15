@@ -10,7 +10,7 @@ import type { Evento } from '../src/agent/trilha';
 import { ABA_DA_ACAO, ABERTURA, CARTAO_DA_ACAO, CASO_VAZIO, EXEMPLO, Rico, brl, curto, type Caso, type Cartao, type Item, type Lancamento, type Msg } from './util';
 import { Demanda, PainelCobertura, PainelCredor, PainelRetrato, PainelTrilha, Roda, type OpcoesPagamento } from './paineis';
 import { CartaoPagamentos, CartaoPropostas, CartaoRetrato, CartoesSugestoes } from './cartoes';
-import { CartaoImportacao, FolhaAnexar, FormularioConta, type DadosDaConta } from './origem';
+import { CartaoImportacao, FolhaAnexar, FormularioConta, type DadosDaConta, type SelecaoDaLeitura } from './origem';
 import { textoDaOferta } from './proposta';
 import { ConteudoNumero, Numeros, Sheet, TITULO_NUMERO, type QualNumero } from './ui';
 
@@ -24,6 +24,7 @@ export default function Pagina() {
   const [plano, setPlano] = useState<PlanoVisivel | null>(null);
   const [trilha, setTrilha] = useState<Item[]>([]);
   const [sheet, setSheet] = useState<QualSheet | null>(null);
+  const [leitura, setLeitura] = useState<SelecaoDaLeitura>({ selecao: [], invalida: false });
   const [contaIndice, setContaIndice] = useState<number | undefined>(undefined); // conta incompleta que o formulário está completando
   const [menu, setMenu] = useState(false);
   const [lado, setLado] = useState<'credor' | 'serasa' | 'tempo'>('credor');
@@ -231,7 +232,7 @@ export default function Pagina() {
               <div className="fala-agente">
                 <div><Rico texto={m.texto} /></div>
                 {m.cartao === 'retrato' && ultimo('retrato') === i && estadoCaso && <CartaoRetrato e={estadoCaso} ajustar={() => abrirAjuste('dividas')} />}
-                {m.cartao === 'importacao' && ultimo('importacao') === i && <CartaoImportacao imp={estadoCaso?.importacao ?? null} completar={(k) => agir('Completar', { tipo: 'abrir_conta_manual', indice: k })} />}
+                {m.cartao === 'importacao' && ultimo('importacao') === i && <CartaoImportacao key={estadoCaso?.importacao?.origem ?? 'sem'} imp={estadoCaso?.importacao ?? null} completar={(k) => agir('Completar', { tipo: 'abrir_conta_manual', indice: k })} aoMudar={setLeitura} />}
                 {m.cartao === 'sugestoes' && ultimo('sugestoes') === i && plano && <CartoesSugestoes plano={plano} caso={caso} e={estadoCaso} ocupado={ocupado} aprovar={aprovarCenario} pedirObjetivo={pedirObjetivo} pagarDireto={pagarDireto} convite={convite} />}
                 {m.cartao === 'propostas' && ultimo('propostas') === i && (
                   <CartaoPropostas
@@ -242,17 +243,28 @@ export default function Pagina() {
                     fechar={() => agir('Fecho os acordos aceitos', { tipo: 'fechar_acordos' })}
                     voltar={() => agir('Cancelo e volto ao plano', { tipo: 'voltar_ao_plano' })}
                     novaProposta={(p, o) => novaProposta(p.credor, p.dividaId, o)}
-                    comoCredor={() => { setLado('credor'); setSheet('bastidores'); }}
                   />
                 )}
-                {m.cartao === 'pagamentos' && ultimo('pagamentos') === i && <CartaoPagamentos caso={caso} movimentos={movimentos} ocupado={ocupado} pagar={pagar} avancar={() => agir('Avanço o mês', { tipo: 'avancar_mes' })} comoCredor={() => { setLado('credor'); setSheet('bastidores'); }} />}
+                {m.cartao === 'pagamentos' && ultimo('pagamentos') === i && <CartaoPagamentos caso={caso} movimentos={movimentos} ocupado={ocupado} pagar={pagar} avancar={() => agir('Avanço o mês', { tipo: 'avancar_mes' })} />}
                 {i === msgs.length - 1 && m.botoes && m.botoes.filter((b) => !(m.cartao === 'propostas' && b.acao.tipo === 'contraproposta')).length > 0 && (
                   <div className="opcoes">
-                    {m.botoes.filter((b) => !(m.cartao === 'propostas' && b.acao.tipo === 'contraproposta')).map((b) => (
-                      <button key={b.rotulo} type="button" className="opcao" disabled={carregando} onClick={() => agir(b.rotulo, b.acao)}>
-                        {b.rotulo}
-                      </button>
-                    ))}
+                    {m.botoes.filter((b) => !(m.cartao === 'propostas' && b.acao.tipo === 'contraproposta')).map((b) => {
+                      // "Adicionar N contas": vale o que a dona marcou e corrigiu no cartão, não o que o servidor sugeriu.
+                      if (b.acao.tipo === 'confirmar_importacao' && estadoCaso?.importacao && estadoCaso.importacao.itens.length > 0) {
+                        const n = leitura.selecao.length;
+                        const rot = n === 0 ? 'Marque ao menos uma conta' : `Adicionar ${n} ${n === 1 ? 'conta' : 'contas'}`;
+                        return (
+                          <button key="confirmar" type="button" className="opcao" disabled={carregando || n === 0 || leitura.invalida} onClick={() => agir(rot, { tipo: 'confirmar_importacao', selecao: leitura.selecao })}>
+                            {rot}
+                          </button>
+                        );
+                      }
+                      return (
+                        <button key={b.rotulo} type="button" className="opcao" disabled={carregando} onClick={() => agir(b.rotulo, b.acao)}>
+                          {b.rotulo}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
                 {i === msgs.length - 1 && m.opcoes && m.opcoes.length > 0 && (

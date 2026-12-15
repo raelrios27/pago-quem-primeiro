@@ -50,7 +50,7 @@ describe('conectar: o agente diz o que puxou e oferece manual, e-mail e anexo', 
     expect(r.resposta).toContain('Conectei os seus bancos pelo Open Finance');
     expect(r.resposta).toMatch(/3 contas, com R\$\s5\.300,00 de saldo no total/);
     expect(r.resposta).toContain('A mais urgente: Enel, com aviso de corte de energia em 28/12/2026 (faltam 13 dias)');
-    expect(r.resposta).toContain('2 dívidas que o banco já conhece');
+    expect(r.resposta).toContain('2 dívidas que eu já conheço');
     expect(r.resposta).not.toMatch(/[—–]/);
     expect(r.botoes?.map((b) => b.rotulo)).toEqual(['Manual', 'Procurar no meu e-mail', 'Anexar cobrança', 'Não preciso, pode continuar']);
     expect(r.botoes?.map((b) => b.acao)).toEqual([{ tipo: 'abrir_conta_manual' }, { tipo: 'ler_email' }, { tipo: 'abrir_anexar' }, { tipo: 'fechar_levantamento' }]);
@@ -80,9 +80,36 @@ describe('ler o e-mail (simulado): o modelo lê, o código confere, a dona confi
     // nada entrou no caso ainda
     expect(r.estado.dividas).toHaveLength(2);
     expect(r.botoes?.map((b) => b.acao)).toEqual([{ tipo: 'confirmar_importacao' }, { tipo: 'descartar_importacao' }]);
-    expect(r.resposta).toContain('Só entram na sua lista se você confirmar.');
+    expect(r.resposta).toContain('Nada entra na lista sem a sua confirmação');
     expect(r.resposta).not.toMatch(/[—–]/);
     expect(imp.itens.every((d) => d.fonte === 'email' && d.selo === 'documento' && d.origemDetalhe?.startsWith('E-mail "'))).toBe(true);
+  });
+
+  it('a dona marca só algumas contas e corrige campos: entra só o que ela marcou, e o corrigido vale como dito por ela', async () => {
+    const e = await conectado();
+    const pendente = (await rodar(e, { tipo: 'ler_email' })).estado;
+    const itens = pendente.importacao!.itens;
+    const iAgua = itens.findIndex((d) => d.credorNome === 'Águas do Vale');
+    const iNet = itens.findIndex((d) => d.credorNome === 'Net Fibra Empresas');
+    const r = await rodar(pendente, { tipo: 'confirmar_importacao', selecao: [{ indice: iAgua, valorReais: 150.5, descricao: 'água do mês' }, { indice: iNet }] });
+    expect(r.estado.dividas).toHaveLength(4);
+    const agua = r.estado.dividas.find((d) => d.credorNome === 'Águas do Vale')!;
+    expect(agua).toMatchObject({ principal: reais(150.5), descricao: 'água do mês', selo: 'dita_pelo_dono', fonte: 'email' });
+    expect(agua.origemDetalhe).toContain('Corrigida por você');
+    const net = r.estado.dividas.find((d) => d.credorNome === 'Net Fibra Empresas')!;
+    expect(net.selo).toBe('documento');
+    expect(r.estado.dividas.some((d) => d.credorNome === 'Gás Nova Chama')).toBe(false);
+    expect(r.resposta).toContain('2 contas que você não marcou ficaram de fora');
+    expect(r.estado.importacao).toBeNull();
+  });
+
+  it('seleção vazia, índice repetido, índice que não existe e CNPJ inválido são recusados', async () => {
+    const e = await conectado();
+    const pendente = (await rodar(e, { tipo: 'ler_email' })).estado;
+    await expect(rodar(pendente, { tipo: 'confirmar_importacao', selecao: [] })).rejects.toThrow(/Marque pelo menos uma/);
+    await expect(rodar(pendente, { tipo: 'confirmar_importacao', selecao: [{ indice: 0 }, { indice: 0 }] })).rejects.toThrow(/não está mais esperando/);
+    await expect(rodar(pendente, { tipo: 'confirmar_importacao', selecao: [{ indice: 9 }] })).rejects.toThrow(/não está mais esperando/);
+    await expect(rodar(pendente, { tipo: 'confirmar_importacao', selecao: [{ indice: 0, credorDoc: '11.111.111/1111-11' }] })).rejects.toThrow(/CNPJ/);
   });
 
   it('confirmar põe as contas no caso, com origem, e derruba o plano que existia', async () => {

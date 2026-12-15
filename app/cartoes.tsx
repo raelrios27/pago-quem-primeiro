@@ -50,7 +50,7 @@ export function CartaoRetrato({ e, ajustar }: { e: EstadoCaso; ajustar: () => vo
             </>
           )}
           <h4 className="grupo">{ROTULO_VIA.fora}</h4>
-          <p className="nota">Você paga direto. Eu guardo o caixa e aviso do prazo, sem mandar proposta.</p>
+          <p className="nota">Você paga direto, sem proposta.</p>
           {fora.map(linha)}
         </>
       )}
@@ -145,7 +145,7 @@ export function CartoesSugestoes({
             {c.entram.some((o) => !viaDe(o.dividaId)) && (
               <>
                 <h4 className="grupo">Você paga direto</h4>
-                <p className="nota">Credores fora da Serasa: não mando proposta. Eu guardo o valor do seu caixa e aviso do prazo. Quando o pagamento aparecer no seu extrato, eu dou baixa sozinho.</p>
+                <p className="nota">Credores fora da Serasa: não mando proposta. O valor fica reservado no seu caixa. Quando o pagamento aparecer no seu extrato, eu dou baixa sozinho.</p>
                 <ul className="paga">
                   {c.entram.filter((o) => !viaDe(o.dividaId)).map((o) => {
                     const div = e?.dividas.find((x) => x.id === o.dividaId);
@@ -204,10 +204,9 @@ export function CartoesSugestoes({
 }
 
 export function CartaoPropostas({
-  caso, e, ocupado, decidir, fechar, voltar, novaProposta, comoCredor,
+  caso, e, ocupado, decidir, fechar, voltar, novaProposta,
 }: {
   e: EstadoCaso | null;
-  comoCredor: () => void;
   caso: Caso;
   ocupado: boolean;
   decidir: (p: PropostaVisivel, d: 'aceitar' | 'recusar') => void;
@@ -253,8 +252,7 @@ export function CartaoPropostas({
         <button type="button" className="primario" disabled={ocupado || props.some((p) => p.estado === 'contraproposta') || !props.some((p) => p.estado === 'aceita')} onClick={fechar}>
           Fechar os acordos e pagar
         </button>
-        <button type="button" className="link" disabled={ocupado} onClick={voltar}>Voltar ao plano</button>
-        <button type="button" className="link" onClick={comoCredor}>Responder como credor</button>
+        <button type="button" className="opcao suave" disabled={ocupado} onClick={voltar}>Voltar ao plano</button>
       </div>
     </section>
   );
@@ -263,9 +261,8 @@ export function CartaoPropostas({
 const SITUACAO = { aguardando_pagamento: 'Falta pagar', em_dia: 'Em dia', quitado: 'Quitado', derrubado: 'Caiu' } as const;
 
 export function CartaoPagamentos({
-  caso, movimentos, ocupado, pagar, avancar, comoCredor,
+  caso, movimentos, ocupado, pagar, avancar,
 }: {
-  comoCredor: () => void;
   caso: Caso;
   movimentos: Movimento[];
   ocupado: boolean;
@@ -328,7 +325,7 @@ export function CartaoPagamentos({
       <div className="acoes">
         <button type="button" className="primario" disabled={ocupado || pendente || caso.propostas !== null} onClick={avancar}>Avançar o mês</button>
         {pendente && <span className="nota">Pague cada item para avançar.</span>}
-        {movimentos.some((m) => m.status === 'aguardando_credor') && <button type="button" className="opcao" onClick={comoCredor}>Confirmar como credor</button>}
+        {movimentos.some((m) => m.status === 'aguardando_credor') && <span className="nota">Falta o credor confirmar o pagamento por fora. Para fazer o papel dele, use "Simular outro lado", lá em cima.</span>}
       </div>
     </section>
   );

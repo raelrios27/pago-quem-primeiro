@@ -324,3 +324,10 @@ input, select, textarea { background: var(--papel); }
 /* convite na linha "Você paga direto": caixa marcável legível, alvo de toque de 44px */
 .cartao-chat label.marca { display: flex; align-items: flex-start; gap: 10px; margin: 6px 0 0; min-height: 44px; font-size: 13px; line-height: 1.35; color: var(--tinta); cursor: pointer; }
 .cartao-chat label.marca input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--acento); flex: none; }
+
+/* contas achadas no e-mail, no caderno ou no boleto: marcar e corrigir antes de adicionar */
+.conta-lida { margin: 0 0 10px; }
+.conta-lida.fora .ficha-conta { opacity: 0.55; }
+.escolher-conta { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
+.escolher-conta label.marca { margin: 0; min-height: 44px; align-items: center; font-weight: 600; }
+.editar-lida { border: 1px solid var(--linha); border-radius: 14px; padding: 12px; margin-top: 8px; background: var(--papel); }
