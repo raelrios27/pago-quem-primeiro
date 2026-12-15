@@ -59,7 +59,7 @@ export const PropostaVisivelSchema = z.object({
     texto: z.string().max(1000), // resposta do credor SIMULADO (a decisão vem do código; o modelo só escreve o texto)
     contra: OfertaVisivelSchema.nullable(),
   }),
-  estado: z.enum(['aceita', 'contraproposta', 'recusada']),
+  estado: z.enum(['aceita', 'contraproposta', 'recusada', 'cancelada']), // cancelada: a dona retirou a proposta e o credor foi avisado
   // A resposta do credor chega depois do envio: enquanto a dona não pergunta, ela fica guardada e a tela mostra "aguardando". Estado antigo conta como já respondido.
   respondida: z.boolean().default(true),
 });

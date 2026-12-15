@@ -38,7 +38,7 @@ describe('depois de mandar as propostas: a resposta chega depois e a dona vai bu
     expect(r.resposta).toContain('respondem depois');
     expect(r.resposta).not.toMatch(/aceit|recus|contrap/i);
     expect(r.resposta).not.toMatch(/[—–]/);
-    expect(r.botoes.map((b) => b.rotulo)).toEqual(['Ver se alguém respondeu', 'Mudar uma proposta', 'O que está comprometido?']);
+    expect(r.botoes.map((b) => b.rotulo)).toEqual(['Ver se alguém respondeu', 'Ver acordos', 'O que está comprometido?']);
     expect(r.botoes.length).toBeLessThanOrEqual(3);
   });
 
@@ -98,9 +98,10 @@ describe('depois de mandar as propostas: a resposta chega depois e a dona vai bu
     await expect(rodar(c, { tipo: 'ver_comprometido' })).rejects.toBeInstanceOf(AcaoRecusada);
   });
 
-  it('"Mudar uma proposta" só abre uma tela no aparelho', async () => {
+  it('não há mais "Mudar uma proposta": o botão e a ação saíram', async () => {
     const r = await enviado();
-    await expect(rodar(r.estado, { tipo: 'abrir_propostas' })).rejects.toThrow(/tela no seu aparelho/);
+    expect(r.botoes.map((b) => b.rotulo)).not.toContain('Mudar uma proposta');
+    await expect(rodar(r.estado, { tipo: 'abrir_propostas' })).rejects.toBeInstanceOf(Error);
   });
 
   it('pelo chat: "alguém respondeu?" e "o que está comprometido?" viram as mesmas ações, sem pedir confirmação', async () => {

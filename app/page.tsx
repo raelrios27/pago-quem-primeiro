@@ -3,15 +3,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { EstadoCaso, PlanoVisivel } from '../src/agent/estado';
 import { ROTULO_OBJETIVO, type Objetivo } from '../src/core/objetivo';
-import { totalDaProposta, type OfertaDaDona } from '../src/core/proposta';
 import { DATA_DA_SIMULACAO, dataBR } from '../src/core/retrato';
 import { CATEGORIAS, type CategoriaId, type RespostaCobertura } from '../src/core/cobertura';
 import type { Evento } from '../src/agent/trilha';
-import { ATRASO_DO_PASSO_MS, duracaoDigitando, MAX_PASSOS_COM_ATRASO, proximoPasso, type Passo } from '../src/agent/passos';
-import { Digitando, Trabalhando } from './trabalhando';
-import { ABA_DA_ACAO, ABERTURA, CARTAO_DA_ACAO, CASO_VAZIO, EXEMPLO, Rico, brl, curto, type Caso, type Cartao, type Item, type Lancamento, type Msg } from './util';
+import { ATRASO_DO_PASSO_MS, MAX_PASSOS_COM_ATRASO, proximoPasso, type Passo } from '../src/agent/passos';
+import { Trabalhando } from './trabalhando';
+import { ABA_DA_ACAO, ABERTURA, CARTAO_DA_ACAO, CASO_VAZIO, EXEMPLO, Rico, brl, curto, pedeReiniciar, type Caso, type Cartao, type Item, type Lancamento, type Msg } from './util';
 import { Demanda, PainelCobertura, PainelCredor, PainelRetrato, PainelTrilha, Roda, type OpcoesPagamento } from './paineis';
-import { CartaoPagamentos, CartaoPropostas, CartaoRetrato, CartoesSugestoes } from './cartoes';
+import { CartaoAcordos, CartaoPagamentos, CartaoPropostas, CartaoRetrato, CartoesSugestoes } from './cartoes';
 import { CartaoImportacao, FolhaAnexar, FormularioConta, type DadosDaConta, type SelecaoDaLeitura } from './origem';
 import { textoDaOferta } from './proposta';
 import { ConteudoNumero, Numeros, Sheet, TITULO_NUMERO, type QualNumero } from './ui';
@@ -23,8 +22,6 @@ export default function Pagina() {
   const [texto, setTexto] = useState('');
   const [carregando, setCarregando] = useState(false);
   const [passos, setPassos] = useState<Passo[]>([]);
-  const [digitando, setDigitando] = useState(false);
-  const [abrirEditor, setAbrirEditor] = useState(0); // "Mudar uma proposta": sobe a cada clique e abre o editor no cartão das propostas
   const passosRef = useRef<Passo[]>([]); // espelho de `passos` para decidir, fora da renderização, se entrou etapa nova
   const comAtraso = useRef(0); // quantas etapas deste turno já esperaram o seu tempo
   const [plano, setPlano] = useState<PlanoVisivel | null>(null);
@@ -62,7 +59,6 @@ export default function Pagina() {
     setPlano(null);
     setTrilha([]);
     limparPassos();
-    setDigitando(false);
     setTexto('');
   }
 
@@ -72,17 +68,9 @@ export default function Pagina() {
     comAtraso.current = 0;
     setPassos([]);
   }
-  // Antes de toda resposta: o passo a passo some e as bolinhas "..." aparecem por um instante, como quem pensa para escrever.
-  async function digitar(texto: string) {
-    limparPassos();
-    setDigitando(true);
-    await dormir(duracaoDigitando(texto));
-  }
-
   async function aoEvento(e: Record<string, any>) {
     if (e.tipo === 'resultado') {
-      await digitar(String(e.resposta ?? ''));
-      setDigitando(false); // no mesmo instante em que a resposta entra, para não piscar
+      limparPassos(); // o passo a passo sai no mesmo instante em que a resposta entra
       estado.current = e.estado;
       setEstadoCaso(e.estado as EstadoCaso);
       setCaso({
@@ -93,14 +81,14 @@ export default function Pagina() {
         dividas: (e.estado.dividas ?? []).map((d: Record<string, any>) => ({ id: d.id, credor: d.credorNome, principal: d.principal })),
       });
       setPlano(e.plano ?? null);
-      const cartao: Cartao | undefined = e.semCartao ? undefined : cartaoDaVez.current ?? (e.acaoExecutada ? CARTAO_DA_ACAO[String(e.acaoExecutada)] : undefined) ?? (e.plano && !e.estado.negociacao && (e.estado.acordos ?? []).length === 0 ? 'sugestoes' : undefined);
+      const voltouAoPlano = e.acaoExecutada === 'cancelar' && !e.estado.negociacao && !!e.plano;
+      const cartao: Cartao | undefined = e.semCartao ? undefined : voltouAoPlano ? 'sugestoes' : cartaoDaVez.current ?? (e.acaoExecutada ? CARTAO_DA_ACAO[String(e.acaoExecutada)] : undefined) ?? (e.plano && !e.estado.negociacao && (e.estado.acordos ?? []).length === 0 ? 'sugestoes' : undefined);
       cartaoDaVez.current = null;
       setMsgs((m) => [...m, { de: 'agente', texto: e.resposta, opcoes: e.pergunta?.opcoes, botoes: e.botoes?.length ? e.botoes : undefined, tom: e.modoSeguro ? 'seguro' : undefined, cartao }]);
       return;
     }
     if (e.tipo === 'erro') {
-      await digitar(String(e.mensagem ?? ''));
-      setDigitando(false);
+      limparPassos();
       cartaoDaVez.current = null;
       setMsgs((m) => [...m, { de: 'agente', texto: e.mensagem, tom: 'erro', botoes: e.botoes?.length ? e.botoes : undefined }]);
       if (e.detalhe) setTrilha((t) => [...t, { tipo: 'guard', regra: 'modelos', motivo: (e.detalhe as string[]).join(' | '), acao: 'alerta' }]);
@@ -154,13 +142,11 @@ export default function Pagina() {
     setMsgs((m) => [...m.map((x) => ({ ...x, opcoes: undefined, botoes: undefined })), { de: 'dono', texto: rotuloDono }]);
     setTrilha((x) => [...x, { tipo: 'turno', n: turno.current, texto: curto(rotuloDono, 80) }]);
     limparPassos();
-    setDigitando(false);
     setCarregando(true);
     rolar();
     await transmitir(url, corpo);
     setCarregando(false);
     limparPassos();
-    setDigitando(false);
     aoTerminar?.();
     rolar(true);
   }
@@ -168,6 +154,8 @@ export default function Pagina() {
   const enviar = (conteudo: string) => {
     const t = conteudo.trim();
     if (!t) return;
+    // "Limpar o chat" e "reiniciar" zeram tudo, na hora, sem passar pelo modelo (o dono pediu esse comando de forma explícita).
+    if (pedeReiniciar(t)) return novoCaso();
     setTexto('');
     return iniciar(t, '/api/turn', { estado: estado.current, mensagem: t });
   };
@@ -175,11 +163,6 @@ export default function Pagina() {
   const agir = (rotulo: string, acao: Record<string, unknown>, _depois?: string) => {
     // Estes botões só abrem uma tela aqui no aparelho: não vão ao servidor.
     if (acao.tipo === 'abrir_anexar') return setSheet('anexar');
-    if (acao.tipo === 'abrir_propostas') {
-      setAbrirEditor((n) => n + 1);
-      setTimeout(() => document.querySelector('[aria-label="Propostas enviadas"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120);
-      return;
-    }
     if (acao.tipo === 'abrir_conta_manual') { setContaIndice(typeof acao.indice === 'number' ? acao.indice : undefined); return setSheet('conta'); }
     if (!carregando) cartaoDaVez.current = CARTAO_DA_ACAO[String(acao.tipo)] ?? null;
     return iniciar(rotulo, '/api/acao', { estado: estado.current, acao });
@@ -198,16 +181,15 @@ export default function Pagina() {
   const editarCaixa = (campo: 'entradas' | 'saidasEssenciais' | 'parcelasEmCurso', valorReais: number, nome: string) => agir(`Mudo "${nome}" para ${brl(Math.round(valorReais * 100))}`, { tipo: 'editar_caixa', campo, valorReais }, 'retrato');
   const credorResponde = (nomeCredor: string, dividaId: string, decisao: 'aceitar' | 'contrapropor' | 'recusar', entradaReais?: number, parcelas?: number) =>
     agir(decisao === 'aceitar' ? `Como ${nomeCredor}: aceito a proposta` : decisao === 'recusar' ? `Como ${nomeCredor}: recuso a proposta` : `Como ${nomeCredor}: contraponho com entrada de ${brl(Math.round((entradaReais ?? 0) * 100))} e ${parcelas} parcelas`, { tipo: 'credor_responde', dividaId, decisao, entradaReais, parcelas }, 'credor');
-  const novaProposta = (nomeCredor: string, dividaId: string, o: OfertaDaDona) =>
-    agir(`Mando uma nova proposta a ${nomeCredor}: ${textoDaOferta(o)}`, { tipo: 'nova_proposta', dividaId, entradaReais: o.entrada / 100, parcelas: o.parcelas, totalReais: totalDaProposta(o) / 100 }, 'propostas');
+  const cancelarItens = (dividaIds: string[], nomes: string[], rotulo: string) => agir(`${rotulo}: ${nomes.join(', ')}`, { tipo: 'cancelar', dividaIds });
   const somarReceita = (descricao: string, valorReais: number) => agir(`Acrescento a receita "${descricao}" (${brl(Math.round(valorReais * 100))} por mês)`, { tipo: 'adicionar_receita', descricao, valorReais }, 'retrato');
 
   const ultimo = (c: Cartao) => msgs.map((m) => m.cartao).lastIndexOf(c);
   const ocupado = carregando;
   const [secaoAjuste, setSecaoAjuste] = useState<'dividas' | 'caixa'>('dividas');
   const abrirAjuste = (s: 'dividas' | 'caixa' = 'dividas') => { setSecaoAjuste(s); setSheet('ajustar'); };
-  const aprovarCenario = (id: string, nome: string, ajustes?: { dividaId: string; entradaReais: number; parcelas: number; totalReais?: number }[]) =>
-    agir(ajustes ? `Mando as propostas "${nome}" com os valores que escolhi` : `Mando as propostas "${nome}"`, { tipo: 'aprovar', cenario: id, ...(ajustes ? { ajustes } : {}) });
+  const aprovarCenario = (id: string, nome: string, ajustes?: { dividaId: string; entradaReais: number; parcelas: number; totalReais?: number }[], unica?: boolean) =>
+    agir(ajustes ? `Mando ${unica ? 'a proposta' : 'as propostas'} "${nome}" com os valores que escolhi` : `Mando ${unica ? 'a proposta' : 'as propostas'} "${nome}"`, { tipo: 'aprovar', cenario: id, ...(ajustes ? { ajustes } : {}) });
   const pagar = (a: { dividaId: string; credor: string }, resultado: 'pago' | 'nao_pago', opcoes?: OpcoesPagamento) =>
     agir(
       resultado === 'pago'
@@ -225,10 +207,10 @@ export default function Pagina() {
     agir(decisao === 'aceitar' ? `Aceito a contraproposta de ${p.credor}` : `Recuso a contraproposta de ${p.credor}`, { tipo: 'contraproposta', dividaId: p.dividaId, decisao });
   const movimentos = estadoCaso?.movimentos ?? [];
 
-  // Enquanto o Lume trabalha, a tela acompanha: cada etapa nova e as bolinhas ficam à vista.
+  // Enquanto o Lume trabalha, a tela acompanha: cada etapa nova fica à vista.
   useEffect(() => {
     if (carregando) fim.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [carregando, passos.length, digitando]);
+  }, [carregando, passos.length]);
 
   useEffect(() => {
     if (!menu) return;
@@ -285,10 +267,15 @@ export default function Pagina() {
                     decidir={decidirContra}
                     fechar={() => agir('Fecho os acordos aceitos', { tipo: 'fechar_acordos' })}
                     voltar={() => agir('Cancelo e volto ao plano', { tipo: 'voltar_ao_plano' })}
-                    novaProposta={(p, o) => novaProposta(p.credor, p.dividaId, o)}
-                    abrirEditor={abrirEditor}
                     comBotoes={i === msgs.length - 1 && !!m.botoes?.length}
                   />
+                )}
+                {m.cartao === 'acordos' && ultimo('acordos') === i && <CartaoAcordos e={estadoCaso} ocupado={ocupado} cancelar={cancelarItens} />}
+                {m.cartao === 'recomeco' && ultimo('recomeco') === i && (
+                  <>
+                    {caso.acordos.length > 0 && <CartaoPagamentos caso={caso} movimentos={movimentos} ocupado={ocupado} pagar={pagar} avancar={() => agir('Avanço o mês', { tipo: 'avancar_mes' })} />}
+                    {estadoCaso && estadoCaso.dividas.length > 0 && <CartaoRetrato e={estadoCaso} ajustar={() => abrirAjuste('dividas')} />}
+                  </>
                 )}
                 {m.cartao === 'pagamentos' && ultimo('pagamentos') === i && <CartaoPagamentos caso={caso} movimentos={movimentos} ocupado={ocupado} pagar={pagar} avancar={() => agir('Avanço o mês', { tipo: 'avancar_mes' })} />}
                 {i === msgs.length - 1 && m.botoes && m.botoes.filter((b) => !(m.cartao === 'propostas' && b.acao.tipo === 'contraproposta')).length > 0 && (
@@ -325,7 +312,7 @@ export default function Pagina() {
             )}
           </div>
         ))}
-        {carregando && (digitando ? <Digitando /> : passos.length === 0 ? <Digitando atraso /> : <Trabalhando passos={passos} />)}
+        {carregando && passos.length > 0 && <Trabalhando passos={passos} />}
         <div ref={fim} />
       </main>
 

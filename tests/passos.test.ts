@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { ATRASO_DO_PASSO_MS, duracaoDigitando, MAX_PASSOS_COM_ATRASO, proximoPasso, somarPasso, textoDoPasso, type Passo } from '../src/agent/passos';
+import { ATRASO_DO_PASSO_MS, MAX_PASSOS_COM_ATRASO, passosDoEvento, proximoPasso, somarPasso, textoDoPasso, type Passo } from '../src/agent/passos';
 import type { Evento } from '../src/agent/trilha';
 
 const chamada = (ferramenta: string, args: unknown = {}, agente = 'maestro'): Evento => ({ tipo: 'tool_call', agente, ferramenta, args });
-const resultado = (ferramenta: string, agente = 'maestro'): Evento => ({ tipo: 'tool_result', agente, ferramenta, resultado: {}, origem: 'codigo', ms: 1 });
+const sp = (t: string | undefined) => (t ?? '').replace(/\u00a0/g, ' ');
+const resultado = (ferramenta: string, agente = 'maestro', r: unknown = {}): Evento => ({ tipo: 'tool_result', agente, ferramenta, resultado: r, origem: 'codigo', ms: 1 });
 
 describe('etapas do Lume trabalhando: português simples, vindas de eventos reais', () => {
   it('traduz agentes e ferramentas, sem mostrar nome técnico', () => {
@@ -16,8 +17,23 @@ describe('etapas do Lume trabalhando: português simples, vindas de eventos reai
     }
   });
 
-  it('ignora o que não diz nada à dona: clique do botão, texto do modelo, chamada ao provedor, fim do turno', () => {
-    expect(textoDoPasso(chamada('botao_aprovar', {}, 'dono'))).toBeNull();
+  it('o texto da etapa vem do dado da ação, não de uma frase fixa', () => {
+    expect(textoDoPasso(chamada('enviar_proposta', { credor: 'Enel', oferta: 'R$ 1.200,00 à vista' }))?.texto).toBe('Enviando a proposta a Enel (simulado): R$ 1.200,00 à vista');
+    expect(sp(textoDoPasso(resultado('conferir_limite', 'guardiao', { limite: 300000, piorMes: 120000, cabe: true }))?.texto)).toBe('Conferindo o limite: pior mês R$ 1.200,00 de R$ 3.000,00');
+    expect(passosDoEvento(resultado('conectar_open_finance', 'maestro', { contas: 3, dividas: 2, caixaLivre: 375000, limite: 300000 })).map((x) => sp(x.texto))).toEqual([
+      'Lendo 3 contas e 2 dívidas',
+      'Calculando o caixa livre (R$ 3.750,00) e o limite do mês (R$ 3.000,00)',
+    ]);
+    expect(textoDoPasso(resultado('separar_por_parceiro', 'maestro', { negocioPelaSerasa: ['a', 'b'], vocePagaDireto: ['c'] }))?.texto).toBe('Separando: 2 negociam pela Serasa, 1 você paga direto');
+    expect(textoDoPasso(resultado('buscar_respostas', 'maestro', { credor: 'Enel', decisao: 'aceita' }))?.texto).toBe('Enel respondeu: aceitou');
+    expect(textoDoPasso(resultado('cancelar_proposta', 'maestro', { credor: 'Banco' }))?.texto).toBe('Avisando Banco do cancelamento (simulado)');
+    expect(sp(textoDoPasso(resultado('liberar_limite', 'maestro', { liberado: 120000 }))?.texto)).toBe('Liberando R$ 1.200,00 do limite do mês');
+    expect(textoDoPasso(chamada('botao_objetivo', { objetivo: 'menos_credores' }, 'dono'))?.texto).toMatch(/^Montando o plano para "/);
+  });
+
+  it('o clique do botão vira uma etapa em português; texto do modelo, chamada ao provedor e fim do turno não', () => {
+    expect(textoDoPasso(chamada('botao_aprovar', {}, 'dono'))?.texto).toBe('Preparando o envio das propostas');
+    expect(textoDoPasso(chamada('botao_que_nao_existe', {}, 'dono'))).toBeNull();
     expect(textoDoPasso({ tipo: 'text', agente: 'maestro', texto: 'oi' })).toBeNull();
     expect(textoDoPasso({ tipo: 'llm', agente: 'maestro', provedor: 'groq', modelo: 'x', trocou: [] })).toBeNull();
     expect(textoDoPasso(resultado('enviar_proposta'))).toBeNull();
@@ -51,12 +67,6 @@ describe('etapas do Lume trabalhando: português simples, vindas de eventos reai
     expect(proximoPasso(a.passos, { tipo: 'text', agente: 'maestro', texto: 'x' }).novo).toBe(false);
     expect(ATRASO_DO_PASSO_MS).toBe(2000);
     expect(MAX_PASSOS_COM_ATRASO).toBeGreaterThan(0);
-  });
-
-  it('o "..." dura mais para texto longo, mas nunca passa de pouco mais de um segundo', () => {
-    expect(duracaoDigitando('Oi')).toBeLessThan(duracaoDigitando('a'.repeat(300)));
-    expect(duracaoDigitando('a'.repeat(5000))).toBeLessThanOrEqual(1100);
-    expect(duracaoDigitando('')).toBeGreaterThanOrEqual(400);
   });
 
   it('nenhum texto usa travessão', () => {

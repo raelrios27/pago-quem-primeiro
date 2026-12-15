@@ -100,6 +100,15 @@ Acrescentar: modelo de taxa em fases e a hipótese do percentual; credor com por
 - Documento de produto: acrescentar o pós-envio (3 passos que mudam com o momento: ver respostas, mudar proposta, o que está comprometido; depois fechar e pagar). Quem está fora da Serasa não recebe proposta e continua visível como "você paga direto".
 - Roteiro da demo: enviar, mostrar "Aguardando resposta", tocar em "Ver se alguém respondeu", mostrar o comprometido, fechar e passar pela ida à conta digital Serasa (simulada). Ensaiar com cronômetro: o envio leva uns 10 s por causa dos passos.
 
+## Ajustes de 15/12 às 20:31 (passo a passo contextual, singular, Ver acordos e cancelar, mês que recomeça): vale para slides 4, 5, 6, 7, documento de produto, roteiro da demo e registro de IA
+
+- Slide 4 (a solução) e prints: o passo a passo agora mostra o dado de cada ação ("Conferindo o limite: pior mês R$ 3.000,00 de R$ 3.000,00", "Enviando a proposta a Enel (simulado): R$ 1.200,00 à vista"); não há mais o "..." antes das respostas. Refazer os prints só na versão final. Depois do envio os passos são: ver se alguém respondeu, ver acordos, o que está comprometido.
+- Slide 5 (como foi construído): o texto de cada etapa vem do evento real do servidor, montado por código, sem gastar o modelo.
+- Slide 6 (hipótese, métrica, aprendizados): acrescentar ao funil o cancelamento (enviou, viu respostas, cancelou, fechou, pagou) como sinal de que a proposta não servia; medir quantos cancelam depois de ver as respostas.
+- Slide 7 (escala e riscos): cancelar tem efeito no credor, então em produção precisa de cancelamento idempotente na fila do parceiro e de aviso ao credor; hoje é simulado.
+- Documento de produto: trocar "mudar proposta" por "ver acordos e cancelar um ou mais, com aviso ao credor"; "Avançar o mês" recomeça o processo (reconecta, refaz o caixa, mostra o que vence e reabre o levantamento) sem apagar a conversa; "limpar o chat" zera tudo.
+- Roteiro da demo: depois de enviar, tocar em "Ver acordos", marcar uma proposta, cancelar e mostrar o aviso ao credor e o limite devolvido; depois seguir com a outra, fechar, pagar e avançar o mês para mostrar o recomeço.
+
 ## Antes de entregar (lembrete)
 
 - Rodar os evals 4, 5 e 6 uma vez, no fim, na produção, e colar só o JSON. Atualizar `docs/EVALS.md` com o resultado.

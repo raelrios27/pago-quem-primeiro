@@ -158,7 +158,7 @@ Percorri no navegador, com o modelo real: caso da Dona Maria, plano em 3 cenári
 - M16. **Limites do valor.** À vista, no máximo o valor da dívida. Parcelado, no máximo o dobro da dívida (HIPÓTESE, só para pegar erro de digitação). Zero é barrado.
 - M17. **Oferta menor que a dívida agora é permitida, mas só quando é da dona.** `conferirOferta(..., { dona: true })` libera; o plano do agente continua sem desconto presumido (princípio "o agente nunca promete desconto"). As faixas do credor simulado não mudaram: nenhum aceita desconto, então uma oferta menor volta como contraproposta (a partir de 80% do total mínimo) ou recusa. Foi a leitura que fiz de "quanto oferece" (seção "Proposta e aprovação").
 - M18. **"Conferir" saiu da tela, a checagem ficou.** O limite é checado ao vivo no navegador, com o mesmo código puro do servidor (sem modelo), e o servidor continua barrando o que passa do limite (G1). O rótulo "aceite provável / será analisada" só existia nesse botão, então deixou de aparecer antes do envio (as faixas do credor também não vão para o navegador: o código novo está em `src/core/proposta.ts`, que não importa `negociacao.ts`). A ação `conferir_ajuste` continua no servidor e nos testes, mas a tela não a chama.
-- M19. **O mesmo editor serve para "Mandar outra proposta"** depois de uma contraproposta ou recusa, começando pela proposta anterior.
+- M19. (Substituída em 15/12 às 20:31, ver T5: saiu da tela.) **O mesmo editor serve para "Mandar outra proposta"** depois de uma contraproposta ou recusa, começando pela proposta anterior.
 - M20. **Texto que a dona "diz" ao enviar** mudou para `Mando as propostas "Prazo primeiro" com os valores que escolhi` (ou sem a segunda parte, se ela não mudou nada).
 
 ## O. Números com seta, e-mail, fotos e origem de cada conta (15/12, 14:17, branch `jornada-15dez`): o que eu decidi sozinho e você revisa
@@ -228,9 +228,23 @@ Percorri no navegador, com o modelo real: caso da Dona Maria, plano em 3 cenári
 ## S. Passo a passo, textos em blocos e pós-envio (15/12, 20:25, branch `jornada-15dez`): o que eu decidi sozinho e você revisa
 
 - S1. **Passo a passo agêntico no lugar do orbe.** Linha do tempo com check nas etapas feitas e aro girando na de agora, cada etapa 2 s depois da anterior (`ATRASO_DO_PASSO_MS`), só as 5 primeiras esperam (`MAX_PASSOS_COM_ATRASO`). O atraso é ritmo de leitura, as etapas são reais. A resposta só entra depois da última etapa ficar 2 s na tela. HIPÓTESE: 2 s e 5 etapas valem com a latência real dos modelos; se a ação for rápida, o dono espera até uns 10 s sem necessidade.
-- S2. **Bolinhas "..." antes de toda resposta**, de 0,5 a 1,1 s conforme o tamanho do texto (`duracaoDigitando`). Não aparecem no lugar do passo a passo, só depois dele.
+- S2. (Substituída em 15/12 às 20:31, ver T1: as bolinhas saíram.) **Bolinhas "..." antes de toda resposta**, de 0,5 a 1,1 s conforme o tamanho do texto (`duracaoDigitando`). Não aparecem no lugar do passo a passo, só depois dele.
 - S3. **Saldo de exemplo trocado.** Eram R$ 3.450, R$ 1.200 e R$ 650 (R$ 5.300), parecidos com os R$ 5.200 da dívida; agora R$ 4.280, R$ 1.640 e R$ 390 (R$ 6.310). É dado sintético meu. A conta do caixa livre não mudou.
 - S4. **Resposta do credor guardada até a pessoa perguntar.** O sistema já calcula a decisão simulada ao enviar, mas só a mostra quando a pessoa toca em "Ver se alguém respondeu" (`PropostaVisivel.respondida`). Em produção isso seria um aviso quando o credor responde; aqui é um recurso de apresentação. Estado antigo, sem o campo, conta como já respondido.
 - S5. **O que está comprometido** soma, pelo mesmo cálculo do Guardião, as propostas enviadas (aguardando, aceitas ou em contraproposta, com o valor da contraproposta) e o que a pessoa paga direto, e mostra o pior mês contra o limite. Recusada não conta. Os pagamentos diretos ficam guardados em `negociacao.diretos` no momento do envio.
 - S6. **Ida à conta digital Serasa é simulada**, sem link para o site real, pela regra de identidade do protótipo.
 - S7. **Não conferido:** os textos novos com o modelo real (o Redator escreve as cartas, o resto é código) e o passo a passo com a latência real.
+
+## T. Cancelar, Ver acordos, recomeço do mês e passo a passo contextual (15/12, 20:31 a 21:00, branch `jornada-15dez`): o que eu decidi sozinho e você revisa
+
+- T1. **As bolinhas "..." saíram.** Eram redundantes com o passo a passo. Pedidos sem etapa nenhuma mostram a resposta direto.
+- T2. **Passo a passo com o dado real.** O texto de cada etapa é montado por código a partir do evento do servidor (`passosDoEvento` em `src/agent/passos.ts`). Não pedi ao modelo para escrever as etapas: custaria cota e latência e poderia inventar etapa que não houve. HIPÓTESE: o ritmo de 2 s por etapa continua bom com 5 a 6 etapas (o envio das propostas leva uns 10 s).
+- T3. **Nomes aguardam a escolha do dono.** Lume e "Não parar o negócio" seguem como estão até ele decidir.
+- T4. **Singular quando há uma proposta só**, no botão do plano, no balão do chat, no rótulo do pedido por texto e no texto do envio.
+- T5. **Sem edição depois de enviar.** "Mudar uma proposta", o editor de nova proposta no cartão e a ação `abrir_propostas` saíram. A ação `nova_proposta` ficou só no servidor e no chat.
+- T6. **"Acordos" = propostas em negociação + acordos que esperam a primeira entrada.** Cancelável: proposta não cancelada e não recusada (depois de vista), e acordo sem pagamento. Não cancelável por aqui: acordo com entrada ou parcela já paga (derrubar um acordo em andamento é o "não paguei", que já existia).
+- T7. **O que cancelar libera do limite.** A primeira saída de caixa da oferta retirada (entrada, ou a primeira parcela se não há entrada), na conta do mês corrente. É uma aproximação: não mexe nos meses seguintes, onde o pior mês pode ter sido outro. O limite real vem sempre do Guardião a cada nova ação.
+- T8. **Impacto no credor (simulado).** O credor recebe o aviso (evento), a proposta fica `cancelada` e ele não pode mais responder. Em produção seria um cancelamento na fila do parceiro, com a mesma regra de idempotência do envio.
+- T9. **Cancelar tudo desfaz a negociação.** O plano é refeito só com código, os valores "você paga direto" voltam ao plano e o cartão do plano reaparece.
+- T10. **Recomeço do mês.** O saldo das contas do Open Finance simulado não muda de um mês para o outro (é dado sintético fixo); o que muda é o caixa livre (parcelas dos acordos), o que vence, as dívidas em aberto e as contas recorrentes. O plano do mês 2 em diante sai só do código.
+- T11. **Reinício por texto.** Só frases curtas e claras; qualquer outra frase vai para o chat normal.

@@ -51,10 +51,11 @@ export const AcaoSchema = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('voltar_ao_plano') }),
   // Pagamento simulado: fechar os acordos aceitos, marcar cada pagamento e avançar o mês.
   z.object({ tipo: z.literal('fechar_acordos') }),
-  // Depois do envio: ver as respostas dos credores (chegam depois), ver o que está comprometido, e abrir o editor de proposta (só abre uma tela aqui no aparelho).
+  // Depois do envio: ver as respostas dos credores (chegam depois), ver o que está comprometido, ver os acordos e cancelar um ou mais.
   z.object({ tipo: z.literal('ver_respostas') }),
   z.object({ tipo: z.literal('ver_comprometido') }),
-  z.object({ tipo: z.literal('abrir_propostas') }),
+  z.object({ tipo: z.literal('ver_acordos') }),
+  z.object({ tipo: z.literal('cancelar'), dividaIds: z.array(z.string().min(1).max(80)).min(1).max(30) }),
   z.object({
     tipo: z.literal('pagamento'),
     dividaId: z.string().min(1).max(80),
@@ -265,20 +266,31 @@ async function atualizarSugestoes(ctx: CtxAgente, estado: EstadoCaso): Promise<s
   return ` Atualizei as sugestões com o novo caixa: o limite do mês agora é ${formatarBRL(pr.limite)}.`;
 }
 
+// Propostas que ainda estão de pé: a cancelada saiu da negociação.
+const propostasAtivas = (estado: EstadoCaso): PropostaVisivel[] => (estado.negociacao?.propostas ?? []).filter((p) => p.estado !== 'cancelada');
+
+// O que ainda dá para cancelar: proposta não cancelada e não recusada (depois de vista), e acordo que espera a entrada. Acordo com pagamento feito não.
+function cancelaveis(estado: EstadoCaso): { dividaId: string; credor: string; tipo: 'proposta' | 'acordo' }[] {
+  return [
+    ...propostasAtivas(estado).filter((p) => !(p.respondida && p.estado === 'recusada')).map((p) => ({ dividaId: p.dividaId, credor: p.credor, tipo: 'proposta' as const })),
+    ...estado.acordos.filter((a) => a.situacao === 'aguardando_pagamento').map((a) => ({ dividaId: a.dividaId, credor: a.credor, tipo: 'acordo' as const })),
+  ];
+}
+
 // Depois de mandar as propostas: no máximo 3 passos, que mudam conforme o momento (respostas ainda não vistas, contraproposta em aberto, tudo decidido).
 function botoesPosEnvio(estado: EstadoCaso): BotaoSugerido[] {
-  const props = estado.negociacao?.propostas ?? [];
+  const props = propostasAtivas(estado);
   if (props.length === 0) return [];
   const faltaVer = props.some((p) => !p.respondida);
   const contra = props.some((p) => p.respondida && p.estado === 'contraproposta');
   const aceitas = props.some((p) => p.respondida && p.estado === 'aceita');
-  const podeMudar = props.some((p) => !p.respondida || p.estado !== 'aceita');
-  const mudar: BotaoSugerido = { rotulo: 'Mudar uma proposta', acao: { tipo: 'abrir_propostas' } };
+  const acordos: BotaoSugerido = { rotulo: 'Ver acordos', acao: { tipo: 'ver_acordos' } };
   const comprometido: BotaoSugerido = { rotulo: 'O que está comprometido?', acao: { tipo: 'ver_comprometido' } };
-  if (faltaVer) return [{ rotulo: 'Ver se alguém respondeu', acao: { tipo: 'ver_respostas' } }, ...(podeMudar ? [mudar] : []), comprometido];
-  if (contra) return [comprometido, mudar];
-  if (aceitas) return [{ rotulo: 'Fechar os acordos e pagar', acao: { tipo: 'fechar_acordos' } }, ...(podeMudar ? [mudar] : [{ rotulo: 'Voltar ao plano', acao: { tipo: 'voltar_ao_plano' } } as BotaoSugerido]), comprometido];
-  return [mudar, comprometido, { rotulo: 'Voltar ao plano', acao: { tipo: 'voltar_ao_plano' } }];
+  if (faltaVer) return [{ rotulo: 'Ver se alguém respondeu', acao: { tipo: 'ver_respostas' } }, acordos, comprometido];
+  if (contra) return [acordos, comprometido];
+  if (aceitas) return [{ rotulo: 'Fechar os acordos e pagar', acao: { tipo: 'fechar_acordos' } }, acordos, comprometido];
+  // Ninguém aceitou e ninguém espera: não sobra proposta para cancelar, só voltar ao plano.
+  return [{ rotulo: 'Voltar ao plano', acao: { tipo: 'voltar_ao_plano' } }, comprometido];
 }
 
 const listaE = (l: string[]): string => (l.length <= 1 ? l.join('') : `${l.slice(0, -1).join(', ')} e ${l[l.length - 1]}`);
@@ -446,6 +458,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     const neg = estado.negociacao;
     const p = neg?.propostas.find((x) => x.dividaId === acao.dividaId);
     if (!neg || !p) throw new AcaoRecusada('Ainda não há proposta para este credor. Aprove um cenário para as propostas chegarem.');
+    if (p.estado === 'cancelada') throw new AcaoRecusada('A Dona Maria cancelou esta proposta. Não há mais o que responder.');
     p.respondida = true; // quem faz o papel do credor acaba de responder
     if (p.resposta.tipo === 'contrapoe' && p.estado !== 'contraproposta') throw new AcaoRecusada('A Dona Maria já respondeu a esta contraproposta. Para recomeçar, ela manda uma nova proposta.');
     const div = estado.dividas.find((x) => x.id === p.dividaId);
@@ -487,6 +500,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     if (!neg || idx < 0) throw new AcaoRecusada('Ainda não há proposta para este credor. Aprove um cenário primeiro.');
     const anterior = neg.propostas[idx]!;
     if (anterior.estado === 'aceita') throw new AcaoRecusada('Essa proposta já foi aceita. Para mudar, cancele e volte ao plano.');
+    if (anterior.estado === 'cancelada') throw new AcaoRecusada('Essa proposta foi cancelada. Para mandar outra, volte ao plano.');
     const div = estado.dividas.find((x) => x.id === anterior.dividaId);
     if (!div) throw new AcaoRecusada('A dívida não está mais no caso.');
     const daDona = acao.totalReais !== undefined;
@@ -642,7 +656,8 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     // O modelo escolhe prazo e piso a serviço do objetivo. Se os modelos estiverem fora do ar, o código monta o plano sozinho.
     let pr;
     try {
-      pr = await planejar(ctx, estado, { usarModelo: true });
+      // Do segundo mês em diante o plano sai só do código (sem gastar cota do modelo), como já era antes de "Avançar o mês" recomeçar o processo.
+      pr = await planejar(ctx, estado, { usarModelo: estado.onda === 1 });
     } catch (e) {
       if (!(e instanceof TodosFalharam)) throw e;
       trilha.emitir({ tipo: 'guard', regra: 'modelos', motivo: 'o Estrategista não respondeu: o código montou o plano sozinho, com os prazos padrão', acao: 'alerta' });
@@ -710,12 +725,15 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
   } else if (acao.tipo === 'ver_respostas') {
     const neg = estado.negociacao;
     if (!neg) throw new AcaoRecusada('Ainda não mandei nenhuma proposta. Depois de mandar, é aqui que você vê as respostas.');
-    const novas = neg.propostas.filter((x) => !x.respondida).length;
-    for (const x of neg.propostas) x.respondida = true;
+    const ativas = neg.propostas.filter((x) => x.estado !== 'cancelada');
+    const novas = ativas.filter((x) => !x.respondida).length;
+    for (const x of ativas) x.respondida = true;
     trilha.emitir({ tipo: 'tool_result', agente: 'credor', ferramenta: 'buscar_respostas', resultado: { chegaram: novas, simulado: true }, origem: 'simulada', ms: 0 });
-    const aceitas = neg.propostas.filter((x) => x.estado === 'aceita');
-    const contras = neg.propostas.filter((x) => x.estado === 'contraproposta');
-    const recusadas = neg.propostas.filter((x) => x.estado === 'recusada');
+    // Uma linha por credor que respondeu agora, para o passo a passo mostrar quem foi.
+    for (const x of ativas) trilha.emitir({ tipo: 'tool_result', agente: 'credor', ferramenta: 'buscar_respostas', resultado: { credor: x.credor, decisao: x.resposta.tipo === 'aceita' ? 'aceita' : x.resposta.tipo === 'contrapoe' ? 'contrapoe' : 'recusa', simulado: true }, origem: 'simulada', ms: 0 });
+    const aceitas = ativas.filter((x) => x.estado === 'aceita');
+    const contras = ativas.filter((x) => x.estado === 'contraproposta');
+    const recusadas = ativas.filter((x) => x.estado === 'recusada');
     const bloco = (titulo: string, l: PropostaVisivel[], linha: (x: PropostaVisivel) => string) => (l.length > 0 ? ['', `**${titulo}** (${l.length})`, ...l.map((x) => `• ${x.credor}: ${linha(x)}`)] : []);
     resposta = [
       novas === 0 ? '**Estas são as respostas que já chegaram**' : `**${novas === 1 ? 'Chegou 1 resposta' : `Chegaram ${novas} respostas`}** (simulado)`,
@@ -728,7 +746,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
         ? `• ${contras.length === 1 ? 'Decida a contraproposta' : 'Decida as contrapropostas'} de ${listaE(contras.map((x) => x.credor))} (aceitar ou recusar, no cartão abaixo).`
         : aceitas.length > 0
           ? '• Se estiver bom, feche os acordos e pague.'
-          : '• Ninguém aceitou. Mude uma proposta ou volte ao plano.',
+          : '• Ninguém aceitou. Volte ao plano para escolher outro caminho.',
       ...(recusadas.length > 0 && contras.length === 0 && aceitas.length > 0 ? ['• Quem recusou fica para depois, ou você manda outra proposta.'] : []),
     ].join('\n');
     botoes = botoesPosEnvio(estado);
@@ -738,6 +756,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     const lim = limiteDaOnda(estado);
     const itens: { nome: string; texto: string; estado: string; oferta: ReturnType<typeof paraOferta> }[] = [];
     for (const x of neg.propostas) {
+      if (x.estado === 'cancelada') continue; // cancelada já devolveu o limite
       if (x.respondida && x.estado === 'recusada') continue; // recusada não compromete nada
       const contra = x.respondida && x.estado === 'contraproposta' && x.resposta.contra ? x.resposta.contra : null;
       const o = contra ?? x.oferta;
@@ -745,6 +764,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     }
     for (const d of neg.diretos) itens.push({ nome: d.credor, texto: d.oferta.oferta, estado: 'você paga direto, reservado', oferta: paraOferta(d.dividaId, simples(d.oferta)) });
     const pior = Math.max(0, ...desembolsoPorMes(itens.map((x) => x.oferta)));
+    trilha.emitir({ tipo: 'tool_result', agente: 'maestro', ferramenta: 'somar_comprometido', resultado: { propostas: itens.length - neg.diretos.length, diretos: neg.diretos.length, piorMes: pior, limite: lim }, origem: 'codigo', ms: 0 });
     resposta = [
       `**Comprometido (limite de ${formatarBRL(lim)} por mês)**`,
       ...(itens.length > 0 ? itens.map((x) => `• ${x.nome}: ${x.texto} (${x.estado})`) : ['• Nada: todos recusaram.']),
@@ -753,8 +773,81 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       'Só vira acordo quando o credor aceita e você fecha.',
     ].join('\n');
     botoes = botoesPosEnvio(estado);
-  } else if (acao.tipo === 'abrir_propostas') {
-    throw new AcaoRecusada('Esse botão abre uma tela no seu aparelho. Ele não é uma ação do servidor.');
+  } else if (acao.tipo === 'ver_acordos') {
+    const itens = cancelaveis(estado);
+    const fechados = estado.acordos.filter((a) => a.situacao === 'em_dia' || a.situacao === 'quitado').length;
+    const prop = propostasAtivas(estado).length;
+    if (prop === 0 && estado.acordos.length === 0) throw new AcaoRecusada('Ainda não há propostas nem acordos. Quando você mandar as propostas, é aqui que vê e cancela.');
+    trilha.emitir({ tipo: 'tool_result', agente: 'maestro', ferramenta: 'listar_acordos', resultado: { propostas: prop, aguardandoPagamento: estado.acordos.filter((a) => a.situacao === 'aguardando_pagamento').length, emDia: fechados }, origem: 'codigo', ms: 0 });
+    resposta = [
+      '**Seus acordos e propostas**',
+      ...(prop > 0 ? [`• ${prop} ${prop === 1 ? 'proposta' : 'propostas'} com os credores.`] : []),
+      ...(estado.acordos.some((a) => a.situacao === 'aguardando_pagamento') ? [`• ${estado.acordos.filter((a) => a.situacao === 'aguardando_pagamento').length} aguardando o primeiro pagamento.`] : []),
+      ...(fechados > 0 ? [`• ${fechados} já com pagamento feito (não dá para cancelar por aqui).`] : []),
+      '',
+      itens.length > 0 ? '**Para cancelar**\n• Marque no cartão abaixo. Eu aviso o credor (simulado) e o valor volta para o seu limite.' : '**Nada a cancelar agora.**',
+    ].join('\n');
+    botoes = botoesPosEnvio(estado);
+  } else if (acao.tipo === 'cancelar') {
+    const neg = estado.negociacao;
+    const pode = cancelaveis(estado);
+    const alvos: { dividaId: string; credor: string; tipo: 'proposta' | 'acordo' }[] = [];
+    for (const id of new Set(acao.dividaIds)) {
+      const ok = pode.find((x) => x.dividaId === id);
+      if (ok) {
+        alvos.push(ok);
+        continue;
+      }
+      const a = estado.acordos.find((x) => x.dividaId === id && x.situacao !== 'derrubado');
+      if (a) throw new AcaoRecusada(`${a.credor} já tem pagamento feito. Esse acordo não se cancela por aqui.`);
+      const p = neg?.propostas.find((x) => x.dividaId === id);
+      if (p?.estado === 'cancelada') throw new AcaoRecusada(`A proposta a ${p.credor} já foi cancelada.`);
+      if (p) throw new AcaoRecusada(`${p.credor} já recusou: não há o que cancelar.`);
+      throw new AcaoRecusada('Não achei essa proposta para cancelar.');
+    }
+    const nomes = alvos.map((x) => x.credor);
+    // O que sai do limite deste mês: a primeira saída de caixa de cada oferta retirada.
+    let liberado = 0;
+    for (const alvo of alvos) {
+      if (alvo.tipo === 'proposta') {
+        const p = neg!.propostas.find((x) => x.dividaId === alvo.dividaId)!;
+        const o = p.respondida && p.estado === 'contraproposta' && p.resposta.contra ? p.resposta.contra : p.oferta;
+        liberado += desembolsoPorMes([paraOferta(p.dividaId, simples(o))])[0] ?? 0;
+        p.estado = 'cancelada';
+        p.respondida = true;
+      } else {
+        const a = estado.acordos.find((x) => x.dividaId === alvo.dividaId && x.situacao === 'aguardando_pagamento')!;
+        if (!a.divida) throw new AcaoRecusada('Este acordo não guarda a dívida de origem: não dá para devolvê-la ao plano.');
+        liberado += a.entrada;
+        estado.dividas.push(structuredClone(a.divida));
+        estado.acordos = estado.acordos.filter((x) => x !== a);
+      }
+      trilha.emitir({ tipo: 'tool_result', agente: 'maestro', ferramenta: 'cancelar_proposta', resultado: { credor: alvo.credor, tipo: alvo.tipo, simulado: true }, origem: 'simulada', ms: 0 });
+    }
+    if (liberado > 0) trilha.emitir({ tipo: 'tool_result', agente: 'guardiao', ferramenta: 'liberar_limite', resultado: { liberado }, origem: 'codigo', ms: 0 });
+    // Sem proposta de pé, a negociação acaba e o plano é refeito só com código (a dívida de um acordo cancelado volta para ele).
+    const acabou = !!neg && propostasAtivas(estado).every((p) => p.respondida && p.estado === 'recusada');
+    if (acabou) estado.negociacao = null;
+    let refeito = '';
+    if ((acabou || alvos.some((x) => x.tipo === 'acordo')) && estado.dividas.length > 0) {
+      const pr = await planejar(ctx, estado, { usarModelo: false });
+      estado.plano = pr.visivel;
+      trilha.emitir({ tipo: 'plan', plano: pr.visivel });
+      refeito = `${formatarBRL(pr.limite)}`;
+    }
+    const nAc = alvos.filter((x) => x.tipo === 'acordo').length;
+    const nPr = alvos.length - nAc;
+    const titulo = nAc === 0 ? (nPr === 1 ? 'Cancelei a proposta' : `Cancelei ${nPr} propostas`) : nPr === 0 ? (nAc === 1 ? 'Cancelei o acordo' : `Cancelei ${nAc} acordos`) : `Cancelei ${alvos.length} itens`;
+    resposta = [
+      `**${titulo} (simulado)**`,
+      `• Avisei ${listaE(nomes)} do cancelamento.`,
+      ...(nAc > 0 ? ['• O boleto simulado do acordo foi anulado e a dívida voltou para o plano.'] : []),
+      '',
+      '**O que muda**',
+      ...(liberado > 0 ? [`• Libera ${formatarBRL(liberado)} do limite deste mês.`] : []),
+      ...(acabou ? [`• Não sobrou proposta aberta: voltei ao plano${refeito ? ` (limite de ${refeito})` : ''}.`] : ['• As outras propostas continuam valendo.']),
+    ].join('\n');
+    botoes = acabou ? undefined : botoesPosEnvio(estado);
   } else if (acao.tipo === 'abrir_anexar' || acao.tipo === 'abrir_conta_manual') {
     throw new AcaoRecusada('Esse botão abre uma tela no seu aparelho. Ele não é uma ação do servidor.');
   } else if (acao.tipo === 'adicionar_conta') {
@@ -894,7 +987,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
   } else if (acao.tipo === 'fechar_levantamento') {
     if (!estado.caixa || estado.dividas.length === 0) throw new AcaoRecusada('Faltam dívidas ou caixa. Conecte as suas contas ou conte a situação na conversa.');
     if (estado.importacao) throw new AcaoRecusada('Antes, diga se eu adiciono as contas que achei.');
-    const cx = caixaLivre(estado.caixa);
+    const cx = caixaLivre(caixaDaOnda(estado.caixa, estado.acordos, estado.onda));
     const total = estado.dividas.reduce((t, x) => t + x.principal, 0);
     const pelaSerasa = estado.dividas.filter(ehParceiro);
     const foraDela = estado.dividas.filter((x) => !ehParceiro(x));
@@ -1108,15 +1201,11 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
         vencem.push(`${x.credor}: parcela ${k} de ${x.parcelas}, ${formatarBRL(x.valorParcela)}`);
       }
     }
-    let extra = '';
-    if (estado.dividas.length > 0) {
-      const pr = await planejar(ctx, estado, { usarModelo: false });
-      estado.plano = pr.visivel;
-      trilha.emitir({ tipo: 'plan', plano: pr.visivel });
-      extra = ` Montei o plano das dívidas que sobraram, com limite de ${formatarBRL(pr.limite)}.`;
-    }
+    // "Avançar o mês" recomeça o processo sem apagar a conversa: reconecta as contas, refaz o caixa do mês e oferece de novo o levantamento.
+    estado.plano = null;
+    estado.importacoesFeitas = [];
+    if (estado.retrato) estado.retrato.conectadoEm = (d.agora?.() ?? new Date()).toISOString();
     // Conta marcada como "se repete todo mês" e já negociada volta como conta a conferir (só o valor muda). Não entra sozinha.
-    let voltam = '';
     if (!estado.importacao) {
       const vistos = new Set<string>();
       const volta: ContaIncompleta[] = [];
@@ -1140,15 +1229,35 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       }
       if (volta.length > 0) {
         estado.importacao = { origem: 'recorrente', itens: [], ignorados: [], repetidas: [], duvidas: [], incompletas: volta.slice(0, 10), modo: 'regras', leitura: [] };
-        voltam = ` Contas que se repetem: ${volta.map((v) => `${v.credorNome} (mês passado, ${formatarBRL((v.ultimoValorReais ?? 0) * 100)})`).join(', ')}. Confira o valor deste mês.`;
-        botoes = botoesDeCompletar(estado);
       }
     }
     const doExtrato = [
-      extrato.baixadas.length > 0 ? ` Vi no seu extrato o pagamento de ${extrato.baixadas.map((x) => x.credorNome).join(', ')} e dei baixa.` : '',
-      ...extrato.diferentes.map((x) => ` Vi um pagamento de ${formatarBRL(x.linha.valor)} para ${x.divida.credorNome}, mas a dívida é de ${formatarBRL(x.divida.principal)}: não dei baixa. Confira com ele.`),
-    ].join('');
-    resposta = `Avancei para o mês ${estado.onda}. ${vencem.length > 0 ? `Vencem: ${vencem.join('; ')}. Marque cada uma como paga ou não paga.` : 'Nenhuma parcela vence neste mês.'}${doExtrato}${extra}${voltam}`;
+      ...extrato.baixadas.map((x) => `• Vi no seu extrato o pagamento de ${x.credorNome} e dei baixa.`),
+      ...extrato.diferentes.map((x) => `• Vi um pagamento de ${formatarBRL(x.linha.valor)} para ${x.divida.credorNome}, mas a dívida é de ${formatarBRL(x.divida.principal)}: não dei baixa. Confira com ele.`),
+    ];
+    const cxMes = caixaLivre(caixaDaOnda(estado.caixa!, estado.acordos, estado.onda));
+    const limMes = limite(cxMes);
+    const abertas = estado.dividas.reduce((t, x) => t + x.principal, 0);
+    trilha.emitir({ tipo: 'tool_result', agente: 'maestro', ferramenta: 'conectar_open_finance', resultado: { contas: estado.retrato?.contas.length ?? 0, dividas: estado.dividas.length, caixaLivre: cxMes, limite: limMes }, origem: 'simulada', ms: 0 });
+    const recorrentes = estado.importacao?.origem === 'recorrente' ? estado.importacao.incompletas : [];
+    const nDiv = estado.dividas.length;
+    resposta = [
+      `**Mês ${estado.onda}: recomecei com os números atualizados (simulado)**`,
+      ...(estado.retrato ? [`• Puxei de novo as suas contas: ${estado.retrato.contas.length} ${estado.retrato.contas.length === 1 ? 'conta' : 'contas'}, ${formatarBRL(totalDasContas(estado.retrato.contas))} de saldo.`] : []),
+      `• Caixa livre do mês: ${formatarBRL(cxMes)}, já com as parcelas dos acordos. Uso até ${formatarBRL(limMes)}.`,
+      '',
+      '**Vence este mês**',
+      ...(vencem.length > 0 ? [...vencem.map((v) => `• ${v}`), 'Marque cada uma como paga ou não paga no cartão abaixo.'] : ['• Nenhuma parcela.']),
+      '',
+      '**O que você ainda deve**',
+      nDiv > 0 ? `• ${nDiv} ${nDiv === 1 ? 'dívida em aberto' : 'dívidas em aberto'}: ${formatarBRL(abertas)}.` : '• Nada em aberto fora dos acordos.',
+      ...doExtrato,
+      ...(recorrentes.length > 0 ? ['', '**Contas que se repetem**', ...recorrentes.map((v) => `• ${v.credorNome}: no mês passado foi ${formatarBRL((v.ultimoValorReais ?? 0) * 100)}. Confira o valor deste mês.`)] : []),
+      '',
+      nDiv > 0 || recorrentes.length > 0 ? 'Falta alguma conta? Lance na mão, procure no e-mail ou anexe. Se já está tudo aí, é só continuar.' : 'Apareceu alguma conta nova? Lance na mão, procure no e-mail ou anexe.',
+    ].join('\n');
+    // Sem dívida em aberto não há o que "continuar": ficam só os caminhos de somar uma conta.
+    botoes = recorrentes.length > 0 ? botoesDeCompletar(estado) : nDiv > 0 ? botoesDoLevantamento(estado) : botoesDoLevantamento(estado).filter((b) => b.acao.tipo !== 'fechar_levantamento');
   }
 
   estado.historico = [...estado.historico, { papel: 'agente' as const, texto: resposta }].slice(-20);

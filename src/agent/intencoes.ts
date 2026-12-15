@@ -15,7 +15,7 @@ export const INTENCOES = [
   'definir_objetivo', 'editar_caixa', 'adicionar_receita', 'adicionar_conta', 'conectar', 'ler_email', 'ler_anexo',
   'confirmar_importacao', 'descartar_importacao', 'continuar_levantamento', 'convite', 'voltar_ao_plano', 'conferir_ajuste',
   'mandar_propostas', 'nova_proposta', 'responder_contraproposta', 'fechar_acordos', 'marcar_pagamento', 'avancar_mes',
-  'ver_respostas', 'ver_comprometido',
+  'ver_respostas', 'ver_comprometido', 'ver_acordos', 'cancelar_propostas',
 ] as const;
 export type Intencao = (typeof INTENCOES)[number];
 
@@ -29,6 +29,8 @@ export const PedidoDeAcaoSchema = z.object({
   campo: z.enum(['entradas', 'saidas_essenciais', 'parcelas_em_curso']).optional(),
   descricao: z.string().trim().max(120).optional(),
   credor: z.string().trim().max(80).optional(),
+  credores: z.array(z.string().trim().min(1).max(80)).max(10).optional(),
+  todas: z.boolean().optional(),
   valorReais: z.number().positive().max(10_000_000).optional(),
   vencimento: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   taxaMesPct: z.number().min(0).max(100).optional(),
@@ -126,12 +128,16 @@ export function resolverPedido(estado: EstadoCaso, p: PedidoDeAcao): Resolvido {
         if (ajustes.length === 0) return falta('qual credor, a entrada e as parcelas a conferir');
         return { ok: true, acao: { tipo: 'conferir_ajuste', cenario, ajustes }, confirmar: false, descricao: 'Conferir o ajuste (nada é enviado)', rotulo: 'Conferir' };
       }
+      // Uma proposta só (um credor da Serasa entra no cenário): tudo no singular.
+      const cen = estado.plano.cenarios.find((c) => c.id === cenario);
+      const nParceiros = cen ? cen.entram.filter((o) => { const dv = estado.dividas.find((x) => x.id === o.dividaId); return !dv || ehParceiro(dv); }).length : 0;
+      const uma = nParceiros === 1 ? 'a proposta' : 'as propostas';
       return {
         ok: true,
         acao: { tipo: 'aprovar', cenario, ...(ajustes.length > 0 ? { ajustes } : {}) },
         confirmar: true,
-        descricao: `Mandar as propostas do cenário "${NOME_CENARIO[cenario]}"${quais.length > 0 ? ` com o seu ajuste (${quais.join('; ')})` : ''}`,
-        rotulo: ajustes.length > 0 ? `Mandar as propostas "${NOME_CENARIO[cenario]}" com o meu ajuste` : `Mandar as propostas "${NOME_CENARIO[cenario]}"`,
+        descricao: `Mandar ${uma} do cenário "${NOME_CENARIO[cenario]}"${quais.length > 0 ? ` com o seu ajuste (${quais.join('; ')})` : ''}`,
+        rotulo: ajustes.length > 0 ? `Mandar ${uma} "${NOME_CENARIO[cenario]}" com o meu ajuste` : `Mandar ${uma} "${NOME_CENARIO[cenario]}"`,
       };
     }
     case 'nova_proposta': {
@@ -164,6 +170,36 @@ export function resolverPedido(estado: EstadoCaso, p: PedidoDeAcao): Resolvido {
       return { ok: true, acao: { tipo: 'ver_respostas' }, confirmar: false, descricao: 'Ver se algum credor respondeu', rotulo: 'Ver se alguém respondeu' };
     case 'ver_comprometido':
       return { ok: true, acao: { tipo: 'ver_comprometido' }, confirmar: false, descricao: 'Ver o que está comprometido no mês', rotulo: 'O que está comprometido?' };
+    case 'ver_acordos':
+      return { ok: true, acao: { tipo: 'ver_acordos' }, confirmar: false, descricao: 'Ver as propostas e os acordos', rotulo: 'Ver acordos' };
+    case 'cancelar_propostas': {
+      // Só o que ainda dá para cancelar: proposta de pé e acordo que espera o primeiro pagamento.
+      const neg = estado.negociacao?.propostas ?? [];
+      const pode = [
+        ...neg.filter((x) => x.estado !== 'cancelada' && !(x.respondida && x.estado === 'recusada')).map((x) => ({ dividaId: x.dividaId, credor: x.credor, tipo: 'proposta' as const })),
+        ...estado.acordos.filter((x) => x.situacao === 'aguardando_pagamento').map((x) => ({ dividaId: x.dividaId, credor: x.credor, tipo: 'acordo' as const })),
+      ];
+      if (pode.length === 0) return { ok: false, erro: 'não há proposta nem acordo que dê para cancelar agora' };
+      const nomes = [...(p.credores ?? []), ...(p.credor ? [p.credor] : [])];
+      let alvos = pode;
+      if (nomes.length > 0) {
+        alvos = [];
+        for (const nome of nomes) {
+          const n = norm(nome);
+          const achados = pode.filter((x) => mesmoCredor(x.credor, nome) || norm(x.credor).includes(n) || n.includes(norm(x.credor)));
+          if (achados.length === 0) return { ok: false, erro: `não há proposta ou acordo cancelável com "${nome}". Dá para cancelar: ${pode.map((x) => x.credor).join(', ')}` };
+          if (achados.length > 1) return { ok: false, erro: `há mais de um com "${nome}" (${achados.map((x) => x.credor).join(', ')}): pergunte qual com perguntar_dono` };
+          if (!alvos.some((x) => x.dividaId === achados[0]!.dividaId)) alvos.push(achados[0]!);
+        }
+      } else if (!p.todas && pode.length > 1) {
+        return falta('qual proposta cancelar (ou se são todas)');
+      }
+      const nProp = alvos.filter((x) => x.tipo === 'proposta').length;
+      const nAc = alvos.length - nProp;
+      const quais = alvos.map((x) => x.credor).join(', ');
+      const rotulo = nAc === 0 ? (alvos.length === 1 ? 'Cancelar a proposta' : 'Cancelar as propostas') : nProp === 0 ? (alvos.length === 1 ? 'Cancelar o acordo' : 'Cancelar os acordos') : 'Cancelar o que marquei';
+      return { ok: true, acao: { tipo: 'cancelar', dividaIds: alvos.map((x) => x.dividaId) }, confirmar: true, descricao: `${rotulo} (${quais}) e avisar o credor`, rotulo: `${rotulo}: ${quais}` };
+    }
     case 'fechar_acordos':
       return { ok: true, acao: { tipo: 'fechar_acordos' }, confirmar: true, descricao: 'Fechar os acordos aceitos e ir para os pagamentos', rotulo: 'Fechar os acordos e pagar' };
     case 'marcar_pagamento': {

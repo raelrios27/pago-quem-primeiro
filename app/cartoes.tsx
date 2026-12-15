@@ -12,7 +12,7 @@ import { descreverOferta } from '../src/core/resumo';
 import type { Oferta } from '../src/core/types';
 import { ROTULO_ESTADO, type AjusteEnvio, type OpcoesPagamento } from './paineis';
 import { OrigemMini } from './origem';
-import { EditorDaProposta, NovaPropostaDaDona, comoOferta, textoDaOferta } from './proposta';
+import { EditorDaProposta, comoOferta, textoDaOferta } from './proposta';
 import { valoresDosNumeros } from './ui';
 import { NOME_CENARIO, OBJETIVOS, brl, maiuscula, type Caso, type CenarioId } from './util';
 
@@ -69,7 +69,7 @@ export function CartoesSugestoes({
   caso: Caso;
   e: EstadoCaso | null;
   ocupado: boolean;
-  aprovar: (id: CenarioId, nome: string, ajustes?: AjusteEnvio[]) => void;
+  aprovar: (id: CenarioId, nome: string, ajustes?: AjusteEnvio[], unica?: boolean) => void;
   pedirObjetivo: (o: Objetivo) => void;
   pagarDireto: (dividaId: string, nome: string) => void;
   convite: (dividaId: string, nome: string, ligado: boolean) => void;
@@ -203,13 +203,16 @@ export function CartoesSugestoes({
               </>
             )}
             {esperamDe(c).length > 0 && <p className="nota">Fica para o mês seguinte: {esperamDe(c).map(maiuscula).join(', ')}.</p>}
-            {entramDe(c).some((o) => viaDe(o.dividaId)) && !(editando ?? '').startsWith(`${c.id}:`) && (
+            {entramDe(c).some((o) => viaDe(o.dividaId)) && !(editando ?? '').startsWith(`${c.id}:`) && (() => {
+              const nParceiros = entramDe(c).filter((o) => viaDe(o.dividaId)).length;
+              return (
               <div className="acoes">
-                <button type="button" className={rec ? 'primario' : 'opcao'} disabled={ocupado || enviadas} onClick={() => aprovar(c.id, NOME_CENARIO[c.id], ajustesDe(c))}>
-                  {enviadas ? 'Propostas enviadas' : 'Mandar as propostas'}
+                <button type="button" className={rec ? 'primario' : 'opcao'} disabled={ocupado || enviadas} onClick={() => aprovar(c.id, NOME_CENARIO[c.id], ajustesDe(c), nParceiros === 1)}>
+                  {enviadas ? (nParceiros === 1 ? 'Proposta enviada' : 'Propostas enviadas') : nParceiros === 1 ? 'Mandar a proposta' : 'Mandar as propostas'}
                 </button>
               </div>
-            )}
+              );
+            })()}
             <details className="mais">
               <summary>Ver os números</summary>
               <p>Juros do mês seguinte sobre o que fica em aberto: {brl(c.jurosDoMes)}.</p>
@@ -237,7 +240,7 @@ export function CartoesSugestoes({
 }
 
 export function CartaoPropostas({
-  caso, e, ocupado, decidir, fechar, voltar, novaProposta, abrirEditor, comBotoes,
+  caso, e, ocupado, decidir, fechar, voltar, comBotoes,
 }: {
   e: EstadoCaso | null;
   caso: Caso;
@@ -245,33 +248,29 @@ export function CartaoPropostas({
   decidir: (p: PropostaVisivel, d: 'aceitar' | 'recusar') => void;
   fechar: () => void;
   voltar: () => void;
-  novaProposta: (p: PropostaVisivel, o: OfertaDaDona) => void;
-  abrirEditor: number; // sobe a cada clique em "Mudar uma proposta": abre o editor da primeira proposta que ainda dá para mudar
   comBotoes: boolean; // a última fala já traz os próximos passos: o cartão não repete
 }) {
   const props = caso.propostas;
-  const limite = valoresDosNumeros(e).limite;
   if (!props) return null;
   const diretos = e?.negociacao?.diretos ?? [];
-  const faltaVer = props.some((p) => !p.respondida);
-  const alvo = props.find((p) => !p.respondida || p.estado !== 'aceita')?.dividaId;
+  const ativas = props.filter((p) => p.estado !== 'cancelada');
+  const faltaVer = ativas.some((p) => !p.respondida);
   return (
     <section className="cartao-chat" aria-label="Propostas enviadas">
       <h3>Propostas enviadas (simulado)</h3>
       {props.map((p) => {
-        const div = e?.dividas.find((x) => x.id === p.dividaId);
-        const outras = props.filter((x) => x.estado === 'aceita' && x.dividaId !== p.dividaId).map((x) => comoOferta(x.dividaId, { entrada: x.oferta.entrada, parcelas: x.oferta.parcelas, valorParcela: x.oferta.valorParcela }));
         return (
-        <div key={p.dividaId} className="linha-proposta">
+        <div key={p.dividaId} className={`linha-proposta${p.estado === 'cancelada' ? ' cancelada' : ''}`}>
           <div className="topo-linha">
             <strong>{maiuscula(p.credor)}</strong>
             {p.respondida ? (
-              <span className={`chip ${p.estado === 'recusada' ? 'alerta' : p.estado === 'contraproposta' ? 'aviso' : 'ok'}`}>{ROTULO_ESTADO[p.estado]}</span>
+              <span className={`chip ${p.estado === 'recusada' ? 'alerta' : p.estado === 'contraproposta' ? 'aviso' : p.estado === 'cancelada' ? '' : 'ok'}`}>{ROTULO_ESTADO[p.estado]}</span>
             ) : (
               <span className="chip espera">Aguardando resposta</span>
             )}
           </div>
           <div className="nota">Você ofereceu: {p.oferta.oferta}</div>
+          {p.estado === 'cancelada' && <div className="nota">Cancelada por você. O credor foi avisado (simulado).</div>}
           {p.respondida && p.estado === 'contraproposta' && p.resposta.contra && (
             <>
               <div className="contra">Eles pedem: {p.resposta.contra.oferta}</div>
@@ -282,11 +281,10 @@ export function CartaoPropostas({
             </>
           )}
           <details className="mais">
-            <summary>{p.respondida ? 'Ver a conversa com o credor' : 'Ver o que enviei'}</summary>
+            <summary>{p.respondida && p.estado !== 'cancelada' ? 'Ver a conversa com o credor' : 'Ver o que enviei'}</summary>
             <p className="carta">{p.mensagem}</p>
-            {p.respondida && <p className="carta">{p.resposta.texto}</p>}
+            {p.respondida && p.estado !== 'cancelada' && <p className="carta">{p.resposta.texto}</p>}
           </details>
-          {(p.estado !== 'aceita' || !p.respondida) && div && limite !== null && <NovaPropostaDaDona p={p} principal={div.principal} outras={outras} limite={limite} ocupado={ocupado} enviar={novaProposta} abrir={abrirEditor > 0 && p.dividaId === alvo ? abrirEditor : 0} />}
         </div>
         );
       })}
@@ -308,7 +306,7 @@ export function CartaoPropostas({
       )}
       {!comBotoes && (
         <div className="acoes">
-          <button type="button" className="primario" disabled={ocupado || faltaVer || props.some((p) => p.estado === 'contraproposta') || !props.some((p) => p.estado === 'aceita')} onClick={fechar}>
+          <button type="button" className="primario" disabled={ocupado || faltaVer || ativas.some((p) => p.estado === 'contraproposta') || !ativas.some((p) => p.estado === 'aceita')} onClick={fechar}>
             Fechar os acordos e pagar
           </button>
           <button type="button" className="opcao suave" disabled={ocupado} onClick={voltar}>Voltar ao plano</button>
@@ -318,6 +316,107 @@ export function CartaoPropostas({
       {comBotoes && (
         <div className="acoes">
           <button type="button" className="link" disabled={ocupado} onClick={voltar}>Voltar ao plano</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// "Ver acordos": propostas e acordos que esperam o primeiro pagamento, com seleção para cancelar. Quem já pagou aparece, mas sem caixa de marcar.
+type LinhaDeAcordo = { id: string; credor: string; oferta: string; chip: string; tom: '' | 'ok' | 'aviso' | 'alerta' | 'espera'; tipo: 'proposta' | 'acordo' | null; nota?: string };
+
+export function linhasDeAcordos(e: EstadoCaso | null): LinhaDeAcordo[] {
+  const propostas: LinhaDeAcordo[] = (e?.negociacao?.propostas ?? []).map((p) => {
+    const vista = p.respondida;
+    const cancelavel = p.estado !== 'cancelada' && !(vista && p.estado === 'recusada');
+    return {
+      id: p.dividaId,
+      credor: p.credor,
+      oferta: p.oferta.oferta,
+      chip: !vista && p.estado !== 'cancelada' ? 'Aguardando resposta' : ROTULO_ESTADO[p.estado],
+      tom: !vista && p.estado !== 'cancelada' ? 'espera' : p.estado === 'aceita' ? 'ok' : p.estado === 'contraproposta' ? 'aviso' : p.estado === 'recusada' ? 'alerta' : '',
+      tipo: cancelavel ? 'proposta' : null,
+      ...(p.estado === 'cancelada' ? { nota: 'Cancelada por você. O credor foi avisado.' } : {}),
+    };
+  });
+  const acordos: LinhaDeAcordo[] = (e?.acordos ?? []).filter((a) => a.situacao !== 'derrubado').map((a) => ({
+    id: a.dividaId,
+    credor: a.credor,
+    oferta: a.entrada > 0 ? `entrada de ${brl(a.entrada)}${a.parcelas > 0 ? ` e ${a.parcelas}x de ${brl(a.valorParcela)}` : ' à vista'}` : `${a.parcelas}x de ${brl(a.valorParcela)}, sem entrada`,
+    chip: a.situacao === 'aguardando_pagamento' ? 'Falta pagar a entrada' : a.situacao === 'quitado' ? 'Quitado' : 'Em dia',
+    tom: a.situacao === 'aguardando_pagamento' ? 'aviso' : 'ok',
+    tipo: a.situacao === 'aguardando_pagamento' ? 'acordo' : null,
+    ...(a.situacao === 'aguardando_pagamento' ? {} : { nota: 'Já tem pagamento feito: não se cancela por aqui.' }),
+  }));
+  return [...propostas, ...acordos];
+}
+
+export const rotuloDeCancelar = (nProp: number, nAcordo: number): string => {
+  const n = nProp + nAcordo;
+  if (n === 0) return 'Marque o que quer cancelar';
+  if (nAcordo === 0) return n === 1 ? 'Cancelar proposta' : `Cancelar ${n} propostas`;
+  if (nProp === 0) return n === 1 ? 'Cancelar acordo' : `Cancelar ${n} acordos`;
+  return `Cancelar ${n} itens`;
+};
+
+export function CartaoAcordos({ e, ocupado, cancelar }: { e: EstadoCaso | null; ocupado: boolean; cancelar: (ids: string[], nomes: string[], rotulo: string) => void }) {
+  const linhas = linhasDeAcordos(e);
+  const [marcadas, setMarcadas] = useState<string[]>([]);
+  const [confirmando, setConfirmando] = useState(false);
+  if (linhas.length === 0) return null;
+  const marcadasL = linhas.filter((l) => l.tipo && marcadas.includes(l.id));
+  const nProp = marcadasL.filter((l) => l.tipo === 'proposta').length;
+  const nAc = marcadasL.filter((l) => l.tipo === 'acordo').length;
+  const nomes = marcadasL.map((l) => maiuscula(l.credor));
+  const alguma = linhas.some((l) => l.tipo);
+  const alternar = (id: string) => {
+    setConfirmando(false);
+    setMarcadas((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
+  };
+  return (
+    <section className="cartao-chat" aria-label="Acordos e propostas">
+      <h3>Acordos e propostas (simulado)</h3>
+      {linhas.map((l) => (
+        <div key={`${l.tipo ?? 'x'}-${l.id}`} className={`linha-proposta${l.tom === '' && !l.tipo ? ' cancelada' : ''}`}>
+          {l.tipo ? (
+            <label className="marca">
+              <input type="checkbox" checked={marcadas.includes(l.id)} disabled={ocupado} onChange={() => alternar(l.id)} />
+              <span>
+                <strong>{maiuscula(l.credor)}</strong>
+                <span className="nota">{l.oferta}</span>
+              </span>
+              <span className={`chip ${l.tom}`}>{l.chip}</span>
+            </label>
+          ) : (
+            <>
+              <div className="topo-linha">
+                <strong>{maiuscula(l.credor)}</strong>
+                <span className={`chip ${l.tom}`}>{l.chip}</span>
+              </div>
+              <div className="nota">{l.oferta}</div>
+              {l.nota && <div className="nota">{l.nota}</div>}
+            </>
+          )}
+        </div>
+      ))}
+      {alguma && !confirmando && (
+        <div className="acoes">
+          <button type="button" className="opcao" disabled={ocupado || marcadasL.length === 0} onClick={() => setConfirmando(true)}>
+            {rotuloDeCancelar(nProp, nAc)}
+          </button>
+        </div>
+      )}
+      {confirmando && marcadasL.length > 0 && (
+        <div className="confirma" role="group" aria-label="Confirmar o cancelamento">
+          <p>
+            Vou avisar {nomes.join(', ')} do cancelamento (simulado). O valor volta para o seu limite{nAc > 0 ? ' e a dívida volta para o plano' : ''}.
+          </p>
+          <div className="acoes">
+            <button type="button" className="primario" disabled={ocupado} onClick={() => cancelar(marcadasL.map((l) => l.id), nomes, rotuloDeCancelar(nProp, nAc))}>
+              Sim, cancelar
+            </button>
+            <button type="button" className="link" disabled={ocupado} onClick={() => setConfirmando(false)}>Voltar</button>
+          </div>
         </div>
       )}
     </section>

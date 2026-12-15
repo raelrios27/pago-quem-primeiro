@@ -35,13 +35,3 @@ export function Trabalhando({ passos }: { passos: Passo[] }) {
     </section>
   );
 }
-
-// As três bolinhas de "estou escrevendo": antes de cada resposta do Lume. `atraso` evita um piscar quando a
-// primeira etapa chega logo em seguida.
-export function Digitando({ atraso = false }: { atraso?: boolean }) {
-  return (
-    <div className={`lume-digitando${atraso ? ' com-atraso' : ''}`} role="status" aria-label="O Lume está escrevendo">
-      <i /><i /><i />
-    </div>
-  );
-}

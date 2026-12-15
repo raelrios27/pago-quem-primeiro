@@ -371,7 +371,7 @@ export function PainelCobertura({ caso, ocupado, responder }: { caso: Caso; ocup
   );
 }
 
-export const ROTULO_ESTADO = { aceita: 'Aceita', contraproposta: 'Contraproposta', recusada: 'Recusada' } as const;
+export const ROTULO_ESTADO = { aceita: 'Aceita', contraproposta: 'Contraproposta', recusada: 'Recusada', cancelada: 'Cancelada' } as const;
 
 export function PainelCredor({ caso, e, ocupado, cadastrados, cadastrar, responder, confirmar, consultar }: { caso: Caso; consultar: (cnpj: string, rotulo: string) => void; e: EstadoCaso | null; ocupado: boolean; cadastrados: string[]; cadastrar: (id: string) => void; confirmar: (m: Movimento, recebeu: boolean) => void; responder: (nomeCredor: string, dividaId: string, decisao: 'aceitar' | 'contrapropor' | 'recusar', entradaReais?: number, parcelas?: number) => void }) {
   const props = caso.propostas;
@@ -417,7 +417,8 @@ export function PainelCredor({ caso, e, ocupado, cadastrados, cadastrar, respond
   const cadastrado = cadastrados.includes(p.dividaId);
   const total = p.oferta.entrada + p.oferta.parcelas * p.oferta.valorParcela;
   const sit = situacaoDoVencimento(div?.vencimento);
-  const travado = p.resposta.tipo === 'contrapoe' && p.estado !== 'contraproposta'; // a Dona Maria já respondeu à contraproposta
+  const cancelada = p.estado === 'cancelada'; // a Dona Maria retirou a proposta: o credor foi avisado e não há mais o que responder
+  const travado = cancelada || (p.resposta.tipo === 'contrapoe' && p.estado !== 'contraproposta'); // a Dona Maria já respondeu à contraproposta
   const en = numeroBR(entrada);
   const np = Number(parcelas);
   const contraOk = entrada.trim() !== '' && Number.isFinite(en) && en >= 0 && Number.isInteger(np) && np >= 0 && np <= 24;
@@ -477,7 +478,7 @@ export function PainelCredor({ caso, e, ocupado, cadastrados, cadastrar, respond
       <div className={`cenario ${p.estado === 'aceita' ? 'rec' : ''}`}>
         <h3>
           Proposta recebida
-          <span className={`etiqueta ${p.estado === 'recusada' ? 'alerta' : p.estado === 'contraproposta' ? 'aviso' : ''}`}>{ROTULO_ESTADO[p.estado]}</span>
+          <span className={`etiqueta ${p.estado === 'recusada' || cancelada ? 'alerta' : p.estado === 'contraproposta' ? 'aviso' : ''}`}>{cancelada ? 'Cancelada pela Dona Maria' : ROTULO_ESTADO[p.estado]}</span>
         </h3>
         <p>
           A Dona Maria propõe: <strong>{p.oferta.oferta}</strong>.
@@ -489,11 +490,14 @@ export function PainelCredor({ caso, e, ocupado, cadastrados, cadastrar, respond
           <summary>Mensagem que chegou ao credor</summary>
           <p className="carta">{p.mensagem}</p>
         </details>
-        <details open>
-          <summary>Resposta registrada</summary>
-          <p className="carta">{p.resposta.texto}</p>
-        </details>
-        {travado && <p className="nota">A Dona Maria já respondeu à contraproposta. Para recomeçar, ela manda uma nova proposta pelo chat.</p>}
+        {!cancelada && (
+          <details open>
+            <summary>Resposta registrada</summary>
+            <p className="carta">{p.resposta.texto}</p>
+          </details>
+        )}
+        {cancelada && <p className="nota">A Dona Maria cancelou esta proposta e você foi avisado (simulado). Não há mais o que responder.</p>}
+        {travado && !cancelada && <p className="nota">A Dona Maria já respondeu à contraproposta. Para recomeçar, ela manda uma nova proposta pelo chat.</p>}
         <div className="opcoes">
           <button className="primario" disabled={ocupado || !cadastrado || travado || p.estado === 'aceita'} onClick={() => responder(p.credor, p.dividaId, 'aceitar')}>
             Aceitar a proposta

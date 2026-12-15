@@ -5,8 +5,8 @@ import type { Evento } from '../src/agent/trilha';
 
 export type BotaoAgente = { rotulo: string; acao: Record<string, unknown> };
 export type Msg = { de: 'dono' | 'agente'; texto: string; opcoes?: string[]; botoes?: BotaoAgente[]; tom?: 'erro' | 'seguro'; cartao?: Cartao };
-export type Cartao = 'retrato' | 'importacao' | 'sugestoes' | 'propostas' | 'pagamentos';
-export const CARTAO_DA_ACAO: Record<string, Cartao> = { conectar: 'retrato', editar_caixa: 'retrato', adicionar_receita: 'retrato', cobertura: 'retrato', ler_email: 'importacao', ler_anexo: 'importacao', adicionar_conta: 'retrato', confirmar_importacao: 'retrato', objetivo: 'sugestoes', conferir_ajuste: 'sugestoes', voltar_ao_plano: 'sugestoes', aprovar: 'propostas', contraproposta: 'propostas', nova_proposta: 'propostas', credor_responde: 'propostas', ver_respostas: 'propostas', fechar_acordos: 'pagamentos', pagamento: 'pagamentos', avancar_mes: 'pagamentos', credor_confirma: 'pagamentos', simular_pagamento_direto: 'sugestoes', convite: 'sugestoes' };
+export type Cartao = 'retrato' | 'importacao' | 'sugestoes' | 'propostas' | 'pagamentos' | 'acordos' | 'recomeco';
+export const CARTAO_DA_ACAO: Record<string, Cartao> = { conectar: 'retrato', editar_caixa: 'retrato', adicionar_receita: 'retrato', cobertura: 'retrato', ler_email: 'importacao', ler_anexo: 'importacao', adicionar_conta: 'retrato', confirmar_importacao: 'retrato', objetivo: 'sugestoes', conferir_ajuste: 'sugestoes', voltar_ao_plano: 'sugestoes', aprovar: 'propostas', contraproposta: 'propostas', nova_proposta: 'propostas', credor_responde: 'propostas', ver_respostas: 'propostas', ver_acordos: 'acordos', cancelar: 'acordos', fechar_acordos: 'pagamentos', pagamento: 'pagamentos', avancar_mes: 'recomeco', credor_confirma: 'pagamentos', simular_pagamento_direto: 'sugestoes', convite: 'sugestoes' };
 export type Aba = 'retrato' | 'plano' | 'cobertura' | 'propostas' | 'credor' | 'pagamentos' | 'trilha';
 export const ABA_DA_ACAO: Record<string, Aba> = { conectar: 'retrato', editar_caixa: 'retrato', adicionar_receita: 'retrato', objetivo: 'plano', contraproposta: 'propostas', nova_proposta: 'propostas', credor_responde: 'propostas', credor_confirma: 'credor', consultar_cnpj: 'credor', pagamento: 'pagamentos' };
 export type Item = Evento | { tipo: 'turno'; n: number; texto: string };
@@ -81,3 +81,13 @@ export const curto = (v: unknown, n = 220) => {
   return s.length > n ? `${s.slice(0, n)}…` : s;
 };
 
+// Só frases curtas e claras: "limpar o nome" (dívida) nunca conta como pedido de reinício.
+const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+export function pedeReiniciar(texto: string): boolean {
+  const t = semAcento(texto);
+  if (t.length === 0 || t.length > 45 || /\bnome\b/.test(t)) return false;
+  const sozinho = /\b(reiniciar|reinicia|resetar|reseta|recomecar|recomeca)\b/.test(t);
+  const verbo = /\b(limpar|limpa|apagar|apaga|zerar|zera|comecar|comeca)\b/.test(t);
+  const objeto = /\b(chat|conversa|tudo|caso|zero|de novo)\b/.test(t);
+  return (sozinho && (objeto || t.split(' ').length <= 4)) || (verbo && objeto) || t === 'novo caso';
+}

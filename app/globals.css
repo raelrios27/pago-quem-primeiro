@@ -365,18 +365,11 @@ input, select, textarea { background: var(--papel); }
 .lume-linha .alerta .texto { color: var(--alerta); }
 .lume-demora { margin: 12px 0 0; font-size: 13px; color: var(--suave); animation: aparece 0.4s ease both; }
 .so-leitor { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-/* "..." antes da resposta */
-.lume-digitando { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; padding: 13px 15px; background: var(--papel); border: 1px solid var(--linha); border-radius: 18px 18px 18px 6px; animation: sobe 0.22s ease-out both; }
-.lume-digitando.com-atraso { animation: aparece 0.2s ease 0.35s both; }
-.lume-digitando i { display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--suave); opacity: 0.35; animation: ponto 1.2s ease-in-out infinite; }
-.lume-digitando i:nth-child(2) { animation-delay: 0.18s; }
-.lume-digitando i:nth-child(3) { animation-delay: 0.36s; }
 @keyframes gira { to { transform: rotate(360deg); } }
 @keyframes respira { 0%, 100% { opacity: 0.45; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1.1); } }
-@keyframes ponto { 0%, 60%, 100% { opacity: 0.35; transform: none; } 30% { opacity: 1; transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) {
-  .lume-passos-card, .lume-linha li, .lume-digitando, .lume-digitando.com-atraso { animation: none; }
-  .lume-cab .ponto, .lume-digitando i { animation: none; opacity: 0.8; }
+  .lume-passos-card, .lume-linha li { animation: none; }
+  .lume-cab .ponto { animation: none; opacity: 0.8; }
   .lume-linha .agora .marca { animation: none; border-color: var(--acento); }
 }
 
@@ -390,3 +383,11 @@ input, select, textarea { background: var(--papel); }
 .ida-serasa { margin-top: 8px; padding: 12px 14px; border-radius: 14px; background: var(--azul-claro); }
 .ida-serasa ul { margin: 6px 0 8px; padding-left: 1.1em; font-size: 14px; }
 .ida-serasa .nota { margin: 0 0 10px; }
+
+/* Ver acordos: seleção para cancelar */
+.linha-proposta.cancelada { opacity: 0.72; }
+.linha-proposta label.marca { width: 100%; }
+.linha-proposta label.marca > span:nth-of-type(1) { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.linha-proposta label.marca .chip { flex: none; align-self: flex-start; margin-top: 1px; }
+.confirma { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--aviso-claro); }
+.confirma p { margin: 0; font-size: 14px; line-height: 1.4; }

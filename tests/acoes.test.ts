@@ -9,7 +9,7 @@ import type { PedidoLLM } from '../src/agent/llm';
 import { Trilha } from '../src/agent/trilha';
 import { Proveniencia } from '../src/core/guardian';
 import { parcelaPrice } from '../src/core/interest';
-import { reais } from '../src/core/money';
+import { formatarBRL, reais } from '../src/core/money';
 import { caixaDaOnda, conferirOferta, decidirCredor } from '../src/core/negociacao';
 import { DividaSchema } from '../src/core/types';
 import { donaMaria } from '../src/fixtures/personas';
@@ -103,7 +103,7 @@ describe('fluxo de ações (aprovar, contraproposta, fechar acordos, avançar o 
     expect(r.resposta).toContain('respondem depois');
     expect(r.resposta).not.toMatch(/aceit|recus|contrap/i); // a resposta dos credores ainda não aparece
     expect(neg.propostas.every((p) => p.respondida === false)).toBe(true);
-    expect(r.botoes?.map((b) => b.rotulo)).toEqual(['Ver se alguém respondeu', 'Mudar uma proposta', 'O que está comprometido?']);
+    expect(r.botoes?.map((b) => b.rotulo)).toEqual(['Ver se alguém respondeu', 'Ver acordos', 'O que está comprometido?']);
     // fechar ou decidir antes de ver as respostas não pode
     await expect(rodar(r.estado, { tipo: 'fechar_acordos' })).rejects.toThrow(/respostas dos credores/);
     const v = await rodar(r.estado, { tipo: 'ver_respostas' });
@@ -135,11 +135,19 @@ describe('fluxo de ações (aprovar, contraproposta, fechar acordos, avançar o 
     expect(r3.estado.acordos.map((a) => a.credor)).toEqual(['Enel', 'Banco']);
     expect(r3.estado.dividas.map((d) => d.id)).toEqual(['joao']);
     expect(r3.estado.negociacao).toBeNull();
-    // mês 2: caixa livre = 9.000 - 4.500 - (750 + 755,05) = 2.994,95; limite = 80% = 2.395,96
-    expect(r3.plano!.caixaLivre).toBe(reais(9000) - reais(4500) - reais(750) - 75505);
-    expect(r3.plano!.limite).toBe(239596);
-    expect(r3.plano!.cenarios.find((c) => c.id === r3.plano!.recomendado)!.entram.map((o) => o.credor)).toEqual(['Mercadinho do Sr. João']);
-    expect(r3.eventos.some((x) => x.tipo === 'agent_start' && x.agente === 'estrategista')).toBe(false); // ondas seguintes não chamam o modelo
+    // mês 2: o processo recomeça (sem plano pronto), com o caixa do mês já descontando a parcela do acordo: 9.000 - 4.500 - (750 + 755,05) = 2.994,95; limite = 80% = 2.395,96
+    const sp = (t: string) => t.replace(/\u00a0/g, ' ');
+    expect(r3.plano).toBeNull();
+    expect(sp(r3.resposta)).toContain('Mês 2: recomecei com os números atualizados');
+    expect(sp(r3.resposta)).toContain(`Caixa livre do mês: ${sp(formatarBRL(reais(9000) - reais(4500) - reais(750) - 75505))}`);
+    expect(r3.botoes?.map((b) => b.rotulo)).toContain('Não preciso, pode continuar');
+    expect(r3.eventos.some((x) => x.tipo === 'agent_start' && x.agente === 'estrategista')).toBe(false); // recomeçar não chama o modelo
+    // seguindo como no começo: fecha o levantamento, escolhe o objetivo e o plano sai com o caixa do mês 2
+    const fl = await rodar(r3.estado, { tipo: 'fechar_levantamento' });
+    const o2 = await rodar(fl.estado, { tipo: 'objetivo', objetivo: 'evitar_corte' });
+    expect(o2.plano!.caixaLivre).toBe(reais(9000) - reais(4500) - reais(750) - 75505);
+    expect(o2.plano!.limite).toBe(239596);
+    expect(o2.plano!.cenarios.find((c) => c.id === o2.plano!.recomendado)!.entram.map((o) => o.credor)).toEqual(['Mercadinho do Sr. João']);
   });
 
   it('recusar a contraproposta deixa a dívida em aberto para a próxima onda', async () => {
