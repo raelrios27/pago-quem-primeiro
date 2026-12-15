@@ -1,0 +1,83 @@
+# Registro de decisões do dono
+
+Para uma sessão nova do assistente. Antes de propor qualquer coisa, procure aqui. Se uma proposta sua contrariar uma linha deste arquivo, pergunte ao dono antes. Onde há aspas, são as palavras do dono, copiadas da conversa. O restante é registro do assistente.
+
+Em 14/12/2026 o assistente perdeu duas definições já fechadas (a jornada do credor e o pagamento) e propôs alternativas como se estivessem em aberto. A causa foi não reler o que já existia antes de propor, e reescrever a SPEC sem comparar com a versão anterior. A regra daqui para frente: antes de propor, buscar em `docs/DECISOES.md`, `docs/SPEC.md` e no documento de storytelling. Ao reescrever um arquivo, rodar `git diff` contra a versão anterior e listar o que foi removido.
+
+## A. Decisões de produto e de desenho (valem)
+
+Fontes: documento de storytelling (Claude Docs, id no HANDOFF), slides, SPEC.
+
+- Dor escolhida: cobrança, lado devedor, para ME e EPP (não MEI). Foram avaliadas oito dores; esta ficou em primeiro nas notas do dono e do assistente (notas são INFERÊNCIA, julgamento). A análise está no arquivo `Analise_escolha_da_dor_Serasa_PME.md`, que o dono guarda.
+- Tese: o dono de ME ou EPP com várias dívidas trava na decisão de por onde começar (HIPÓTESE central, sem medição pública). O agente monta o plano dentro do caixa e propõe a cada credor, com aprovação do dono.
+- Posicionamento: "O agente orquestra o que a Serasa já tem (Limpa Nome, Recupera, Descomplica e Regularize). A única capacidade nova é a proposta iniciada pelo devedor", e ela roda sobre o Limpa Nome.
+- Quatro princípios: a recomendação considera só a situação financeira da PME; o agente não promete negociar nem conseguir desconto; toda recomendação é explicável, simulada e sujeita a aprovação humana; o dado individual do devedor não vai ao credor sem autorização.
+- Personas sintéticas: Dona Maria (confeitaria, ME, fio do pitch e da demo; luz com prazo duro em 28/12/2026; banco com cheque especial a 14% ao mês; fiado de R$ 800 do Sr. João), Marina (salão, ME de serviços) e Renata (oficina, EPP com prazo do Simples). Marina e Renata são perfis de estudo e de teste. Persona sintética ilustra, nunca prova a dor.
+- Três hipóteses de solução avaliadas: A Analista (3,80, escolhida), C Negociador (3,45), B Segunda opinião (3,20).
+- Regra de ouro: o código faz toda conta e decisão com dinheiro; o modelo só lê, escolhe prazo e piso de entrada, explica e redige.
+- Caixa livre = menor das três últimas entradas mensais, menos saídas essenciais, menos parcelas em curso. Só 80% é comprometível (HIPÓTESE). A soma das propostas abertas nunca passa do limite. Ondas de 30 dias, um mês por onda. Três cenários: prazo primeiro (padrão), menor custo total, menos credores. Ordem em camadas: prazo duro, custo de esperar, desempate. Se a camada 1 não cabe sozinha, o plano é impossível. Uma rodada por credor: a proposta e, no máximo, uma contraproposta.
+- Jornada do credor e preço em três fases: `docs/SPEC.md`, seção 12. O credor se cadastra na rede da Serasa; fase 1 sem comissão para credor novo; depois comissão descontada do que ele recebe. Risco de o credor cobrar por fora: seção 13.
+- Só dado sintético, público ou fictício. Tudo grátis (Gemini e Groq, sem crédito de API).
+
+## B. Definições do desenho que já foram perdidas uma vez (não perder de novo)
+
+Estão no storytelling, e as de pagamento estavam na SPEC original.
+
+Pagamento
+- O acordo fechado vira calendário de pagamento. A trilha registra o envio e o pagamento, ambos simulados.
+- Estados da proposta: enviada, aceita, aguardando pagamento, paga, recusada, expirada, retirada. Enviada, aceita e aguardando pagamento mantêm a reserva; recusada, expirada e retirada liberam.
+- Aceita e não paga até o prazo de pagamento: o acordo cai, a reserva é liberada e o agente avisa. O prazo de pagamento é um parâmetro, valor a definir (HIPÓTESE).
+- Credor da rede: o Pix vai para a conta verificada, e o favorecido é conferido contra o CNPJ original. Divergência bloqueia o pagamento. O link nunca traz o destino do pagamento. O link expira e vale só para aquele CNPJ. Aceitar os termos é livre, mas receber dinheiro exige cadastro verificado e pagamento pela plataforma. O dono confirma o favorecido no próprio banco.
+- Credor informal (Sr. João): a plataforma não fala com ele. O agente redige a mensagem, a dona manda pelo próprio WhatsApp e registra a resposta, que vira "Declarada". Ela paga do jeito dela e aperta "Paguei". O agente nunca move dinheiro.
+
+Proposta e aprovação
+- A proposta é da dona. O agente sugere, e ela muda três coisas: quanto oferece, em quantas parcelas e a partir de quando. O agente nunca promete desconto. A tela mostra só "aceite provável" ou "será analisada", sem os números da faixa do credor. Sem aprovação, nada sai.
+- Contraproposta fecha a proposta e volta à dona como oferta nova. Se ela recusa a contraproposta, a reserva é liberada e a dívida volta ao plano na onda seguinte.
+
+Cobertura (pergunta de completude)
+- Depois de puxar as fontes, o agente pergunta por categoria, com as respostas "tenho", "não tenho" e "não sei": banco digital pequeno, banco só PJ ou carteira; conta ou dívida no exterior (Nomad, Wise, Avenue); dívida no CPF do sócio usada na empresa; antecipação de recebíveis e maquininha; fornecedores e parceiros; impostos, folha e aluguel; fiado e combinado informal. Cada "tenho" abre o lançamento. Cada "não sei" vira lacuna marcada, e o plano mostra o aviso de plano sobre dados incompletos.
+- Nenhuma fonte enxerga todas as dívidas. Fontes, da mais para a menos confiável: Registrada (extrato, cartão e crédito pelo Open Finance, boletos pelo DDA, simulados no protótipo), Documentada (nota ou boleto enviado pelo dono), Declarada (lançamento do dono). Selos no storytelling: Registrada, Documentada, Declarada, Só falada.
+- Dívida com o governo: o dono quer que o agente "provoque" a pergunta, porque a dona pode esquecer ou nem saber. Se ela indica que tem, vai para as regras do edital da PGFN.
+
+Outras
+- Consulta periódica: o agente reconsulta as fontes antes de cada onda e de cada pagamento. No protótipo, avançar o tempo dispara uma nova consulta simulada.
+- Consentimento: na POC vem do cadastro no portal. Em produção, conta conectada e consentimento para esta finalidade (LGPD).
+- Dados de terceiro: do credor informal guarda-se só apelido, valor e data.
+- O dono marca se a dívida é crítica (corta insumo essencial), e ela sobe para a camada 1.
+
+## C. Decisões de 14/12/2026, em ordem
+
+20:54. Multilíngue. O dono propôs: "se formos gastar muito esforço pra fazer o multilingua agora, podemos focar só no português por enquanto e deixar eles como fase futura". Fechou com "Fecho, vamos seguir." Resultado: português é o escopo declarado; inglês e espanhol ficam no código como experimental, fora da demo e dos slides.
+
+21:37. Sobre quatro itens que o assistente sugeriu cortar: "1. Mantenho" (CNPJ). `regras_editais`: "Tendo a manter também na versão mínima". Cobertura: "Dá pra cortar e deixar pra versão futura, assumindo o tradeoff, o risco e como ele é mitigado" (revertido às 21:43). Integração de pagamento real e Asaas: "Não entendi onde entraria no nosso case" (Asaas cortado).
+
+21:43. Cobertura reinstalada: "Acho ruim, sugiro voltar com o agente... Isso impacta o core do negócio que é ele justamente não esquecer divida alguma e com base nisso, conseguir fazer propostas...". Dívida com o governo: "Talvez valesse um alerta pra ir pra essas regras se a Dona Maria indicasse que tem dívida com o governo, mas o agente precisa 'provocar' essa dúvida, pq ela pode esquecer ou nem saber que tem." Pergunta aberta do dono: "Se o credor aceitar a proposta da Dona Maria (preciso entender onde ele faria isso também), como e onde ela paga? e qual prazo e forma de pagamento?"
+
+21:51. Jornada do credor já definida: "O credor teria que se cadastrar no Serasa, inicialmente não cobrariamos um fee, mas depois descontariamos um fee do que ele recebesse... Por que você está me propondo outro caminho?" Risco: "o que impede do credor cobrar por fora pra não ser cobrado pelo Serasa? Isso é bem importante ter argumento, risco e o que fazer para mitigar (não necessariamente nessa entrega, afinal, ela será gratuita no início p/ que o credor venha para a Serasa)." Resposta registrada na SPEC, seção 13.
+
+21:53. O dono notou que o assistente começou a se perder e pediu para abrir uma janela nova.
+
+21:58 e 22:07. Meta de redução: "diminuir essas horas de trabalho em no minimo 4h, mas idealmente 6". Decisões sobre os itens propostos (a numeração é a da conversa):
+1. "De acordo." Cobertura só no estágio 1. Fora: boletos simulados e o cruzamento "é a mesma dívida?".
+2. "Discordo, mantenho." CNPJ fica.
+3. "Discordo que pagamento deva ser fora de escopo, deve ter algo que simule o aceite da proposta ou a contraproposta e algo que simule o pagamento do devedor." Pagamento simulado entra. O aceite e a contraproposta já existem (credor simulado, e o dono aceita ou recusa a contraproposta).
+4. "De acordo. A 'provocação' sobre dívidas do governo deve ser feita via item 1." Cobertura e `regras_editais` só com teste automático, sem nova rodada ao vivo; a provocação sobre dívida com o governo é parte da Cobertura.
+5. "Deixa isso pro final." O refino de qualidade do Maestro e do Estrategista fica para o fim, se sobrar tempo.
+6. "Discordo, é arteato [artefato] necessário." README completo.
+7. "Precisa ficar claro dentro do artefato que o desafio pede." Documento de produto reaproveitando o storytelling, mas autônomo e com os 8 itens numerados.
+8. Idem. Registro de IA como tabela, mas autônomo: ferramentas, prompts principais e correções do dono dentro dele.
+9. Idem. Visão de escala montada da SPEC, mas autônoma, com segurança, privacidade e LGPD, qualidade, custo, observabilidade e riscos.
+10. "Discordo, essa será minha base de treinamento." Roteiro falado completo dos slides 5 a 7.
+11. "Concordo." Prints no lugar de gravação de reserva.
+Regra do dono: "Mantenha o que você não concorda cortar. E, é imprescindível respeitar o que o case pede como artefato a ser enviado."
+
+22:14. Confirmações: "Si, estão certo" (leitura dos itens 5 e 7 a 9). "Pagamento versão B, já que custa só 30min a mais": pagamento com "simular pagamento" e "simular não pagamento". "E aprovo a dívida com a união ao vivo": sem persona nova. Instrução: "seja cirúrgico para que no chat novo eu consiga continuar como se toda a conversa tivesse sido iniciada por ele, é inadmissível você perder definições (como a questão do pagamento) como já aconteceu, ou seja, tome muito cuidado."
+
+## D. Decisões anteriores a 14/12 à noite (resumo do assistente, sem hora exata)
+
+- Dona Maria como fio da história. Pitch com 8 slides conforme o desafio; slides 1 a 3 prontos.
+- Stack escolhida por mérito (Next.js, TypeScript, Vercel, GitHub). Dono: "Vá me falando o 'próximo passo' antes de rodá-lo". "Vamos passo a passo, quero que você mesmo conecte no que precisa. Quando for chave de API, me leve para a respectiva página com o passo a passo de como criar." "Pode criar o repositório sim. Não vou carregar creditos adicionais, já pago o Claude conta básica." Tudo grátis: Gemini e Groq.
+
+## E. Decisões em aberto
+
+Ver `docs/SPEC.md`, seção 16, e `docs/HANDOFF.md`, seção 4.
