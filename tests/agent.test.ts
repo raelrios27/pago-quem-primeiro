@@ -381,6 +381,29 @@ describe('Maestro', () => {
     expect(r.eventos).toContainEqual(expect.objectContaining({ tipo: 'guard', regra: 'G3/G4', acao: 'reformulou', motivo: expect.stringContaining('G10') }));
   });
 
+  it('G11: dívida sem taxa informada e texto que diz "não cobra juros" é barrado; com taxa informada, passa', async () => {
+    const afirma = 'O fiado do Sr. João não cobra juros, então fica por último.';
+    const sem = new LLMFalso(roteiroCompleto((_p, t) => (t === 0 ? afirma : RESPOSTA_BOA)));
+    const r = await executarTurno({ estado: {}, mensagem: TEXTO_DONA }, { llm: sem, deps: deps() });
+    const semTaxa = r.estado.dividas.some((d) => d.taxaMes === null);
+    expect(semTaxa).toBe(true); // o fiado da Dona Maria não tem taxa informada
+    expect(r.resposta).toBe(RESPOSTA_BOA);
+    expect(r.eventos).toContainEqual(expect.objectContaining({ tipo: 'guard', acao: 'reformulou', motivo: expect.stringContaining('G11') }));
+  });
+
+  it('G11: texto do Estrategista que diz "sem juros" com dívida sem taxa informada é descartado', async () => {
+    const base = roteiroCompleto(() => RESPOSTA_BOA);
+    const llm = new LLMFalso((p) =>
+      p.agente === 'estrategista'
+        ? JSON.stringify({ parametros: JSON.parse(estrategista(p)).parametros, justificativa: 'O fiado do Sr. João é uma dívida informal sem juros, por isso fica por último.' })
+        : base(p),
+    );
+    const r = await executarTurno({ estado: {}, mensagem: TEXTO_DONA }, { llm, deps: deps() });
+    expect(r.plano!.preferencias).toBe('');
+    expect(r.eventos).toContainEqual(expect.objectContaining({ tipo: 'guard', acao: 'bloqueou', motivo: expect.stringContaining('G11') }));
+    expect(r.plano!.justificativa).not.toMatch(/sem juros/i); // o texto do código nunca afirma isso
+  });
+
   it('o plano que o Maestro enxerga avisa quando os cenários coincidem, e não quando diferem', async () => {
     const llm = new LLMFalso(roteiroCompleto(() => RESPOSTA_BOA));
     const r = await executarTurno({ estado: {}, mensagem: TEXTO_DONA }, { llm, deps: deps() });

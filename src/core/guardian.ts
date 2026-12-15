@@ -127,6 +127,23 @@ export function detectarNomeInterno(texto: string): string[] {
   return m ? [...new Set(m)] : [];
 }
 
+// ---------- G11: não afirmar "sem juros" quando a taxa não foi informada ----------
+
+// Quem decide se vale é o chamador, que sabe se alguma dívida está sem taxa. Sem taxa informada, "sem juros" é suposição.
+const SEM_JUROS: RegExp[] = [
+  /\bsem (nenhum )?(juros|encargos)\b/i,
+  /\bn[ãa]o (cobra|cobram|tem|possui|h[áa]|incide)\w* (nenhum |qualquer )?(juros|encargos)/i,
+  /\bsin (ning[uú]n )?(intereses|cargos)\b/i,
+  /\bno (cobra|tiene|hay|genera) (ning[uú]n |ningunos )?inter[eé]s(es)?\b/i,
+  /\binterest[- ]free\b/i,
+  /\b(no|zero) interest\b/i,
+  /\bdo(es)?(n't| not) (charge|carry|have) (any )?interest\b/i,
+];
+
+export function detectarSemJuros(texto: string): string[] {
+  return SEM_JUROS.filter((r) => r.test(texto)).map((r) => r.source);
+}
+
 export function validarSaida(texto: string, prov: Proveniencia): ResultadoValidacao {
   const motivos: string[] = [];
   const g3 = checarProveniencia(texto, prov.toArray());

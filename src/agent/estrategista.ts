@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { caixaLivre, limite } from '../core/cash';
-import { validarSaida } from '../core/guardian';
+import { detectarSemJuros, validarSaida } from '../core/guardian';
 import { escolherRecomendado, jurosDoMes, ofertasDoCenario, prazoMaximoPorTaxa, type BaseOferta } from '../core/cenarios';
 import { caixaDaOnda } from '../core/negociacao';
 import { custoDeEsperar } from '../core/interest';
@@ -31,7 +31,8 @@ O código monta os 3 cenários, gasta o limite inteiro e calcula valores, ordem 
 Responda SOMENTE com JSON: {"parametros":[{"dividaId":"","entradaPct":0,"parcelas":0}],"justificativa":""}
 Regras:
 - Dívida com taxa alta (como cheque especial) pede prazo curto e entrada mínima alta: cada mês a mais custa caro.
-- Dívida pequena diante do limite, ou sem juros (como fiado), pode ser à vista: parcelas 0 e entradaPct 0.
+- Dívida pequena diante do limite, ou sem taxa informada (como fiado), pode ser à vista: parcelas 0 e entradaPct 0.
+- Nunca escreva que um credor não cobra juros, a menos que o dono tenha dito isso. Sem taxa informada, a taxa é desconhecida.
 - Dívida com prazo duro ou crítica precisa caber no limite antes de qualquer outra.
 - A justificativa tem no máximo 3 frases, em português, SEM números: cite as dívidas pelo nome.
 - Nunca prometa desconto nem aceite do credor: são ofertas de exemplo, que o credor pode aceitar, recusar ou contrapor.
@@ -156,8 +157,10 @@ export async function planejar(ctx: CtxAgente, estado: EstadoCaso, opcoes: { usa
   // Por isso o "porquê" do plano é escrito pelo código, e o texto do modelo vai separado, como preferência.
   let preferencias = saida.justificativa;
   const v = validarSaida(preferencias, ctx.prov);
-  if (!v.ok) {
-    ctx.trilha.emitir({ tipo: 'guard', regra: 'G3/G4', motivo: `texto do Estrategista barrado: ${v.motivos.join('; ')}`, acao: 'bloqueou' });
+  const motivos = [...v.motivos];
+  if (estado.dividas.some((d) => d.taxaMes === null) && detectarSemJuros(preferencias).length > 0) motivos.push('G11: diz que não há juros, mas há dívida sem taxa informada');
+  if (motivos.length > 0) {
+    ctx.trilha.emitir({ tipo: 'guard', regra: 'G3/G4', motivo: `texto do Estrategista barrado: ${motivos.join('; ')}`, acao: 'bloqueou' });
     preferencias = '';
   }
   const justificativa = explicarRecomendacao(cenarios, recomendado, estado.dividas);

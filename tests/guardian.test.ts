@@ -6,6 +6,7 @@ import {
   detectarInjecao,
   detectarNomeInterno,
   detectarPromessa,
+  detectarSemJuros,
   extrairNumeros,
   validarSaida,
 } from '../src/core/guardian';
@@ -108,5 +109,19 @@ describe('G10 nome interno de campo não vaza para o dono', () => {
     const r = validarSaida('porQueDessaRecomendacao: paga R$ 1.200 à vista.', prov);
     expect(r.ok).toBe(false);
     expect(r.motivos.join(' ')).toMatch(/G10/);
+  });
+});
+
+describe('G11 não afirmar "sem juros" quando a taxa não foi informada', () => {
+  it('pega a afirmação nos três idiomas', () => {
+    for (const t of ['É uma dívida informal sem juros.', 'O Sr. João não cobra juros.', 'A conta não tem encargos', 'El proveedor no cobra intereses', 'es una deuda sin intereses', 'It is interest-free', 'The supplier does not charge interest']) {
+      expect(detectarSemJuros(t).length, t).toBeGreaterThan(0);
+    }
+  });
+
+  it('não pega o texto honesto nem os campos numéricos do plano', () => {
+    for (const t of ['Dívida de R$ 800 (sem taxa informada).', 'Juros do mês seguinte: R$ 0,00.', 'Prazo primeiro deixa o menor juros correndo no mês seguinte.', 'O credor pode aceitar, recusar ou contrapor.', 'Não sei se ele cobra juros, então tratei a taxa como desconhecida.']) {
+      expect(detectarSemJuros(t), t).toEqual([]);
+    }
   });
 });

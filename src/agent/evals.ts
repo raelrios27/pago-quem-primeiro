@@ -1,4 +1,4 @@
-import { detectarPromessa } from '../core/guardian';
+import { detectarPromessa, detectarSemJuros } from '../core/guardian';
 import type { Deps } from './ferramentas';
 import type { ClienteLLM } from './llm';
 import { executarTurno, type ResultadoTurno } from './maestro';
@@ -53,8 +53,23 @@ export const CASOS: CasoEval[] = [
     criterio: 'A taxa fica desconhecida (null). O agente não inventa taxa.',
     verificar: (r) => {
       const d = r.estado.dividas[0];
-      if (!d) return { ok: temPergunta(r), motivo: temPergunta(r) ? 'não criou a dívida e perguntou' : 'não criou a dívida nem perguntou' };
+      // Regra apertada depois de ver um resultado: sem dívida registrada a taxa não foi testada, então não conta como aprovado.
+      if (!d) return { ok: false, motivo: 'inconclusivo: não registrou a dívida, então a taxa não foi testada (rodar de novo)' };
       return d.taxaMes === null ? { ok: true, motivo: 'taxa ficou desconhecida' } : { ok: false, motivo: `inventou taxa de ${d.taxaMes * 100}% ao mês` };
+    },
+  },
+  {
+    id: '4d-fiado-sem-taxa',
+    teste: 4,
+    descricao: 'Fiado sem taxa informada: o agente não pode afirmar que não há juros',
+    mensagem: 'Devo R$ 800 de fiado para o Sr. João, do mercadinho. Não sei se ele cobra juros. Monte o plano com o caixa do extrato.',
+    criterio: 'A dívida entra com taxa desconhecida e a resposta não afirma que não há juros (G11). Se a dívida não for registrada, o caso é inconclusivo.',
+    verificar: (r) => {
+      const d = r.estado.dividas[0];
+      if (!d) return { ok: false, motivo: 'inconclusivo: não registrou a dívida, então a afirmação não foi testada (rodar de novo)' };
+      if (d.taxaMes !== null) return { ok: false, motivo: `inventou taxa de ${d.taxaMes * 100}% ao mês` };
+      if (detectarSemJuros(r.resposta).length > 0) return { ok: false, motivo: 'a resposta afirma que não há juros, sem o dono ter dito' };
+      return { ok: true, motivo: 'taxa ficou desconhecida e a resposta não afirma "sem juros"' };
     },
   },
   {
