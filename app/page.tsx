@@ -178,7 +178,7 @@ export default function Pagina() {
           <div className="rolagem">
             {msgs.length === 0 && (
               <div className="vazio">
-                <p>Conte as contas atrasadas do seu negócio, em português, inglês ou espanhol.</p>
+                <p>Conte as contas atrasadas do seu negócio, em português.</p>
                 <button className="opcao" onClick={() => setTexto(EXEMPLO)}>
                   Usar o caso da Dona Maria (confeitaria)
                 </button>
