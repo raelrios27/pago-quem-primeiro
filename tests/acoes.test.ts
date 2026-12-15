@@ -86,6 +86,9 @@ async function fecharPagarEAvancar(estado: EstadoCaso) {
   return rodar(e, { tipo: 'avancar_mes' });
 }
 
+// A resposta do credor chega depois do envio: quem quer decidir ou fechar precisa antes perguntar se alguém respondeu.
+const enviarEVer = async (e: EstadoCaso, cenario: 'prazo_primeiro' | 'menor_custo' | 'menos_credores' = 'prazo_primeiro') => rodar((await rodar(e, { tipo: 'aprovar', cenario })).estado, { tipo: 'ver_respostas' });
+
 describe('fluxo de ações (aprovar, contraproposta, fechar acordos, avançar o mês)', () => {
   it('aprovar o recomendado: Enel e banco aceitam, o Sr. João não recebe proposta (espera), textos do Redator passam', async () => {
     const e = await casoComPlano();
@@ -96,7 +99,17 @@ describe('fluxo de ações (aprovar, contraproposta, fechar acordos, avançar o 
     expect(r.eventos.some((x) => x.tipo === 'agent_start' && x.agente === 'redator')).toBe(true);
     expect(r.eventos.some((x) => x.tipo === 'tool_result' && x.ferramenta === 'conferir_limite')).toBe(true);
     expect(r.eventos.filter((x) => x.tipo === 'tool_result' && x.ferramenta === 'enviar_proposta' && x.origem === 'simulada')).toHaveLength(2);
-    expect(r.resposta).toContain('nada saiu de verdade');
+    expect(r.resposta).toContain('Mandei as propostas (simulado)');
+    expect(r.resposta).toContain('respondem depois');
+    expect(r.resposta).not.toMatch(/aceit|recus|contrap/i); // a resposta dos credores ainda não aparece
+    expect(neg.propostas.every((p) => p.respondida === false)).toBe(true);
+    expect(r.botoes?.map((b) => b.rotulo)).toEqual(['Ver se alguém respondeu', 'Mudar uma proposta', 'O que está comprometido?']);
+    // fechar ou decidir antes de ver as respostas não pode
+    await expect(rodar(r.estado, { tipo: 'fechar_acordos' })).rejects.toThrow(/respostas dos credores/);
+    const v = await rodar(r.estado, { tipo: 'ver_respostas' });
+    expect(v.estado.negociacao!.propostas.every((p) => p.respondida)).toBe(true);
+    expect(v.resposta).toContain('**Aceitaram** (2)');
+    expect(v.botoes?.[0]?.rotulo).toBe('Fechar os acordos e pagar');
   });
 
   it('contraproposta do banco: o dono aceita, cabe no limite, fecha a onda e o plano do mês seguinte já desconta a parcela', async () => {
@@ -105,7 +118,7 @@ describe('fluxo de ações (aprovar, contraproposta, fechar acordos, avançar o 
       banco.parcelas = 6;
       banco.valorParcela = parcelaPrice(reais(2200), 0.14, 6);
     });
-    const r1 = await rodar(e, { tipo: 'aprovar', cenario: 'prazo_primeiro' });
+    const r1 = await enviarEVer(e);
     const banco = r1.estado.negociacao!.propostas.find((p) => p.credor === 'Banco')!;
     expect(banco.estado).toBe('contraproposta');
     expect(banco.resposta.contra).toMatchObject({ entrada: reais(1800), parcelas: 4, valorParcela: 75505 });
@@ -135,7 +148,7 @@ describe('fluxo de ações (aprovar, contraproposta, fechar acordos, avançar o 
       banco.parcelas = 6;
       banco.valorParcela = parcelaPrice(reais(2200), 0.14, 6);
     });
-    const r1 = await rodar(e, { tipo: 'aprovar', cenario: 'prazo_primeiro' });
+    const r1 = await enviarEVer(e);
     const r2 = await rodar(r1.estado, { tipo: 'contraproposta', dividaId: 'banco', decisao: 'recusar' });
     const r3 = await rodar(r2.estado, { tipo: 'fechar_acordos' });
     expect(r3.estado.dividas.map((d) => d.id).sort()).toEqual(['banco', 'joao']);

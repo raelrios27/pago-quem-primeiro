@@ -194,7 +194,7 @@ describe('objetivo: o agente monta as 2 sugestões', () => {
     expect(p.sugestoes[0]).toBe('prazo_primeiro');
     expect(p.motivos.prazo_primeiro).toContain('Enel');
     expect(r.resposta).toContain('vou pesar mais em "não parar o negócio"');
-    expect(r.resposta).toContain('continuam valendo');
+    expect(r.resposta).toContain('Confira a proposta abaixo');
     expect(r.resposta).not.toMatch(/[—–]/);
     // a regra de ouro continua valendo: a soma das ofertas do cenário recomendado cabe no limite
     const rec = p.cenarios.find((c) => c.id === p.recomendado)!;

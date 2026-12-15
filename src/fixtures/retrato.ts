@@ -7,9 +7,9 @@ import { donaMaria } from './personas';
 // O que a conexão bancária SIMULADA devolve para a Dona Maria. Tudo sintético.
 // Contas: o saldo não é o que sobra para pagar dívida (isso é o caixa livre).
 export const CONTAS_DONA_MARIA: Conta[] = [
-  { id: 'cc', instituicao: 'Banco', tipo: 'conta corrente PJ', saldo: reais(3450) },
-  { id: 'coop', instituicao: 'Cooperativa', tipo: 'conta PJ', saldo: reais(1200) },
-  { id: 'cart', instituicao: 'Carteira digital', tipo: 'carteira', saldo: reais(650) },
+  { id: 'cc', instituicao: 'Banco', tipo: 'conta corrente PJ', saldo: reais(4280) },
+  { id: 'coop', instituicao: 'Cooperativa', tipo: 'conta PJ', saldo: reais(1640) },
+  { id: 'cart', instituicao: 'Carteira digital', tipo: 'carteira', saldo: reais(390) },
 ];
 
 // Dívidas que fontes REGISTRADAS mostram: o boleto vencido da Enel e o cheque especial do banco.

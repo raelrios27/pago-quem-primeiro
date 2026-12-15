@@ -7,8 +7,8 @@ import { totalDaProposta, type OfertaDaDona } from '../src/core/proposta';
 import { DATA_DA_SIMULACAO, dataBR } from '../src/core/retrato';
 import { CATEGORIAS, type CategoriaId, type RespostaCobertura } from '../src/core/cobertura';
 import type { Evento } from '../src/agent/trilha';
-import { somarPasso, type Passo } from '../src/agent/passos';
-import { Trabalhando } from './trabalhando';
+import { ATRASO_DO_PASSO_MS, duracaoDigitando, MAX_PASSOS_COM_ATRASO, proximoPasso, type Passo } from '../src/agent/passos';
+import { Digitando, Trabalhando } from './trabalhando';
 import { ABA_DA_ACAO, ABERTURA, CARTAO_DA_ACAO, CASO_VAZIO, EXEMPLO, Rico, brl, curto, type Caso, type Cartao, type Item, type Lancamento, type Msg } from './util';
 import { Demanda, PainelCobertura, PainelCredor, PainelRetrato, PainelTrilha, Roda, type OpcoesPagamento } from './paineis';
 import { CartaoPagamentos, CartaoPropostas, CartaoRetrato, CartoesSugestoes } from './cartoes';
@@ -23,6 +23,10 @@ export default function Pagina() {
   const [texto, setTexto] = useState('');
   const [carregando, setCarregando] = useState(false);
   const [passos, setPassos] = useState<Passo[]>([]);
+  const [digitando, setDigitando] = useState(false);
+  const [abrirEditor, setAbrirEditor] = useState(0); // "Mudar uma proposta": sobe a cada clique e abre o editor no cartão das propostas
+  const passosRef = useRef<Passo[]>([]); // espelho de `passos` para decidir, fora da renderização, se entrou etapa nova
+  const comAtraso = useRef(0); // quantas etapas deste turno já esperaram o seu tempo
   const [plano, setPlano] = useState<PlanoVisivel | null>(null);
   const [trilha, setTrilha] = useState<Item[]>([]);
   const [sheet, setSheet] = useState<QualSheet | null>(null);
@@ -57,12 +61,28 @@ export default function Pagina() {
     setMenu(false);
     setPlano(null);
     setTrilha([]);
-    setPassos([]);
+    limparPassos();
+    setDigitando(false);
     setTexto('');
   }
 
-  function aoEvento(e: Record<string, any>) {
+  const dormir = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+  function limparPassos() {
+    passosRef.current = [];
+    comAtraso.current = 0;
+    setPassos([]);
+  }
+  // Antes de toda resposta: o passo a passo some e as bolinhas "..." aparecem por um instante, como quem pensa para escrever.
+  async function digitar(texto: string) {
+    limparPassos();
+    setDigitando(true);
+    await dormir(duracaoDigitando(texto));
+  }
+
+  async function aoEvento(e: Record<string, any>) {
     if (e.tipo === 'resultado') {
+      await digitar(String(e.resposta ?? ''));
+      setDigitando(false); // no mesmo instante em que a resposta entra, para não piscar
       estado.current = e.estado;
       setEstadoCaso(e.estado as EstadoCaso);
       setCaso({
@@ -79,14 +99,24 @@ export default function Pagina() {
       return;
     }
     if (e.tipo === 'erro') {
+      await digitar(String(e.mensagem ?? ''));
+      setDigitando(false);
       cartaoDaVez.current = null;
       setMsgs((m) => [...m, { de: 'agente', texto: e.mensagem, tom: 'erro', botoes: e.botoes?.length ? e.botoes : undefined }]);
       if (e.detalhe) setTrilha((t) => [...t, { tipo: 'guard', regra: 'modelos', motivo: (e.detalhe as string[]).join(' | '), acao: 'alerta' }]);
       return;
     }
     if (e.tipo === 'plan') setPlano(e.plano);
-    setPassos((p) => somarPasso(p, e as Evento));
     setTrilha((t) => [...t, e as Evento]);
+    // Cada etapa nova fica um tempo na tela antes da próxima (ou da resposta). Só as primeiras esperam, para a conta não crescer sem fim.
+    const r = proximoPasso(passosRef.current, e as Evento);
+    if (!r.novo) return;
+    passosRef.current = r.passos;
+    setPassos(r.passos);
+    if (comAtraso.current < MAX_PASSOS_COM_ATRASO) {
+      comAtraso.current += 1;
+      await dormir(ATRASO_DO_PASSO_MS);
+    }
   }
 
   async function transmitir(url: string, corpo: unknown) {
@@ -108,7 +138,7 @@ export default function Pagina() {
         while ((i = buf.indexOf('\n\n')) >= 0) {
           const bloco = buf.slice(0, i);
           buf = buf.slice(i + 2);
-          if (bloco.startsWith('data: ')) aoEvento(JSON.parse(bloco.slice(6)));
+          if (bloco.startsWith('data: ')) await aoEvento(JSON.parse(bloco.slice(6)));
         }
       }
     } catch {
@@ -123,12 +153,14 @@ export default function Pagina() {
     turno.current += 1;
     setMsgs((m) => [...m.map((x) => ({ ...x, opcoes: undefined, botoes: undefined })), { de: 'dono', texto: rotuloDono }]);
     setTrilha((x) => [...x, { tipo: 'turno', n: turno.current, texto: curto(rotuloDono, 80) }]);
-    setPassos([]);
+    limparPassos();
+    setDigitando(false);
     setCarregando(true);
     rolar();
     await transmitir(url, corpo);
     setCarregando(false);
-    setPassos([]);
+    limparPassos();
+    setDigitando(false);
     aoTerminar?.();
     rolar(true);
   }
@@ -143,6 +175,11 @@ export default function Pagina() {
   const agir = (rotulo: string, acao: Record<string, unknown>, _depois?: string) => {
     // Estes botões só abrem uma tela aqui no aparelho: não vão ao servidor.
     if (acao.tipo === 'abrir_anexar') return setSheet('anexar');
+    if (acao.tipo === 'abrir_propostas') {
+      setAbrirEditor((n) => n + 1);
+      setTimeout(() => document.querySelector('[aria-label="Propostas enviadas"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120);
+      return;
+    }
     if (acao.tipo === 'abrir_conta_manual') { setContaIndice(typeof acao.indice === 'number' ? acao.indice : undefined); return setSheet('conta'); }
     if (!carregando) cartaoDaVez.current = CARTAO_DA_ACAO[String(acao.tipo)] ?? null;
     return iniciar(rotulo, '/api/acao', { estado: estado.current, acao });
@@ -187,6 +224,11 @@ export default function Pagina() {
   const decidirContra = (p: { credor: string; dividaId: string }, decisao: 'aceitar' | 'recusar') =>
     agir(decisao === 'aceitar' ? `Aceito a contraproposta de ${p.credor}` : `Recuso a contraproposta de ${p.credor}`, { tipo: 'contraproposta', dividaId: p.dividaId, decisao });
   const movimentos = estadoCaso?.movimentos ?? [];
+
+  // Enquanto o Lume trabalha, a tela acompanha: cada etapa nova e as bolinhas ficam à vista.
+  useEffect(() => {
+    if (carregando) fim.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [carregando, passos.length, digitando]);
 
   useEffect(() => {
     if (!menu) return;
@@ -244,6 +286,8 @@ export default function Pagina() {
                     fechar={() => agir('Fecho os acordos aceitos', { tipo: 'fechar_acordos' })}
                     voltar={() => agir('Cancelo e volto ao plano', { tipo: 'voltar_ao_plano' })}
                     novaProposta={(p, o) => novaProposta(p.credor, p.dividaId, o)}
+                    abrirEditor={abrirEditor}
+                    comBotoes={i === msgs.length - 1 && !!m.botoes?.length}
                   />
                 )}
                 {m.cartao === 'pagamentos' && ultimo('pagamentos') === i && <CartaoPagamentos caso={caso} movimentos={movimentos} ocupado={ocupado} pagar={pagar} avancar={() => agir('Avanço o mês', { tipo: 'avancar_mes' })} />}
@@ -281,7 +325,7 @@ export default function Pagina() {
             )}
           </div>
         ))}
-        {carregando && <Trabalhando passos={passos} />}
+        {carregando && (digitando ? <Digitando /> : passos.length === 0 ? <Digitando atraso /> : <Trabalhando passos={passos} />)}
         <div ref={fim} />
       </main>
 

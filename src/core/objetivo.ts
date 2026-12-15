@@ -14,14 +14,14 @@ export const ROTULO_OBJETIVO: Record<Objetivo, string> = {
   evitar_corte: 'Não parar o negócio',
   menor_custo: 'Parar o acúmulo de juros',
   menos_credores: 'Menos credores',
-  decidir_por_mim: 'Decide por mim',
+  decidir_por_mim: 'O que sugere?',
 };
 // Uma linha que diz o que a escolha muda na prática (aparece sob o botão).
 export const DETALHE_OBJETIVO: Record<Objetivo, string> = {
   evitar_corte: 'Paga primeiro o que pode cortar luz, água, gás ou insumo',
   menor_custo: 'Paga primeiro o que mais cresce por mês',
   menos_credores: 'Resolve o maior número de dívidas de uma vez',
-  decidir_por_mim: 'Eu escolho a que gasta menos com juros e cumpre os prazos',
+  decidir_por_mim: 'Eu escolho o equilíbrio entre pagar menos juros e cumprir os prazos',
 };
 const FRASE_OBJETIVO: Record<Exclude<Objetivo, 'decidir_por_mim'>, string> = {
   evitar_corte: 'não parar o negócio',

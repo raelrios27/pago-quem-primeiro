@@ -208,6 +208,18 @@ describe('fora da Serasa não recebe proposta', () => {
     expect(conf.resultado.piorMes).toBeLessThanOrEqual(plano.limite);
     // e o servidor anota a separação para a trilha
     expect(ap.eventos.some((x) => x.tipo === 'tool_result' && x.ferramenta === 'separar_por_parceiro')).toBe(true);
+
+    // a última fala diz quem não recebeu proposta e guarda o valor reservado; "o que está comprometido" soma tudo
+    const neg = ap.estado.negociacao!;
+    expect(neg.diretos.map((d) => d.dividaId).sort()).toEqual(diretos.map((o) => o.dividaId).sort());
+    expect(ap.resposta).toContain('Sem proposta (fora da Serasa)');
+    expect(ap.resposta).toContain('não mandei nada');
+    expect(ap.resposta).toContain('respondem depois');
+    const comp = await rodar(ap.estado, { tipo: 'ver_comprometido' });
+    expect(comp.resposta).toContain('você paga direto, reservado');
+    expect(comp.resposta).toContain('aguardando resposta');
+    const pior = Number((comp.resposta.match(/Pior mês: R\$\s?([\d.]+),(\d\d)/) ?? []).slice(1).join('').replace(/\./g, ''));
+    expect(pior).toBe(rec.piorMes); // a soma mostrada é a mesma que o Guardião conferiu
   });
 
   it('o servidor recusa proposta ajustada para quem está fora da Serasa, mesmo que o cliente peça', async () => {
@@ -270,7 +282,7 @@ describe('baixa automática pelo extrato (fora da Serasa)', () => {
     const e = await levantamentoCompleto();
     const pl = (await rodar((await rodar(e, { tipo: 'fechar_levantamento' })).estado, { tipo: 'objetivo', objetivo: 'evitar_corte' })).estado;
     const ap = await rodar(pl, { tipo: 'aprovar', cenario: pl.plano!.recomendado });
-    let st = ap.estado;
+    let st = (await rodar(ap.estado, { tipo: 'ver_respostas' })).estado;
     for (const p of st.negociacao!.propostas) if (p.estado === 'contraproposta') st = (await rodar(st, { tipo: 'contraproposta', dividaId: p.dividaId, decisao: 'aceitar' })).estado;
     const gas = st.dividas.find((x) => x.credorNome === 'Gás Nova Chama')!;
     st = { ...st, extratoDoMes: [{ id: 'x1', data: '2026-12-15', descricao: 'PIX ENVIADO Gás Nova Chama', valor: reais(100) }] };

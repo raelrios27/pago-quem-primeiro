@@ -87,7 +87,7 @@ export function PainelRetrato({
       {e.retrato && secao === 'caixa' && (
         <div className="cenario">
           <h3>
-            Suas contas<span className="chip simulada">Conexão simulada</span>
+            Dinheiro em conta hoje<span className="chip simulada">Conexão simulada</span>
           </h3>
           <ul className="contas">
             {e.retrato.contas.map((k) => (
@@ -98,8 +98,12 @@ export function PainelRetrato({
                 <strong>{brl(k.saldo)}</strong>
               </li>
             ))}
+            <li className="total">
+              <span>Total parado em conta</span>
+              <strong>{brl(e.retrato.contas.reduce((t, k) => t + k.saldo, 0))}</strong>
+            </li>
           </ul>
-          <p className="nota">Conectado em {quandoBR(e.retrato.conectadoEm)}. O saldo é só informação: quem decide quanto cabe para dívida é o caixa livre abaixo.</p>
+          <p className="nota">Esse é o saldo de cada conta hoje (conectado em {quandoBR(e.retrato.conectadoEm)}). Ele não é o valor para pagar dívida e não entra na conta. O que cabe por mês é o caixa livre, que sai das entradas e saídas dos últimos 3 meses (mais abaixo).</p>
         </div>
       )}
 

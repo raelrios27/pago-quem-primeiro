@@ -237,7 +237,7 @@ export function CartoesSugestoes({
 }
 
 export function CartaoPropostas({
-  caso, e, ocupado, decidir, fechar, voltar, novaProposta,
+  caso, e, ocupado, decidir, fechar, voltar, novaProposta, abrirEditor, comBotoes,
 }: {
   e: EstadoCaso | null;
   caso: Caso;
@@ -246,10 +246,15 @@ export function CartaoPropostas({
   fechar: () => void;
   voltar: () => void;
   novaProposta: (p: PropostaVisivel, o: OfertaDaDona) => void;
+  abrirEditor: number; // sobe a cada clique em "Mudar uma proposta": abre o editor da primeira proposta que ainda dá para mudar
+  comBotoes: boolean; // a última fala já traz os próximos passos: o cartão não repete
 }) {
   const props = caso.propostas;
   const limite = valoresDosNumeros(e).limite;
   if (!props) return null;
+  const diretos = e?.negociacao?.diretos ?? [];
+  const faltaVer = props.some((p) => !p.respondida);
+  const alvo = props.find((p) => !p.respondida || p.estado !== 'aceita')?.dividaId;
   return (
     <section className="cartao-chat" aria-label="Propostas enviadas">
       <h3>Propostas enviadas (simulado)</h3>
@@ -260,10 +265,14 @@ export function CartaoPropostas({
         <div key={p.dividaId} className="linha-proposta">
           <div className="topo-linha">
             <strong>{maiuscula(p.credor)}</strong>
-            <span className={`chip ${p.estado === 'recusada' ? 'alerta' : p.estado === 'contraproposta' ? 'aviso' : 'ok'}`}>{ROTULO_ESTADO[p.estado]}</span>
+            {p.respondida ? (
+              <span className={`chip ${p.estado === 'recusada' ? 'alerta' : p.estado === 'contraproposta' ? 'aviso' : 'ok'}`}>{ROTULO_ESTADO[p.estado]}</span>
+            ) : (
+              <span className="chip espera">Aguardando resposta</span>
+            )}
           </div>
           <div className="nota">Você ofereceu: {p.oferta.oferta}</div>
-          {p.estado === 'contraproposta' && p.resposta.contra && (
+          {p.respondida && p.estado === 'contraproposta' && p.resposta.contra && (
             <>
               <div className="contra">Eles pedem: {p.resposta.contra.oferta}</div>
               <div className="acoes">
@@ -273,20 +282,44 @@ export function CartaoPropostas({
             </>
           )}
           <details className="mais">
-            <summary>Ver a conversa com o credor</summary>
+            <summary>{p.respondida ? 'Ver a conversa com o credor' : 'Ver o que enviei'}</summary>
             <p className="carta">{p.mensagem}</p>
-            <p className="carta">{p.resposta.texto}</p>
+            {p.respondida && <p className="carta">{p.resposta.texto}</p>}
           </details>
-          {p.estado !== 'aceita' && div && limite !== null && <NovaPropostaDaDona p={p} principal={div.principal} outras={outras} limite={limite} ocupado={ocupado} enviar={novaProposta} />}
+          {(p.estado !== 'aceita' || !p.respondida) && div && limite !== null && <NovaPropostaDaDona p={p} principal={div.principal} outras={outras} limite={limite} ocupado={ocupado} enviar={novaProposta} abrir={abrirEditor > 0 && p.dividaId === alvo ? abrirEditor : 0} />}
         </div>
         );
       })}
-      <div className="acoes">
-        <button type="button" className="primario" disabled={ocupado || props.some((p) => p.estado === 'contraproposta') || !props.some((p) => p.estado === 'aceita')} onClick={fechar}>
-          Fechar os acordos e pagar
-        </button>
-        <button type="button" className="opcao suave" disabled={ocupado} onClick={voltar}>Voltar ao plano</button>
-      </div>
+      {diretos.length > 0 && (
+        <div className="diretos">
+          <div className="topo-linha">
+            <strong>Sem proposta: você paga direto</strong>
+            <span className="chip">Fora da Serasa</span>
+          </div>
+          <ul>
+            {diretos.map((d) => (
+              <li key={d.dividaId}>
+                <span>{maiuscula(d.credor)}</span>
+                <span className="nota">{d.oferta.oferta} (valor reservado)</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {!comBotoes && (
+        <div className="acoes">
+          <button type="button" className="primario" disabled={ocupado || faltaVer || props.some((p) => p.estado === 'contraproposta') || !props.some((p) => p.estado === 'aceita')} onClick={fechar}>
+            Fechar os acordos e pagar
+          </button>
+          <button type="button" className="opcao suave" disabled={ocupado} onClick={voltar}>Voltar ao plano</button>
+          {faltaVer && <span className="nota">Primeiro veja se os credores responderam.</span>}
+        </div>
+      )}
+      {comBotoes && (
+        <div className="acoes">
+          <button type="button" className="link" disabled={ocupado} onClick={voltar}>Voltar ao plano</button>
+        </div>
+      )}
     </section>
   );
 }
@@ -303,6 +336,7 @@ export function CartaoPagamentos({
   avancar: () => void;
 }) {
   const [porFora, setPorFora] = useState<string | null>(null);
+  const [irSerasa, setIrSerasa] = useState<string | null>(null); // acordo cujo pagamento está "indo" para a conta digital Serasa
   const [comprovante, setComprovante] = useState('Pix de exemplo direto ao credor');
   if (caso.acordos.length === 0) return null;
   const pendente = caso.acordos.some((a) => a.situacao === 'aguardando_pagamento' || a.vencidaPendente);
@@ -344,9 +378,22 @@ export function CartaoPagamentos({
                       <button type="button" className="link" onClick={() => setPorFora(null)}>Voltar</button>
                     </div>
                   </div>
+                ) : irSerasa === chave ? (
+                  <div className="ida-serasa">
+                    <strong>Você vai para a sua conta digital Serasa</strong>
+                    <ul>
+                      <li>Pagar: {abertoEntrada ? brl(a.entrada) : brl(a.valorParcela)} para {maiuscula(a.credor)}</li>
+                      <li>O boleto já vai preenchido, com o favorecido conferido</li>
+                    </ul>
+                    <p className="nota">Protótipo: nada sai de verdade e nenhuma conta real é aberta. No produto, este botão abre a conta digital Serasa com o acordo pronto; depois do pagamento você volta aqui.</p>
+                    <div className="acoes">
+                      <button type="button" className="primario" disabled={ocupado} onClick={() => { setIrSerasa(null); pagar(a, 'pago', { meio: 'conta_serasa' }); }}>Ir para a conta Serasa (simulado)</button>
+                      <button type="button" className="link" onClick={() => setIrSerasa(null)}>Voltar</button>
+                    </div>
+                  </div>
                 ) : (
                   <div className="acoes">
-                    <button type="button" className="primario" disabled={ocupado} onClick={() => pagar(a, 'pago', { meio: 'conta_serasa' })}>Pagar pela conta Serasa</button>
+                    <button type="button" className="primario" disabled={ocupado} onClick={() => setIrSerasa(chave)}>Pagar pela conta Serasa</button>
                     <button type="button" className="opcao" disabled={ocupado} onClick={() => setPorFora(chave)}>Paguei por fora</button>
                   </div>
                 )}

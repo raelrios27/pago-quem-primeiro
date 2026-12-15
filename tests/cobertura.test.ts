@@ -166,7 +166,7 @@ describe('Cobertura: ação do servidor', () => {
 
   it('com negociação aberta, não muda as dívidas', async () => {
     const estado = caso();
-    estado.negociacao = { cenario: 'prazo_primeiro', propostas: [] };
+    estado.negociacao = { cenario: 'prazo_primeiro', propostas: [], diretos: [] };
     await expect(rodar(estado, { tipo: 'cobertura', categoria: 'informal', resposta: 'nao_sei' })).rejects.toBeInstanceOf(AcaoRecusada);
   });
 

@@ -177,7 +177,7 @@ export const contextoSimples = (dividaId: string, taxaMes: number, outras: Ofert
 
 // Depois que o credor recusa ou contrapõe, a dona pode mandar outra proposta com o mesmo jeito de escolher.
 export function NovaPropostaDaDona({
-  p, principal, outras, limite, ocupado, enviar,
+  p, principal, outras, limite, ocupado, enviar, abrir = 0,
 }: {
   p: PropostaVisivel;
   principal: number;
@@ -185,8 +185,12 @@ export function NovaPropostaDaDona({
   limite: number;
   ocupado: boolean;
   enviar: (p: PropostaVisivel, o: OfertaDaDona) => void;
+  abrir?: number; // sobe quando a dona toca em "Mudar uma proposta" no chat: abre o editor aqui
 }) {
   const [aberto, setAberto] = useState(false);
+  useEffect(() => {
+    if (abrir > 0) setAberto(true);
+  }, [abrir]);
   const contexto = useMemo(() => contextoSimples(p.dividaId, 0, outras, limite), [p.dividaId, outras, limite]);
   return (
     <div className="ajuste">

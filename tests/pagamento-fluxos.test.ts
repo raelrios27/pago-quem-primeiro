@@ -28,7 +28,8 @@ async function comAcordos(): Promise<EstadoCaso> {
   const c = (await rodar({}, { tipo: 'conectar' })).estado;
   const o = (await rodar(c, { tipo: 'objetivo', objetivo: 'evitar_corte' })).estado;
   const a = (await rodar(o, { tipo: 'aprovar', cenario: 'prazo_primeiro' }, redator())).estado;
-  return (await rodar(a, { tipo: 'fechar_acordos' })).estado;
+  const vistas = (await rodar(a, { tipo: 'ver_respostas' })).estado;
+  return (await rodar(vistas, { tipo: 'fechar_acordos' })).estado;
 }
 
 describe('a taxa da plataforma', () => {

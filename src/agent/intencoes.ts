@@ -15,6 +15,7 @@ export const INTENCOES = [
   'definir_objetivo', 'editar_caixa', 'adicionar_receita', 'adicionar_conta', 'conectar', 'ler_email', 'ler_anexo',
   'confirmar_importacao', 'descartar_importacao', 'continuar_levantamento', 'convite', 'voltar_ao_plano', 'conferir_ajuste',
   'mandar_propostas', 'nova_proposta', 'responder_contraproposta', 'fechar_acordos', 'marcar_pagamento', 'avancar_mes',
+  'ver_respostas', 'ver_comprometido',
 ] as const;
 export type Intencao = (typeof INTENCOES)[number];
 
@@ -159,6 +160,10 @@ export function resolverPedido(estado: EstadoCaso, p: PedidoDeAcao): Resolvido {
         rotulo: `${p.decisao === 'aceitar' ? 'Aceitar' : 'Recusar'} a contraproposta de ${d.divida.credorNome}`,
       };
     }
+    case 'ver_respostas':
+      return { ok: true, acao: { tipo: 'ver_respostas' }, confirmar: false, descricao: 'Ver se algum credor respondeu', rotulo: 'Ver se alguém respondeu' };
+    case 'ver_comprometido':
+      return { ok: true, acao: { tipo: 'ver_comprometido' }, confirmar: false, descricao: 'Ver o que está comprometido no mês', rotulo: 'O que está comprometido?' };
     case 'fechar_acordos':
       return { ok: true, acao: { tipo: 'fechar_acordos' }, confirmar: true, descricao: 'Fechar os acordos aceitos e ir para os pagamentos', rotulo: 'Fechar os acordos e pagar' };
     case 'marcar_pagamento': {

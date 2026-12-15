@@ -33,7 +33,8 @@ async function casoComPlano(): Promise<EstadoCaso> {
 async function acordosFechados(): Promise<EstadoCaso> {
   const e = await casoComPlano();
   const r1 = await rodar(e, { tipo: 'aprovar', cenario: 'prazo_primeiro' });
-  const r2 = await rodar(r1.estado, { tipo: 'fechar_acordos' });
+  const vistas = await rodar(r1.estado, { tipo: 'ver_respostas' });
+  const r2 = await rodar(vistas.estado, { tipo: 'fechar_acordos' });
   return r2.estado;
 }
 

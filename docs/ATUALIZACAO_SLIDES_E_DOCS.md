@@ -92,6 +92,14 @@ Acrescentar: modelo de taxa em fases e a hipótese do percentual; credor com por
 - Documento de produto e registro de IA: acrescentar que o Maestro interpreta pedidos em texto livre e o código executa; as ações com efeito fora (enviar, pagar) exigem confirmação humana. Visão de escala: nada novo.
 - Roteiro da demo (ensaiar com cronômetro): depois do plano, mudar a entrada do Banco e mostrar a Enel/seguinte refeita; escrever "manda as propostas, mas o banco em 10x" e confirmar no botão. Se o modelo gratuito errar a intenção ao vivo, usar o botão do cartão (o caminho continua igual).
 
+## Ajustes de 15/12 às 20:25 (passo a passo, textos em blocos, pós-envio): vale para slides 4, 5, 6, documento de produto, roteiro da demo e registro de IA
+
+- Slide 4 (a solução) e prints: o passo a passo do agente (linha do tempo com checks) substitui o orbe; refazer o print do "trabalhando" só na versão final. Os textos do Open Finance, do levantamento e do objetivo agora vêm em blocos curtos com bullets (refazer prints). Os saldos de exemplo mudaram (R$ 6.310 em conta, caixa livre R$ 3.750, limite R$ 3.000, dívida R$ 5.200).
+- Slide 5 (como foi construído): o ritmo de 2 s por etapa mostra o que o agente faz de verdade (cada etapa vem de um evento do servidor).
+- Slide 6 (hipótese, métrica, aprendizados): hipótese nova a medir: quantas pessoas, depois de enviar, perguntam se alguém respondeu e quantas fecham o acordo (funil: enviou, viu respostas, fechou, pagou pela conta Serasa). Aprendizado: o resultado do credor é assíncrono e a jornada precisa dizer isso.
+- Documento de produto: acrescentar o pós-envio (3 passos que mudam com o momento: ver respostas, mudar proposta, o que está comprometido; depois fechar e pagar). Quem está fora da Serasa não recebe proposta e continua visível como "você paga direto".
+- Roteiro da demo: enviar, mostrar "Aguardando resposta", tocar em "Ver se alguém respondeu", mostrar o comprometido, fechar e passar pela ida à conta digital Serasa (simulada). Ensaiar com cronômetro: o envio leva uns 10 s por causa dos passos.
+
 ## Antes de entregar (lembrete)
 
 - Rodar os evals 4, 5 e 6 uma vez, no fim, na produção, e colar só o JSON. Atualizar `docs/EVALS.md` com o resultado.

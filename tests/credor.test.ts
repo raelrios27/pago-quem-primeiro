@@ -32,7 +32,8 @@ const rodar = (estado: unknown, acao: unknown, llm: ClienteLLM = redator()) => e
 async function comPropostas(): Promise<EstadoCaso> {
   const c = (await rodar({}, { tipo: 'conectar' }, SEM_MODELO)).estado;
   const o = (await rodar(c, { tipo: 'objetivo', objetivo: 'evitar_corte' }, SEM_MODELO)).estado;
-  return (await rodar(o, { tipo: 'aprovar', cenario: 'prazo_primeiro' })).estado;
+  const enviado = (await rodar(o, { tipo: 'aprovar', cenario: 'prazo_primeiro' })).estado;
+  return (await rodar(enviado, { tipo: 'ver_respostas' })).estado; // a resposta dos credores só aparece quando a dona pergunta
 }
 const doBanco = (e: EstadoCaso) => e.negociacao!.propostas.find((p) => p.dividaId === 'banco')!;
 
@@ -77,7 +78,7 @@ describe('lado do credor (simulado): aceitar, contrapropor, recusar', () => {
     const nova = await rodar(rec, { tipo: 'nova_proposta', dividaId: 'banco', entradaReais: 1800, parcelas: 4 });
     expect(doBanco(nova.estado)).toMatchObject({ estado: 'aceita', oferta: { entrada: reais(1800), parcelas: 4 } });
     expect(doBanco(nova.estado).mensagem).toContain('Olá, Banco'); // carta nova, escrita para a nova oferta
-    expect(nova.resposta).toContain('Mandei uma nova proposta');
+    expect(nova.resposta).toContain('Nova proposta enviada (simulado)');
   });
 
   it('o credor recusa e depois muda de ideia e aceita: o estado acompanha', async () => {

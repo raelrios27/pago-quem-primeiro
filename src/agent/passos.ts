@@ -36,6 +36,7 @@ const POR_FERRAMENTA: Record<string, string> = {
   regras_editais: 'Conferindo os prazos do credor',
   responder_proposta: 'Registrando a resposta do credor (simulado)',
   ajustar_proposta: 'Aplicando o seu ajuste',
+  buscar_respostas: 'Buscando as respostas dos credores (simulado)',
 };
 
 // Devolve o texto da etapa que o evento representa, ou null quando o evento não diz nada à dona.
@@ -65,12 +66,27 @@ export function textoDoPasso(e: Evento): { texto: string; tom?: 'alerta' } | nul
   }
 }
 
-// Soma a etapa do evento à lista: repetida em seguida não entra, e só as últimas ficam (a tela é pequena).
-export function somarPasso(passos: Passo[], e: Evento, max = 4): Passo[] {
+// Tempo que cada etapa fica na tela antes da próxima (ou da resposta). É ritmo de leitura: as etapas são reais,
+// o atraso é só para dar para acompanhar (decisão do dono, 15/12 19:58).
+export const ATRASO_DO_PASSO_MS = 2000;
+// Passa disso, as etapas continuam aparecendo, mas sem esperar: a conta de espera não cresce sem fim.
+export const MAX_PASSOS_COM_ATRASO = 5;
+export const MAX_PASSOS_NA_TELA = 6;
+
+// Soma a etapa do evento à lista. Etapa que já apareceu neste turno não entra de novo; a lista guarda as últimas.
+// `novo` diz se algo entrou, para quem controla o ritmo saber se vale esperar.
+export function proximoPasso(passos: Passo[], e: Evento, max = MAX_PASSOS_NA_TELA): { passos: Passo[]; novo: boolean } {
   const p = textoDoPasso(e);
-  if (!p) return passos;
-  const ultimo = passos[passos.length - 1];
-  if (ultimo && ultimo.texto === p.texto) return passos;
-  const id = (ultimo?.id ?? 0) + 1;
-  return [...passos, { id, ...p }].slice(-max);
+  if (!p || passos.some((x) => x.texto === p.texto)) return { passos, novo: false };
+  const id = (passos[passos.length - 1]?.id ?? 0) + 1;
+  return { passos: [...passos, { id, ...p }].slice(-max), novo: true };
+}
+
+export function somarPasso(passos: Passo[], e: Evento, max = MAX_PASSOS_NA_TELA): Passo[] {
+  return proximoPasso(passos, e, max).passos;
+}
+
+// Quanto dura o "..." antes de a resposta aparecer: um pouco mais para texto longo, nunca mais que pouco mais de 1 segundo.
+export function duracaoDigitando(texto: string): number {
+  return Math.round(Math.min(1100, 450 + texto.length * 1.1));
 }

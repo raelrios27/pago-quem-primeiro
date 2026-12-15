@@ -60,6 +60,8 @@ export const PropostaVisivelSchema = z.object({
     contra: OfertaVisivelSchema.nullable(),
   }),
   estado: z.enum(['aceita', 'contraproposta', 'recusada']),
+  // A resposta do credor chega depois do envio: enquanto a dona não pergunta, ela fica guardada e a tela mostra "aguardando". Estado antigo conta como já respondido.
+  respondida: z.boolean().default(true),
 });
 export type PropostaVisivel = z.infer<typeof PropostaVisivelSchema>;
 
@@ -153,7 +155,15 @@ export const EstadoCasoSchema = z.object({
     .default(null),
   plano: PlanoVisivelSchema.nullable().default(null),
   onda: z.number().int().min(1).max(12).default(1), // cada onda é um mês
-  negociacao: z.object({ cenario: CenarioIdSchema, propostas: z.array(PropostaVisivelSchema).max(30) }).nullable().default(null),
+  negociacao: z
+    .object({
+      cenario: CenarioIdSchema,
+      propostas: z.array(PropostaVisivelSchema).max(30),
+      // Quem a dona paga direto (fora da Serasa): nenhuma proposta foi enviada, mas o valor fica reservado no limite do mês.
+      diretos: z.array(z.object({ dividaId: z.string(), credor: z.string(), oferta: OfertaVisivelSchema })).max(30).default([]),
+    })
+    .nullable()
+    .default(null),
   acordos: z.array(AcordoSchema).max(60).default([]),
   cobertura: CoberturaSchema.default({}), // respostas da pergunta de completude, por categoria
   historico: z
