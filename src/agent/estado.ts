@@ -61,6 +61,14 @@ export const AcordoSchema = z.object({
   parcelas: z.number().int().min(0).max(24),
   valorParcela: centavos,
   onda: z.number().int().min(1).max(12),
+  // Pagamento simulado. Os padrões mantêm o comportamento antigo (acordo em dia, sem acompanhamento).
+  caminho: z.enum(['rede', 'informal']).default('rede'),
+  situacao: z.enum(['aguardando_pagamento', 'em_dia', 'quitado', 'derrubado']).default('em_dia'),
+  entradaPaga: z.boolean().default(true),
+  pagas: z.number().int().min(0).max(24).default(0), // parcelas já pagas
+  vencidaPendente: z.boolean().default(false), // há parcela vencida esperando "paga" ou "não paga"
+  instrumento: z.object({ tipo: z.literal('boleto_simulado'), favorecidoNome: z.string(), favorecidoCnpj: z.string() }).nullable().default(null),
+  divida: DividaSchema.nullable().default(null), // a dívida de origem, para voltar se o acordo cair
 });
 export type Acordo = z.infer<typeof AcordoSchema>;
 

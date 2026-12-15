@@ -26,16 +26,21 @@ O dono conversa em português com o agente e acompanha três abas: **Plano**, **
 | Parte | Situação |
 |---|---|
 | Cálculo de caixa livre, limite da onda, juros, parcelas, ordem em camadas, três cenários | Código próprio, testado |
-| Guardião (regras G1 a G11) | Código próprio, testado |
+| Guardião (regras G1 a G12) | Código próprio, testado. G12: o favorecido do pagamento tem de ser o CNPJ do credor de origem |
 | Maestro, Leitor, Estrategista e Redator (agentes com modelo de IA) | Construídos, com modelo real |
 | Taxa de mercado | **API real** do Banco Central (SGS), com última taxa salva como plano B, avisada na tela |
 | Extrato bancário | **Simulado**, no formato da Open Finance |
 | Credor (aceita, recusa ou contrapõe) | **Simulado** por faixas fixas. O modelo só escreve o texto da resposta |
 | Envio da proposta | **Simulado**. Nada sai e nenhum dinheiro se move |
+| Cobertura (pergunta de completude, 7 categorias) | Construída, em código. Dívida com a União digitada pela dona; o detalhe na PGFN **não** é lido |
+| Regras do edital da PGFN (`regras_editais`) | Versão mínima: texto público estático, com fonte. O prazo duro vem do código, não do modelo |
+| Ajuste de cada proposta | Construído: a dona escolhe entrada e parcelas; a parcela é conta de código. Mostra se cabe no limite e "aceite provável" ou "será analisada" |
+| Pagamento (aguardando pagamento, pago ou não pago, avançar o mês, queda do acordo e plano refeito) | **Simulado** de ponta a ponta. Nenhum dinheiro se move |
+| CNPJ e conferência do favorecido | **Simulados**: CNPJs de exemplo gerados pelo código. A consulta real à BrasilAPI não está ligada |
 | Trilha de decisão | Construída: cada passo, ferramenta, origem do dado e bloqueio do Guardião |
 | Testes de qualidade com modelo real | Feitos para os testes 4, 5 e 6 (resultados em `docs/EVALS.md`) |
 
-Ainda fora do que está publicado hoje: pergunta de completude por categoria (Cobertura), regras dos editais da PGFN, consulta de CNPJ, ajuste de cada proposta pela dona e a jornada completa de pagamento simulado. O estado exato de construção e o que ficou fora da POC estão em `docs/SPEC.md`, seções 15 e 17.
+Fora desta versão: o início das parcelas escolhido pela dona (a primeira parcela vence sempre no mês seguinte), a leitura real da dívida na PGFN, a consulta real de CNPJ, a leitura de boletos e o cruzamento "é a mesma dívida?". O estado exato de construção e o que ficou fora da POC estão em `docs/SPEC.md`, seções 15 e 17.
 
 Escopo de idioma: **português**. O código tem trechos para inglês e espanhol, mas não foram validados e ficam fora da demo.
 
@@ -47,7 +52,7 @@ Requisitos: Node 20 ou superior (testado com Node 22) e npm.
 git clone https://github.com/raelrios27/pago-quem-primeiro
 cd pago-quem-primeiro
 npm install
-npm test            # 369 testes em 11 arquivos, sem rede, com modelo falso
+npm test            # 407 testes em 13 arquivos, sem rede, com modelo falso
 ```
 
 Os testes não precisam de chave nem de internet: usam um cliente de modelo falso (`LLMFalso`).
@@ -108,7 +113,7 @@ A URL do Banco Central é `https://api.bcb.gov.br/dados/serie/bcdata.sgs.<série
 | Rota | O que faz |
 |---|---|
 | `POST /api/turn` | Um turno de conversa. Recebe `{ estado, mensagem }` e devolve eventos em SSE |
-| `POST /api/acao` | Botões: `aprovar` (um dos três cenários), `contraproposta` (aceitar ou recusar), `proxima_onda`, `voltar_ao_plano` |
+| `POST /api/acao` | Botões: `cobertura`, `conferir_ajuste`, `aprovar` (um dos três cenários, com ajustes opcionais), `contraproposta` (aceitar ou recusar), `fechar_acordos`, `pagamento` (pago ou não pago), `avancar_mes`, `voltar_ao_plano` (e `proxima_onda`, o fechamento antigo sem acompanhamento de pagamento) |
 | `GET /api/saude` | Mostra os provedores configurados e se os modelos existem na conta. Com `?token=`, roda uma sonda que gasta cota |
 | `GET /api/evals?teste=4\|5\|6&token=` | Roda os testes de qualidade com modelo real, um por chamada |
 
@@ -181,7 +186,7 @@ Na API: limite de 40 requisições por IP em 10 minutos, corpo de até 120 KB, m
 
 ## Testes
 
-- **Código, sem rede:** `npm test` roda 369 testes. Eles cobrem o cálculo (5 casos feitos à mão), as invariantes em 20 cenários, a comparação do plano contra "pagar a maior dívida primeiro" e "pagar quem mais cobra primeiro", o Guardião, o laço do agente com modelo falso, a troca de provedor e as rotas.
+- **Código, sem rede:** `npm test` roda 407 testes. Eles cobrem o cálculo (5 casos feitos à mão), as invariantes em 20 cenários, a comparação do plano contra "pagar a maior dívida primeiro" e "pagar quem mais cobra primeiro", o Guardião, o laço do agente com modelo falso, a troca de provedor e as rotas.
 - **Com modelo real:** `/api/evals?teste=4|5|6` cobre dado faltante ou contraditório, instrução embutida em texto de credor e pedido de promessa. Critérios definidos antes de rodar.
 - **Resultados, defeitos achados e correções:** `docs/EVALS.md`.
 

@@ -78,7 +78,7 @@ Inferências que fiz (me diga se alguma não serve):
 - G3. Mudar uma categoria para "não tenho" ou "não sei" é recusado se você já lançou uma dívida nela.
 - G4. Lançar uma dívida pela Cobertura descarta o plano que existia (ele seria calculado sem essa dívida) e a resposta diz isso.
 - G5. A ação `cobertura` não usa modelo, mas passa por `/api/acao`, que devolve 503 se não houver chave de modelo. Em produção há chave, então funciona; em teste local sem chave, não.
-- G6. O prazo do edital (29/01/2027, 19h) veio da SPEC e do que já estava no código do storytelling. **Não reverifiquei a fonte nesta noite.** Confira antes de mostrar.
+- G6. O prazo do edital (29/01/2027, 19h) veio da SPEC (seção das ferramentas), que o marca como FATO de várias fontes e manda reconfirmar na página oficial da PGFN. **Não reconfirmei nesta noite** (sem acesso à rede). Confira antes de mostrar.
 - G7. A tela só avisa que o detalhe da dívida na PGFN não é lido (valor digitado por você). Não há consulta ao Regularize.
 
 ## H. Código da noite: ajuste de cada proposta (bloco 2)
@@ -91,3 +91,24 @@ Construído: `src/core/ajuste.ts`, ações `conferir_ajuste` e `aprovar` com `aj
 - H4. G1 também vale na aprovação: ajuste que estoura o limite é barrado e nada é enviado.
 - H5. Ajuste de dívida que não está no cenário é ignorado.
 - H6. **O "a partir de quando" (início das parcelas) NÃO foi construído.** O núcleo suporta `mesInicio`, mas o estado do cliente, os acordos e o calendário assumem que a primeira parcela vence no mês seguinte ao aceite. Fazer direito mexe em vários pontos (estimo cerca de 1h). A tela diz que o início é sempre o mês seguinte. Decisão sua: construir amanhã, ou ajustar o texto do storytelling e dos slides para "entrada e parcelas".
+
+## I. Código da noite: pagamento simulado, CNPJ e G12 (bloco 3)
+
+Construído: aba "Pagamentos", ações `fechar_acordos`, `pagamento` e `avancar_mes`, `src/core/cnpj.ts`, G12, 12 testes (`tests/pagamento.test.ts`). O fluxo antigo `proxima_onda` continua no código (cria acordos "em dia", sem acompanhar pagamento), mas a tela não usa mais. Se preferir, removo.
+
+Fluxo na tela: Propostas, "Fechar os acordos aceitos" (cada acordo fica **aguardando pagamento**, o mês não avança) → você simula o pagamento da entrada ou o não pagamento → "Avançar o mês" (as parcelas vencem) → você marca cada parcela como paga ou não paga.
+
+- I1. **Interpretação da SPEC §6, como você pediu para confirmar:** o não pagamento de qualquer item (entrada ou parcela) derruba o acordo inteiro, libera a reserva, a dívida volta e o plano é refeito só com código, sem modelo. Tabela de estados do acordo: aguardando pagamento, em dia, quitado, caiu. Usei "caiu" (derrubado) e não "expirada", porque o nome ficou em aberto na SPEC.
+- I2. **Saldo da dívida que volta (HIPÓTESE de demonstração):** valor original menos tudo que já foi pago (entrada e parcelas), sem multa. Como a parcela leva juros, isso subestima o que o credor cobraria de verdade. Se o já pago cobre o original, a dívida não volta.
+- I3. **Efeito de "paga" no caixa:** o valor pago sai do caixa do mês e as parcelas seguintes seguem como parcelas em curso, como já era. Foi a regra proposta na SPEC e mantive.
+- I4. O mês avança de um em um, até o mês 12 (limite do estado). Só avança se não houver entrada aguardando nem parcela vencida sem resposta.
+- I5. **CNPJ:** todos os CNPJs da demo são **sintéticos** (gerados pelo código a partir do nome do credor, com dígitos verificadores válidos). A consulta de CNPJ é um cadastro simulado e a trilha diz isso. **A BrasilAPI não está ligada**: eu não consigo testar a rede daqui, e uma consulta real de um CNPJ de exemplo devolveria "não encontrado". Decisão sua: ligar a BrasilAPI amanhã com um CNPJ real de teste, ou manter simulado e dizer isso no pitch (é o que o README e a tela já dizem).
+- I6. **G12:** o Guardião compara o CNPJ do favorecido do boleto simulado com o CNPJ do credor de origem. Para a demo, criei o botão "Testar boleto adulterado (G12)", que troca o favorecido e mostra o bloqueio. Esse botão é meu, você não pediu: tire se achar teatral.
+- I7. Caminho informal (Sr. João, fiado): sem boleto e sem G12. O botão é "Paguei", e o app diz que quem confirma é você.
+- I8. O texto dessas respostas é fixo, em português (o multilíngue está congelado). Nenhuma delas chama modelo.
+
+## J. Estado da noite e o que falta (resumo)
+
+- Na branch `noite-14dez`: 407 testes passando, `tsc` e `next build` ok. **Nada disso foi aberto no navegador** e nada foi testado com modelo real (sem rede e sem chaves aqui).
+- Estimativa de tempo da SPEC (Cobertura cerca de 2h, ajuste 1,5 a 2h, pagamento e CNPJ o restante): gastei bem menos de uma noite, mas sem teste manual. **Amanhã o risco é de interface**, não de regra: abrir cada aba, testar a jornada inteira com a Dona Maria e ver se o texto cabe na tela.
+- Falta: slides 4, 5 e 7 (precisam de tela real e do link), roteiro falado dos slides 5 a 7, ajuste dos textos do storytelling e dos slides ao que a POC faz, teste 7, merge da branch na `main` (só você decide), confirmar o prazo do edital da PGFN, decidir o que fica público no repositório (DECISOES, HANDOFF, INFERENCIAS).

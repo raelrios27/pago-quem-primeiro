@@ -52,7 +52,7 @@ export function conferirOferta(d: Divida, o: OfertaSimples): string | null {
 export const paraOferta = (dividaId: string, o: OfertaSimples): Oferta => ({ dividaId, ...o, mesInicio: 1 });
 
 // Caixa da onda n (n = 1 é o mês atual). As parcelas de acordos de ondas anteriores entram como parcelas em curso.
-export function caixaDaOnda(base: EntradaDeCaixa, acordos: { onda: number; parcelas: number; valorParcela: Cents }[], onda: number): EntradaDeCaixa {
-  const emCurso = acordos.filter((a) => onda - a.onda >= 1 && onda - a.onda <= a.parcelas).reduce((s, a) => s + a.valorParcela, 0);
+export function caixaDaOnda(base: EntradaDeCaixa, acordos: { onda: number; parcelas: number; valorParcela: Cents; situacao?: string }[], onda: number): EntradaDeCaixa {
+  const emCurso = acordos.filter((a) => a.situacao !== 'derrubado' && onda - a.onda >= 1 && onda - a.onda <= a.parcelas).reduce((s, a) => s + a.valorParcela, 0);
   return { ...base, parcelasEmCurso: base.parcelasEmCurso + emCurso };
 }

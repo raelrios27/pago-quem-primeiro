@@ -202,7 +202,7 @@ Onde entra nas entregas: Visão de escala (riscos e mitigações), uma linha no 
 
 Construído e no ar em https://pago-quem-primeiro.vercel.app: núcleo de cálculo e Guardião (G1 a G11), Maestro, Leitor, Estrategista, Redator, credor simulado, `/api/turn`, `/api/acao` (aprovar cenário, aceitar ou recusar contraproposta, próxima onda, voltar ao plano), `/api/saude`, `/api/evals`, rotas de modelo com reserva, trilha, calendário de pagamento, mês 2. O núcleo já tem os 7 estados de proposta e a regra de reserva. Último commit de código: `a0a3bba`.
 
-Não construído: Cobertura (estágio 1), `regras_editais`, `cnpj`, ajuste de cada proposta pela dona, pagamento simulado (jornada completa), G12, e os estados de pagamento no estado do cliente. Cortado: `ler_boletos` e o cruzamento "é a mesma dívida?".
+Construído na noite de 14/12/2026, na branch `noite-14dez` (ainda não está na `main` nem no ar): Cobertura (estágio 1, 7 categorias), `regras_editais` (versão mínima), ajuste de cada proposta (entrada e parcelas; a parcela é conta de código), pagamento simulado como jornada completa (aguardando pagamento, paga ou não paga, avançar o mês, queda do acordo e plano refeito), `cnpj` como cadastro simulado e G12. Não construído: o início das parcelas escolhido pela dona (`mesInicio` é sempre o mês seguinte), a consulta real à BrasilAPI e o cadastro de CNPJ real. Cortado: `ler_boletos` e o cruzamento "é a mesma dívida?".
 
 Plano de código para terça (HIPÓTESE de tempo, sem base histórica):
 - Cobertura estágio 1 e `regras_editais` mínima: cerca de 2h. Sem persona nova: a dívida com a União é digitada ao vivo na demo, e um teste automático e um print cobrem o caso.

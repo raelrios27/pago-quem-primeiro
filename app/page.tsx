@@ -57,7 +57,7 @@ export default function Pagina() {
   const [status, setStatus] = useState('');
   const [plano, setPlano] = useState<PlanoVisivel | null>(null);
   const [trilha, setTrilha] = useState<Item[]>([]);
-  const [aba, setAba] = useState<'plano' | 'cobertura' | 'propostas' | 'trilha'>('plano');
+  const [aba, setAba] = useState<'plano' | 'cobertura' | 'propostas' | 'pagamentos' | 'trilha'>('plano');
   const [caso, setCaso] = useState<Caso>(CASO_VAZIO);
   const estado = useRef<unknown>({});
   const turno = useRef(0);
@@ -151,7 +151,7 @@ export default function Pagina() {
     return iniciar(t, '/api/turn', { estado: estado.current, mensagem: t });
   };
 
-  const agir = (rotulo: string, acao: Record<string, unknown>, abaDepois: 'plano' | 'propostas') =>
+  const agir = (rotulo: string, acao: Record<string, unknown>, abaDepois: 'plano' | 'propostas' | 'pagamentos') =>
     iniciar(rotulo, '/api/acao', { estado: estado.current, acao }, () => setAba(abaDepois));
 
   const cobrir = (cat: CategoriaId, resposta: RespostaCobertura, l?: Lancamento) => {
@@ -240,6 +240,9 @@ export default function Pagina() {
               <button className="aba" role="tab" aria-selected={aba === 'propostas'} onClick={() => setAba('propostas')}>
                 Propostas{caso.propostas ? ` (${caso.propostas.length})` : ''}
               </button>
+              <button className="aba" role="tab" aria-selected={aba === 'pagamentos'} onClick={() => setAba('pagamentos')}>
+                Pagamentos{caso.acordos.length > 0 ? ` (${caso.acordos.length})` : ''}
+              </button>
               <button className="aba" role="tab" aria-selected={aba === 'trilha'} onClick={() => setAba('trilha')}>
                 Trilha ({trilha.length})
               </button>
@@ -261,8 +264,22 @@ export default function Pagina() {
                 caso={caso}
                 ocupado={carregando}
                 decidir={(p, decisao) => agir(decisao === 'aceitar' ? `Aceito a contraproposta de ${p.credor}` : `Recuso a contraproposta de ${p.credor}`, { tipo: 'contraproposta', dividaId: p.dividaId, decisao }, 'propostas')}
-                fechar={() => agir('Fecho a onda e quero ver o mês seguinte', { tipo: 'proxima_onda' }, 'plano')}
+                fechar={() => agir('Fecho os acordos aceitos', { tipo: 'fechar_acordos' }, 'pagamentos')}
                 voltar={() => agir('Cancelo e volto ao plano', { tipo: 'voltar_ao_plano' }, 'plano')}
+              />
+            )}
+            {aba === 'pagamentos' && (
+              <PainelPagamentos
+                caso={caso}
+                ocupado={carregando}
+                pagar={(a, resultado, adulterado) =>
+                  agir(
+                    resultado === 'pago' ? (adulterado ? `Tento pagar ${a.credor} com um boleto adulterado` : `Simulo o pagamento de ${a.credor}`) : `Simulo que não paguei ${a.credor}`,
+                    { tipo: 'pagamento', dividaId: a.dividaId, resultado, ...(adulterado ? { adulterado: true } : {}) },
+                    'pagamentos',
+                  )
+                }
+                avancar={() => agir('Avanço o mês', { tipo: 'avancar_mes' }, 'pagamentos')}
               />
             )}
             {aba === 'trilha' && <PainelTrilha itens={trilha} />}
@@ -525,11 +542,58 @@ function PainelPropostas({ caso, ocupado, decidir, fechar, voltar }: { caso: Cas
       {props && (
         <div className="opcoes">
           <button className="primario" disabled={ocupado || props.some((p) => p.estado === 'contraproposta') || !props.some((p) => p.estado === 'aceita')} onClick={fechar}>
-            Fechar a onda e planejar o mês seguinte
+            Fechar os acordos aceitos e ir para o pagamento
           </button>
           <button className="opcao" disabled={ocupado} onClick={voltar}>Cancelar e voltar ao plano</button>
         </div>
       )}
+    </>
+  );
+}
+
+const ROTULO_SITUACAO = { aguardando_pagamento: 'Aguardando pagamento', em_dia: 'Em dia', quitado: 'Quitado', derrubado: 'Caiu' } as const;
+
+function PainelPagamentos({ caso, ocupado, pagar, avancar }: { caso: Caso; ocupado: boolean; pagar: (a: Acordo, r: 'pago' | 'nao_pago', adulterado?: boolean) => void; avancar: () => void }) {
+  if (caso.acordos.length === 0) return <div className="vazio">Quando você fechar os acordos aceitos, eles aparecem aqui, aguardando pagamento. Tudo é simulado: nenhum dinheiro se move.</div>;
+  const pendente = caso.acordos.some((a) => a.situacao === 'aguardando_pagamento' || a.vencidaPendente);
+  return (
+    <>
+      <p className="nota">Mês {caso.onda}. Simule o pagamento de cada item, ou o não pagamento: se um item não for pago, o acordo cai, a reserva é liberada, a dívida volta e o plano é refeito.</p>
+      {caso.acordos.map((a) => {
+        const abertoEntrada = a.situacao === 'aguardando_pagamento';
+        const aberto = abertoEntrada || a.vencidaPendente;
+        const item = abertoEntrada ? `entrada de ${brl(a.entrada)}` : `parcela ${a.pagas + 1} de ${a.parcelas} (${brl(a.valorParcela)})`;
+        return (
+          <div key={`${a.dividaId}-${a.onda}`} className={`cenario ${a.situacao === 'em_dia' || a.situacao === 'quitado' ? 'rec' : ''}`}>
+            <h3>
+              {maiuscula(a.credor)}
+              <span className={`etiqueta ${a.situacao === 'derrubado' ? 'alerta' : a.situacao === 'aguardando_pagamento' ? 'aviso' : ''}`}>{ROTULO_SITUACAO[a.situacao]}</span>
+            </h3>
+            <p className="nota">
+              {a.parcelas === 0 ? `${brl(a.entrada)} à vista` : `${a.entrada > 0 ? `Entrada de ${brl(a.entrada)} e ` : ''}${a.parcelas} parcelas de ${brl(a.valorParcela)}`}. Pagas: {a.pagas} de {a.parcelas}.
+              {a.caminho === 'informal' ? ' Combinado fora da rede: quem confirma o pagamento é você.' : a.instrumento ? ` Boleto simulado com favorecido conferido contra o CNPJ do credor (CNPJ de exemplo).` : ''}
+            </p>
+            {aberto && (
+              <>
+                <p className="nota">Agora: {item}.</p>
+                <div className="opcoes">
+                  <button className="opcao" disabled={ocupado} onClick={() => pagar(a, 'pago')}>{a.caminho === 'informal' ? 'Paguei' : 'Simular pagamento'}</button>
+                  <button className="opcao" disabled={ocupado} onClick={() => pagar(a, 'nao_pago')}>Simular que não paguei</button>
+                  {a.caminho === 'rede' && (
+                    <button className="opcao" disabled={ocupado} onClick={() => pagar(a, 'pago', true)}>Testar boleto adulterado (G12)</button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        );
+      })}
+      <div className="opcoes">
+        <button className="primario" disabled={ocupado || pendente || caso.propostas !== null} onClick={avancar}>
+          Avançar o mês
+        </button>
+      </div>
+      {pendente && <p className="nota">Para avançar, marque cada item aberto como pago ou não pago.</p>}
     </>
   );
 }

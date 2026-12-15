@@ -3,6 +3,7 @@ import { caixaLivre, limite } from '../core/cash';
 import { CategoriaIdSchema, RespostaCoberturaSchema, categoria, dividaDaCobertura, dividasDaCategoria } from '../core/cobertura';
 import { Proveniencia } from '../core/guardian';
 import { formatarBRL, type Cents } from '../core/money';
+import { cnpjSinteticoDe, conferirFavorecido, consultarCnpjSimulado, formatarCnpj } from '../core/cnpj';
 import { ROTULO_FAIXA, faixaDaOferta, ofertaAjustada } from '../core/ajuste';
 import { caixaDaOnda, conferirOferta, decidirCredor, paraOferta, type OfertaSimples } from '../core/negociacao';
 import { descreverOferta } from '../core/resumo';
@@ -33,6 +34,10 @@ export const AcaoSchema = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('contraproposta'), dividaId: z.string().min(1).max(80), decisao: z.enum(['aceitar', 'recusar']) }),
   z.object({ tipo: z.literal('proxima_onda') }),
   z.object({ tipo: z.literal('voltar_ao_plano') }),
+  // Pagamento simulado: fechar os acordos aceitos, marcar cada pagamento e avançar o mês.
+  z.object({ tipo: z.literal('fechar_acordos') }),
+  z.object({ tipo: z.literal('pagamento'), dividaId: z.string().min(1).max(80), resultado: z.enum(['pago', 'nao_pago']), adulterado: z.boolean().optional() }),
+  z.object({ tipo: z.literal('avancar_mes') }),
   z.object({
     tipo: z.literal('cobertura'),
     categoria: CategoriaIdSchema,
@@ -244,13 +249,117 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     if (!estado.negociacao) throw new AcaoRecusada('Não há negociação aberta.');
     estado.negociacao = null;
     resposta = T(i, { pt: 'Negociação cancelada. O plano continua na tela: escolha outro cenário se quiser.', en: 'Negotiation cancelled. The plan is still on screen: pick another scenario if you like.', es: 'Negociación cancelada. El plan sigue en pantalla: elige otro escenario si quieres.' });
+  } else if (acao.tipo === 'fechar_acordos') {
+    const neg = estado.negociacao;
+    if (!neg) throw new AcaoRecusada('Não há negociação para fechar.');
+    if (neg.propostas.some((x) => x.estado === 'contraproposta')) throw new AcaoRecusada('Ainda há contrapropostas sem resposta. Aceite ou recuse cada uma.');
+    const fechadas = neg.propostas.filter((x) => x.estado === 'aceita');
+    if (fechadas.length === 0) throw new AcaoRecusada('Nenhum credor aceitou. Volte ao plano e escolha outro cenário.');
+    const linhas: string[] = [];
+    for (const p of fechadas) {
+      const div = estado.dividas.find((x) => x.id === p.dividaId);
+      if (!div) throw new AcaoRecusada('A dívida de um acordo não está mais no caso.');
+      const rede = div.tipoCredor !== 'informal';
+      const cnpj = cnpjSinteticoDe(div.credorNome);
+      const semEntrada = p.oferta.entrada === 0;
+      estado.acordos.push({
+        dividaId: div.id, credor: p.credor, entrada: p.oferta.entrada, parcelas: p.oferta.parcelas, valorParcela: p.oferta.valorParcela, onda: estado.onda,
+        caminho: rede ? 'rede' : 'informal',
+        situacao: semEntrada ? (p.oferta.parcelas > 0 ? 'em_dia' : 'quitado') : 'aguardando_pagamento',
+        entradaPaga: semEntrada, pagas: 0, vencidaPendente: false,
+        instrumento: rede ? { tipo: 'boleto_simulado', favorecidoNome: div.credorNome, favorecidoCnpj: cnpj } : null,
+        divida: div,
+      });
+      if (rede) {
+        const c = consultarCnpjSimulado(cnpj, div.credorNome);
+        trilha.emitir({ tipo: 'tool_result', agente: 'maestro', ferramenta: 'cnpj', resultado: c, origem: 'simulada', ms: 0 });
+        trilha.emitir({ tipo: 'tool_result', agente: 'maestro', ferramenta: 'emitir_instrumento', resultado: { credor: div.credorNome, tipo: 'boleto simulado', favorecido: formatarCnpj(cnpj), valor: formatarBRL(p.oferta.entrada) }, origem: 'simulada', ms: 0 });
+      }
+      linhas.push(`- ${div.credorNome}: entrada de ${formatarBRL(p.oferta.entrada)}${rede ? ' (boleto simulado, favorecido conferido contra o CNPJ do credor)' : ' (combinado fora da rede: você confirma com "Paguei")'}.`);
+    }
+    const ids = new Set(fechadas.map((p) => p.dividaId));
+    estado.dividas = estado.dividas.filter((x) => !ids.has(x.id));
+    estado.negociacao = null;
+    estado.plano = null;
+    resposta = `Fechei ${fechadas.length} acordo(s) (simulado). Cada um fica aguardando pagamento e mantém a reserva no caixa do mês:\n${linhas.join('\n')}\nNa aba Pagamentos, simule o pagamento da entrada (ou o não pagamento). Depois avance o mês para as parcelas vencerem.`;
+  } else if (acao.tipo === 'pagamento') {
+    const a = estado.acordos.find((x) => x.dividaId === acao.dividaId && (x.situacao === 'aguardando_pagamento' || x.vencidaPendente));
+    if (!a) throw new AcaoRecusada('Não há pagamento aberto para este acordo.');
+    const item = a.situacao === 'aguardando_pagamento' ? 'entrada' : 'parcela';
+    const valor = item === 'entrada' ? a.entrada : a.valorParcela;
+    const nomeItem = item === 'entrada' ? 'a entrada' : `a parcela ${a.pagas + 1} de ${a.parcelas}`;
+    if (acao.resultado === 'nao_pago') {
+      // O não pagamento de qualquer item derruba o acordo: libera a reserva, a dívida volta e o plano é refeito.
+      // HIPÓTESE de demonstração: a dívida volta pelo valor original menos o que já foi pago, sem multa.
+      if (!a.divida) throw new AcaoRecusada('Este acordo não guarda a dívida de origem: não dá para refazer o plano.');
+      const pago = (a.entradaPaga ? a.entrada : 0) + a.pagas * a.valorParcela;
+      const saldo = Math.max(0, a.divida.principal - pago);
+      a.situacao = 'derrubado';
+      a.vencidaPendente = false;
+      if (saldo > 0) estado.dividas.push({ ...a.divida, principal: saldo });
+      trilha.emitir({ tipo: 'guard', regra: 'pagamento', motivo: `${nomeItem} de "${a.credor}" não foi paga: o acordo caiu e a reserva foi liberada`, acao: 'alerta' });
+      let extra = '';
+      if (estado.dividas.length > 0) {
+        const pr = await planejar(ctx, estado, { usarModelo: false });
+        estado.plano = pr.visivel;
+        trilha.emitir({ tipo: 'plan', plano: pr.visivel });
+        extra = ` Refiz o plano com o limite de ${formatarBRL(pr.limite)} (só com código, sem modelo): recomendado "${NOME_CENARIO[pr.visivel.recomendado]}".`;
+      }
+      resposta = `Você marcou que ${nomeItem} de ${a.credor} (${formatarBRL(valor)}) não foi paga. O acordo caiu e a reserva foi liberada. ${saldo > 0 ? `A dívida volta com saldo de ${formatarBRL(saldo)} (valor original menos o que já foi pago, sem multa: hipótese de demonstração).` : 'O que já foi pago cobre a dívida original, então ela não volta.'}${extra}`;
+    } else {
+      if (a.caminho === 'rede') {
+        const original = cnpjSinteticoDe(a.divida?.credorNome ?? a.credor);
+        // Demonstração do G12: "boleto adulterado" troca o favorecido por outro CNPJ, e o Guardião barra.
+        const usado = acao.adulterado ? cnpjSinteticoDe(`${a.credor} (favorecido trocado)`) : a.instrumento?.favorecidoCnpj ?? '';
+        const conf = conferirFavorecido(usado, original);
+        if (!conf.ok) {
+          trilha.emitir({ tipo: 'guard', regra: 'G12', motivo: `pagamento a "${a.credor}" barrado: ${conf.motivo}`, acao: 'bloqueou' });
+          throw new AcaoRecusada(`Pagamento barrado pelo Guardião (G12): ${conf.motivo}. Nada foi pago. Peça um boleto novo ao credor, direto pelo canal oficial dele.`);
+        }
+        trilha.emitir({ tipo: 'tool_result', agente: 'guardiao', ferramenta: 'conferir_favorecido', resultado: { credor: a.credor, favorecido: formatarCnpj(usado), confere: true }, origem: 'codigo', ms: 0 });
+      }
+      if (item === 'entrada') {
+        a.entradaPaga = true;
+        a.situacao = a.parcelas > 0 ? 'em_dia' : 'quitado';
+      } else {
+        a.pagas += 1;
+        a.vencidaPendente = false;
+        if (a.pagas >= a.parcelas) a.situacao = 'quitado';
+      }
+      trilha.emitir({ tipo: 'tool_result', agente: 'dono', ferramenta: 'registrar_pagamento', resultado: { credor: a.credor, item: nomeItem, valor: formatarBRL(valor), caminho: a.caminho }, origem: 'simulada', ms: 0 });
+      const faltam = a.parcelas - a.pagas;
+      resposta = `Registrei ${nomeItem} de ${a.credor} (${formatarBRL(valor)}) como paga (simulado, nenhum dinheiro se moveu).${a.caminho === 'informal' ? ' Como foi combinado fora da rede, quem confirma é você: o app não consegue conferir.' : ''}${a.situacao === 'quitado' ? ' Acordo quitado.' : item === 'entrada' ? ` Restam ${faltam} parcela(s) de ${formatarBRL(a.valorParcela)}.` : ` Restam ${faltam} parcela(s).`}`;
+    }
+  } else if (acao.tipo === 'avancar_mes') {
+    if (estado.negociacao) throw new AcaoRecusada('Há uma negociação aberta. Feche os acordos ou volte ao plano antes de avançar o mês.');
+    if (estado.acordos.length === 0) throw new AcaoRecusada('Não há acordos para acompanhar.');
+    if (estado.acordos.some((x) => x.situacao === 'aguardando_pagamento')) throw new AcaoRecusada('Há entrada aguardando pagamento. Marque como paga ou não paga antes de avançar o mês.');
+    if (estado.acordos.some((x) => x.vencidaPendente)) throw new AcaoRecusada('Há parcela vencida sem resposta. Marque como paga ou não paga antes de avançar o mês.');
+    if (estado.onda >= 12) throw new AcaoRecusada('A demonstração vai até o mês 12.');
+    estado.onda += 1;
+    const vencem: string[] = [];
+    for (const x of estado.acordos) {
+      const k = estado.onda - x.onda;
+      if (x.situacao === 'em_dia' && k >= 1 && k <= x.parcelas) {
+        x.vencidaPendente = true;
+        vencem.push(`${x.credor}: parcela ${k} de ${x.parcelas}, ${formatarBRL(x.valorParcela)}`);
+      }
+    }
+    let extra = '';
+    if (estado.dividas.length > 0) {
+      const pr = await planejar(ctx, estado, { usarModelo: false });
+      estado.plano = pr.visivel;
+      trilha.emitir({ tipo: 'plan', plano: pr.visivel });
+      extra = ` Montei o plano das dívidas que sobraram para o mês ${estado.onda}, com limite de ${formatarBRL(pr.limite)} (só com código, sem modelo).`;
+    }
+    resposta = `Avancei para o mês ${estado.onda}. ${vencem.length > 0 ? `Vencem: ${vencem.join('; ')}. Marque cada uma como paga ou não paga na aba Pagamentos.` : 'Nenhuma parcela vence neste mês.'}${extra}`;
   } else {
     const neg = estado.negociacao;
     if (!neg) throw new AcaoRecusada('Não há negociação para fechar.');
     if (neg.propostas.some((x) => x.estado === 'contraproposta')) throw new AcaoRecusada('Ainda há contrapropostas sem resposta. Aceite ou recuse cada uma.');
     const fechadas = neg.propostas.filter((x) => x.estado === 'aceita');
     if (fechadas.length === 0) throw new AcaoRecusada('Nenhum credor aceitou. Volte ao plano e escolha outro cenário.');
-    for (const p of fechadas) estado.acordos.push({ dividaId: p.dividaId, credor: p.credor, entrada: p.oferta.entrada, parcelas: p.oferta.parcelas, valorParcela: p.oferta.valorParcela, onda: estado.onda });
+    for (const p of fechadas) estado.acordos.push({ dividaId: p.dividaId, credor: p.credor, entrada: p.oferta.entrada, parcelas: p.oferta.parcelas, valorParcela: p.oferta.valorParcela, onda: estado.onda, caminho: 'rede', situacao: 'em_dia', entradaPaga: true, pagas: 0, vencidaPendente: false, instrumento: null, divida: null });
     const ids = new Set(fechadas.map((p) => p.dividaId));
     estado.dividas = estado.dividas.filter((x) => !ids.has(x.id));
     estado.negociacao = null;
