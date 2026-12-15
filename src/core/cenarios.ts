@@ -1,7 +1,7 @@
 import { parcelaPrice } from './interest';
 import type { Cents } from './money';
-import { ehCamada1, ordenar, type Cenario } from './order';
-import { ehParceiro } from './parceiros';
+import { ehCamada1, type Cenario } from './order';
+import { ehParceiro, ordenarComDesempate } from './parceiros';
 import type { Divida, Oferta } from './types';
 import { cabeNoLimite, desembolsoPorMes } from './wave';
 
@@ -25,7 +25,7 @@ const aVista = (d: Divida): Oferta => ({ dividaId: d.id, entrada: d.principal, p
 //  1) paga à vista se couber;
 //  2) senão, parcela com a maior entrada que ainda cabe (entrada maior = juros menores), no prazo do modelo;
 //  3) senão, espera. Dívida fora da Serasa (credor sem acordo com a gente, ou fiado) não é parcelada: ou paga à vista ou espera.
-//     A marca de parceiro só decide o canal, nunca a ordem: a ordem vem de ordenar(), que não a lê.
+//     A marca de parceiro decide o canal e só desempata a ordem (ordenarComDesempate): ordenar() em si não a lê.
 // Por que assim: com ofertas fixas, os 3 cenários só trocavam a ordem e, quando tudo cabia, saíam idênticos.
 // Aqui cada cenário gasta o caixa de um jeito, e a soma das ofertas nunca passa do limite em nenhum mês (G1).
 // Devolve uma oferta por dívida. As que não couberam ficam à vista, e o montarPlano as marca como "esperam".
@@ -36,7 +36,7 @@ export function ofertasDoCenario(
   lim: Cents,
   cenario: Cenario,
 ): Map<string, Oferta> {
-  return ofertasNaOrdem(ordenar(dividas, cenario), base, taxaDe, lim);
+  return ofertasNaOrdem(ordenarComDesempate(dividas, cenario).ordem, base, taxaDe, lim);
 }
 
 // A mesma cascata para qualquer ordem. Serve também às ordens de comparação do teste 3.
@@ -44,13 +44,23 @@ export function ofertasNaOrdem(ordem: Divida[], base: Map<string, BaseOferta>, t
   return cascata(ordem, base, taxaDe, lim).ofertas;
 }
 
-export function cascata(ordem: Divida[], base: Map<string, BaseOferta>, taxaDe: (d: Divida) => number, lim: Cents): { ofertas: Map<string, Oferta>; entram: Oferta[] } {
+// "fixas": ofertas que a dona escolheu à mão. Elas entram na conta na posição da dívida na ordem, e as dívidas seguintes
+// (ainda sem proposta fixa) são refeitas com o que sobra do limite. Uma fixa que não cabe junto das anteriores não entra.
+export function cascata(ordem: Divida[], base: Map<string, BaseOferta>, taxaDe: (d: Divida) => number, lim: Cents, fixas?: Map<string, Oferta>): { ofertas: Map<string, Oferta>; entram: Oferta[] } {
   const resultado = new Map<string, Oferta>();
   const entram: Oferta[] = [];
   let camada1Bloqueou = false;
   for (const d of ordem) {
     const av = aVista(d);
     resultado.set(d.id, av);
+    const fixa = fixas?.get(d.id);
+    if (fixa) {
+      if (cabeNoLimite([...entram, fixa], lim)) {
+        entram.push(fixa);
+        resultado.set(d.id, fixa);
+      } else if (ehCamada1(d)) camada1Bloqueou = true;
+      continue;
+    }
     if (camada1Bloqueou && !ehCamada1(d)) continue; // prazo duro não coube: nada abaixo dele entra
     if (cabeNoLimite([...entram, av], lim)) {
       entram.push(av);

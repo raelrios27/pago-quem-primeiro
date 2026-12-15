@@ -9,7 +9,7 @@ import { cascata, ofertasDoCenario, type BaseOferta } from '../src/core/cenarios
 import { reais } from '../src/core/money';
 import { ordenar, type Cenario } from '../src/core/order';
 import { acharPagamento } from '../src/core/baixa';
-import { FORA_DA_BASE, ehParceiro, podeVirarLead, viaDaDivida } from '../src/core/parceiros';
+import { FORA_DA_BASE, ehParceiro, fraseDoDesempate, ordenarComDesempate, podeVirarLead, viaDaDivida } from '../src/core/parceiros';
 import type { Divida } from '../src/core/types';
 import { extratoDonaMaria } from '../src/fixtures/extrato';
 import { divida } from '../src/fixtures/personas';
@@ -74,7 +74,7 @@ describe('parceiro ou fora da Serasa: a lista da demonstração', () => {
   });
 });
 
-describe('a taxa por acordo nunca muda a ordem do plano (conflito de interesse)', () => {
+describe('a regra base da ordem não lê a marca de parceiro (conflito de interesse)', () => {
   const dividas = [
     d('a', 'Enel', { tipoCredor: 'energia', principal: reais(1200), taxaMes: 0.03, prazoDuro: { data: '2026-12-28', motivo: 'corte' } }),
     d('b', 'Banco', { tipoCredor: 'banco', principal: reais(4000), taxaMes: 0.14 }),
@@ -112,6 +112,52 @@ describe('a taxa por acordo nunca muda a ordem do plano (conflito de interesse)'
     const ultimas = estrategista.pedidos.slice(antes);
     expect(ultimas.length).toBeGreaterThan(0);
     expect(JSON.stringify(ultimas)).not.toMatch(/parceiro|via_|fora da serasa|negocio pela serasa/i);
+  });
+});
+
+describe('desempate pelo parceiro (decisão do dono, 15/12): só desempata, só uma posição, nunca sobre prazo duro', () => {
+  const fora = (id: string, extra: Partial<Divida> = {}) => d(id, 'Gás Nova Chama', { principal: reais(300), taxaMes: 0.02, ...extra });
+  const parc = (id: string, extra: Partial<Divida> = {}) => d(id, 'Fornecedor Y', { principal: reais(500), taxaMes: 0.02, ...extra });
+
+  it('com juros quase iguais, o parceiro passa na frente de quem está fora e o plano diz isso', () => {
+    const r = ordenarComDesempate([fora('x'), parc('y')], 'prazo_primeiro');
+    expect(r.ordem.map((x) => x.id)).toEqual(['y', 'x']);
+    expect(r.desempates).toEqual([{ subiu: 'Fornecedor Y', desceu: 'Gás Nova Chama' }]);
+    expect(fraseDoDesempate(r.desempates)).toContain('Fornecedor Y antes de Gás Nova Chama');
+    expect(fraseDoDesempate(r.desempates)).not.toMatch(/[—–]/);
+    expect(fraseDoDesempate([])).toBe('');
+  });
+
+  it('com diferença de juros maior que meio ponto por mês, a ordem base fica como está', () => {
+    const r = ordenarComDesempate([fora('x', { taxaMes: 0.03 }), parc('y', { taxaMes: 0.02 })], 'prazo_primeiro');
+    expect(r.ordem.map((x) => x.id)).toEqual(['x', 'y']);
+    expect(r.desempates).toEqual([]);
+  });
+
+  it('nunca mexe em quem tem prazo duro ou foi marcado como crítico', () => {
+    const duro = { data: '2026-12-28', motivo: 'corte' };
+    expect(ordenarComDesempate([fora('x', { prazoDuro: duro }), parc('y')], 'prazo_primeiro').ordem.map((x) => x.id)).toEqual(['x', 'y']);
+    expect(ordenarComDesempate([fora('x', { critica: true }), parc('y')], 'prazo_primeiro').ordem.map((x) => x.id)).toEqual(['x', 'y']);
+    expect(ordenarComDesempate([fora('x'), parc('y', { prazoDuro: duro })], 'prazo_primeiro').ordem.map((x) => x.id)).toEqual(['y', 'x']); // já vinha na frente pela camada 1
+  });
+
+  it('o parceiro sobe só uma posição por vez, nunca atravessa a lista', () => {
+    const lista = [fora('f1', { principal: reais(100) }), fora('f2', { principal: reais(200) }), parc('p', { principal: reais(300) })];
+    expect(ordenarComDesempate(lista, 'prazo_primeiro').ordem.map((x) => x.id)).toEqual(['f1', 'p', 'f2']);
+  });
+
+  it('na linha "menos credores" vale o valor: diferença de até 10% desempata, mais que isso não', () => {
+    expect(ordenarComDesempate([fora('x', { principal: reais(400) }), parc('y', { principal: reais(430) })], 'menos_credores').ordem.map((x) => x.id)).toEqual(['y', 'x']);
+    expect(ordenarComDesempate([fora('x', { principal: reais(400) }), parc('y', { principal: reais(600) })], 'menos_credores').ordem.map((x) => x.id)).toEqual(['x', 'y']);
+  });
+
+  it('não muda a lista quando todos são parceiros ou todos estão fora', () => {
+    const todosParceiros = [parc('a', { principal: reais(100) }), parc('b', { principal: reais(200) })];
+    const todosFora = [fora('a', { principal: reais(100) }), fora('b', { principal: reais(200) })];
+    for (const c of cenarios) {
+      expect(ordenarComDesempate(todosParceiros, c).ordem.map((x) => x.id)).toEqual(ordenar(todosParceiros, c).map((x) => x.id));
+      expect(ordenarComDesempate(todosFora, c).ordem.map((x) => x.id)).toEqual(ordenar(todosFora, c).map((x) => x.id));
+    }
   });
 });
 

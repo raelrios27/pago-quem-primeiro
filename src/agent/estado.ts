@@ -43,6 +43,9 @@ export const PlanoVisivelSchema = z.object({
   motivos: z.partialRecord(CenarioIdSchema, z.string()).default({}), // "por que" de cada sugestão, escrito pelo código
   objetivo: ObjetivoSchema.nullable().default(null), // o que o dono disse que pesa mais
   objetivoAtendido: z.boolean().nullable().default(null),
+  // O que o código precisa para refazer o plano na tela quando a dona muda uma proposta (nada disso é segredo: são as preferências do Estrategista).
+  base: z.array(z.object({ dividaId: z.string(), entradaPct: z.number().min(0).max(1), parcelas: z.number().int().min(0).max(24) })).max(40).default([]),
+  taxaMercado: z.number().min(0).max(1).default(0),
 });
 
 export const PropostaVisivelSchema = z.object({

@@ -1,12 +1,15 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Acordo, CenarioVisivel, EstadoCaso, Movimento, PlanoVisivel, PropostaVisivel } from '../src/agent/estado';
 import { cenariosCoincidem } from '../src/agent/coincidem';
 import { ROTULO_OBJETIVO, type Objetivo } from '../src/core/objetivo';
 import { ROTULO_VIA, ehParceiro, podeVirarLead } from '../src/core/parceiros';
 import { DATA_DA_SIMULACAO, diasEntre, situacaoDoVencimento } from '../src/core/retrato';
 import { totalDaProposta, type OfertaDaDona } from '../src/core/proposta';
+import { contextoDaDivida, refazerCenario, type Cadeia } from '../src/core/parcelamento';
+import { descreverOferta } from '../src/core/resumo';
+import type { Oferta } from '../src/core/types';
 import { ROTULO_ESTADO, type AjusteEnvio, type OpcoesPagamento } from './paineis';
 import { OrigemMini } from './origem';
 import { EditorDaProposta, NovaPropostaDaDona, comoOferta, textoDaOferta } from './proposta';
@@ -77,11 +80,30 @@ export function CartoesSugestoes({
   const limite = valoresDosNumeros(e).limite;
   const assinatura = plano.cenarios.map((c) => c.id + c.entram.map((o) => `${o.dividaId}${o.entrada}${o.parcelas}${o.valorParcela}`).join()).join('|');
   useEffect(() => { setMinhas({}); setEditando(null); }, [assinatura]);
+  const base = useMemo(() => new Map(plano.base.map((b) => [b.dividaId, { entradaPct: b.entradaPct, parcelas: b.parcelas }])), [plano]);
+  const cadeiaDe = (c: CenarioVisivel): Cadeia | null => (e && limite !== null ? { dividas: e.dividas, cenario: c.id, base, taxaMercado: plano.taxaMercado, limite } : null);
+  // As propostas que a dona fixou neste cenário, como ofertas do código.
+  const fixasDe = (c: CenarioVisivel): Oferta[] => Object.entries(minhas).filter(([k]) => k.startsWith(`${c.id}:`)).map(([k, m]) => comoOferta(k.slice(c.id.length + 1), m));
+  // O cenário como a dona está vendo: sem proposta dela, o plano do agente; com proposta, as dívidas seguintes refeitas com o que sobra.
+  const refeitoDe = (c: CenarioVisivel) => {
+    const cad = cadeiaDe(c);
+    const fixas = fixasDe(c);
+    return cad && fixas.length > 0 ? refazerCenario(cad, fixas) : null;
+  };
+  const nomeDe = (id: string) => e?.dividas.find((x) => x.id === id)?.credorNome ?? id;
+  const entramDe = (c: CenarioVisivel): CenarioVisivel['entram'] => {
+    const r = refeitoDe(c);
+    return r ? r.entram.map((o) => ({ dividaId: o.dividaId, credor: nomeDe(o.dividaId), oferta: descreverOferta(o), entrada: o.entrada, parcelas: o.parcelas, valorParcela: o.valorParcela })) : c.entram;
+  };
+  const esperamDe = (c: CenarioVisivel): string[] => { const r = refeitoDe(c); return r ? r.esperam.map(nomeDe) : c.esperam; };
+  const mudouPorCausaDela = (c: CenarioVisivel, o: CenarioVisivel['entram'][number]) => {
+    if (minhas[`${c.id}:${o.dividaId}`]) return false;
+    const orig = c.entram.find((x) => x.dividaId === o.dividaId);
+    return !orig || orig.entrada !== o.entrada || orig.parcelas !== o.parcelas || orig.valorParcela !== o.valorParcela;
+  };
+  // O que vai ao servidor são só as propostas que a dona fixou. O servidor refaz as seguintes com a mesma conta.
   const ajustesDe = (c: CenarioVisivel): AjusteEnvio[] | undefined => {
-    const lista = c.entram.filter((o) => minhas[`${c.id}:${o.dividaId}`]).map((o) => {
-      const m = minhas[`${c.id}:${o.dividaId}`]!;
-      return { dividaId: o.dividaId, entradaReais: m.entrada / 100, parcelas: m.parcelas, totalReais: totalDaProposta(m) / 100 };
-    });
+    const lista = Object.entries(minhas).filter(([k]) => k.startsWith(`${c.id}:`)).map(([k, m]) => ({ dividaId: k.slice(c.id.length + 1), entradaReais: m.entrada / 100, parcelas: m.parcelas, totalReais: totalDaProposta(m) / 100 }));
     return lista.length > 0 ? lista : undefined;
   };
   const iguais = cenariosCoincidem(plano.cenarios);
@@ -105,20 +127,22 @@ export function CartoesSugestoes({
             </div>
             {plano.motivos[c.id] && <p className="porque">{plano.motivos[c.id]}</p>}
             <ul className="paga">
-              {c.entram.map((o) => {
+              {entramDe(c).map((o) => {
                 if (!viaDe(o.dividaId)) return null;
                 const chave = `${c.id}:${o.dividaId}`;
                 const minha = minhas[chave];
                 const atual: OfertaDaDona = minha ?? { entrada: o.entrada, parcelas: o.parcelas, valorParcela: o.valorParcela };
                 const div = e?.dividas.find((x) => x.id === o.dividaId);
-                const outras = c.entram.filter((x) => x.dividaId !== o.dividaId).map((x) => comoOferta(x.dividaId, minhas[`${c.id}:${x.dividaId}`] ?? { entrada: x.entrada, parcelas: x.parcelas, valorParcela: x.valorParcela }));
-                const podeMudar = !enviadas && !!div && limite !== null;
+                const cad = cadeiaDe(c);
+                const fixasOutras = fixasDe(c).filter((x) => x.dividaId !== o.dividaId);
+                const podeMudar = !enviadas && !!div && limite !== null && !!cad;
                 return (
                   <li key={o.dividaId}>
                     <div className="sug-l1">
                       <strong>
                         {maiuscula(o.credor)}
                         {minha && <span className="chip">sua proposta</span>}
+                        {mudouPorCausaDela(c, o) && <span className="chip aviso">refeita pela sua mudança</span>}
                       </strong>
                       {podeMudar && editando !== chave && <button type="button" className="link" disabled={ocupado} onClick={() => setEditando(chave)}>Mudar</button>}
                     </div>
@@ -129,10 +153,19 @@ export function CartoesSugestoes({
                         dividaId={o.dividaId}
                         principal={div!.principal}
                         inicial={atual}
-                        outras={outras}
-                        limite={limite!}
+                        contexto={(total) => contextoDaDivida(cad!, div!, total, fixasOutras)}
+                        impacto={(of) => {
+                          const antes = refazerCenario(cad!, [...fixasOutras, ...(minha ? [comoOferta(o.dividaId, minha)] : [])]);
+                          const depois = refazerCenario(cad!, [...fixasOutras, comoOferta(o.dividaId, of)]);
+                          const chave1 = (x: Oferta) => `${x.dividaId}|${x.entrada}|${x.parcelas}|${x.valorParcela}`;
+                          const antesSet = new Set(antes.entram.map(chave1));
+                          const mudam = depois.entram.filter((x) => x.dividaId !== o.dividaId && viaDe(x.dividaId) && !antesSet.has(chave1(x))).map((x) => nomeDe(x.dividaId));
+                          const sairam = antes.entram.filter((x) => x.dividaId !== o.dividaId && viaDe(x.dividaId) && !depois.entram.some((y) => y.dividaId === x.dividaId)).map((x) => nomeDe(x.dividaId));
+                          return { perdemPrazoDuro: depois.perdemPrazoDuro.filter((n) => !antes.perdemPrazoDuro.includes(n)), mudam: [...new Set([...mudam, ...sairam])] };
+                        }}
                         ocupado={ocupado}
                         rotuloUsar="Usar esta proposta"
+                        rotuloDoInicial={minha ? 'Sua proposta' : 'No plano'}
                         usar={(of) => { setMinhas({ ...minhas, [chave]: of }); setEditando(null); }}
                         cancelar={() => setEditando(null)}
                         voltarAoSugerido={minha ? () => { const { [chave]: _tira, ...resto } = minhas; setMinhas(resto); setEditando(null); } : undefined}
@@ -142,12 +175,12 @@ export function CartoesSugestoes({
                 );
               })}
             </ul>
-            {c.entram.some((o) => !viaDe(o.dividaId)) && (
+            {entramDe(c).some((o) => !viaDe(o.dividaId)) && (
               <>
                 <h4 className="grupo">Você paga direto</h4>
                 <p className="nota">Credores fora da Serasa: não mando proposta. O valor fica reservado no seu caixa. Quando o pagamento aparecer no seu extrato, eu dou baixa sozinho.</p>
                 <ul className="paga">
-                  {c.entram.filter((o) => !viaDe(o.dividaId)).map((o) => {
+                  {entramDe(c).filter((o) => !viaDe(o.dividaId)).map((o) => {
                     const div = e?.dividas.find((x) => x.id === o.dividaId);
                     const prazo = div?.prazoDuro;
                     return (
@@ -169,8 +202,8 @@ export function CartoesSugestoes({
                 </ul>
               </>
             )}
-            {c.esperam.length > 0 && <p className="nota">Fica para o mês seguinte: {c.esperam.map(maiuscula).join(', ')}.</p>}
-            {c.entram.some((o) => viaDe(o.dividaId)) && !(editando ?? '').startsWith(`${c.id}:`) && (
+            {esperamDe(c).length > 0 && <p className="nota">Fica para o mês seguinte: {esperamDe(c).map(maiuscula).join(', ')}.</p>}
+            {entramDe(c).some((o) => viaDe(o.dividaId)) && !(editando ?? '').startsWith(`${c.id}:`) && (
               <div className="acoes">
                 <button type="button" className={rec ? 'primario' : 'opcao'} disabled={ocupado || enviadas} onClick={() => aprovar(c.id, NOME_CENARIO[c.id], ajustesDe(c))}>
                   {enviadas ? 'Propostas enviadas' : 'Mandar as propostas'}

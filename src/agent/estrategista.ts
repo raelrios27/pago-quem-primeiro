@@ -3,6 +3,7 @@ import { caixaLivre, limite } from '../core/cash';
 import { detectarSemJuros, validarSaida } from '../core/guardian';
 import { jurosDoMes, ofertasDoCenario, prazoMaximoPorTaxa, type BaseOferta } from '../core/cenarios';
 import { escolherSugestoes, motivosDasSugestoes } from '../core/objetivo';
+import { fraseDoDesempate, ordenarComDesempate } from '../core/parceiros';
 import { caixaDaOnda } from '../core/negociacao';
 import { custoDeEsperar } from '../core/interest';
 import { paraReais, type Cents } from '../core/money';
@@ -176,7 +177,13 @@ export async function planejar(ctx: CtxAgente, estado: EstadoCaso, opcoes: { usa
   const justificativa = explicarRecomendacao(cenarios, recomendado, estado.dividas);
 
   const motivos = motivosDasSugestoes(cenarios, sel, estado.objetivo, estado.dividas);
-  const visivel = PlanoVisivelSchema.parse({ limite: lim, caixaLivre: cx, recomendado, cenarios, justificativa, preferencias, sugestoes: sel.sugestoes, motivos, objetivo: estado.objetivo, objetivoAtendido: sel.atendido });
+  // Desempate pelo parceiro: só código, depois da escolha do cenário. A frase diz quando ele foi usado.
+  const quemSubiu = ordenarComDesempate(estado.dividas, recomendado).desempates;
+  if (quemSubiu.length > 0) {
+    ctx.trilha.emitir({ tipo: 'tool_result', agente: 'estrategista', ferramenta: 'desempate_parceiro', resultado: { subiu: quemSubiu.map((x) => x.subiu), desceu: quemSubiu.map((x) => x.desceu) }, origem: 'codigo', ms: 0 });
+    motivos[recomendado] = `${motivos[recomendado] ?? ''} ${fraseDoDesempate(quemSubiu)}`.trim();
+  }
+  const visivel = PlanoVisivelSchema.parse({ limite: lim, caixaLivre: cx, recomendado, cenarios, justificativa, preferencias, sugestoes: sel.sugestoes, motivos, objetivo: estado.objetivo, objetivoAtendido: sel.atendido, base: [...base].map(([dividaId, b]) => ({ dividaId, entradaPct: b.entradaPct, parcelas: b.parcelas })), taxaMercado });
   return { visivel, centrais, limite: lim };
 }
 

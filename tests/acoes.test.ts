@@ -278,6 +278,22 @@ describe('ajuste de cada proposta pelo dono', () => {
     expect(r.estado.negociacao).toBeNull();
   });
 
+  it('parcelas encadeadas: a proposta que a dona fixa na primeira dívida muda o que o servidor monta para a seguinte', async () => {
+    const e = await casoComPlano();
+    const plano = await rodar(e, { tipo: 'aprovar', cenario: 'prazo_primeiro' });
+    const bancoSem = plano.estado.negociacao!.propostas.find((p) => p.dividaId === 'banco')!;
+    // a dona parcela a Enel em vez de pagar à vista: sobra mais do limite para o Banco, que é refeito pelo código
+    const r = await rodar(e, { tipo: 'aprovar', cenario: 'prazo_primeiro', ajustes: [{ dividaId: 'enel', entradaReais: 300, parcelas: 3 }] });
+    const enel = r.estado.negociacao!.propostas.find((p) => p.dividaId === 'enel')!;
+    const banco = r.estado.negociacao!.propostas.find((p) => p.dividaId === 'banco')!;
+    expect(enel.oferta.entrada).toBe(reais(300));
+    expect(enel.oferta.parcelas).toBe(3);
+    expect(banco.oferta.entrada).not.toBe(bancoSem.oferta.entrada);
+    expect(banco.oferta.entrada).toBeGreaterThan(bancoSem.oferta.entrada);
+    // o servidor refez a conta sozinho, e o que sobrou do limite foi para o Banco: tudo o que sobrou do limite (R$ 3.000 menos os R$ 300 da Enel)
+    expect(banco.oferta.entrada).toBe(reais(2700));
+  });
+
   it('aprovar sem ajustes continua igual ao fluxo de antes', async () => {
     const e = await casoComPlano();
     const r = await rodar(e, { tipo: 'aprovar', cenario: 'prazo_primeiro' });

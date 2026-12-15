@@ -2,7 +2,9 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { PropostaVisivel } from '../src/agent/estado';
-import { cabeProposta, conferirOfertaDaDona, formasDeParcelar, totalDaProposta, type OfertaDaDona } from '../src/core/proposta';
+import { conferirOfertaDaDona, totalDaProposta, type OfertaDaDona } from '../src/core/proposta';
+import { MAX_PARCELAS, PARCELAS_NA_TELA, entradaSugerida, opcaoDeParcelas, recomendarParcelas, type ContextoDaDivida } from '../src/core/parcelamento';
+import { cabeNoLimite, desembolsoPorMes } from '../src/core/wave';
 import type { Oferta } from '../src/core/types';
 import { brl, brlCurto, maiuscula, numeroBR } from './util';
 
@@ -23,15 +25,20 @@ export const mascaraMoeda = (digitos: string) => {
   return ((n === '' ? 0 : Number(n)) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
 
+export interface ImpactoNasOutras {
+  perdemPrazoDuro: string[]; // quem tem prazo duro e deixaria de caber com esta proposta
+  mudam: string[]; // credores cuja sugestão é refeita por causa desta proposta
+}
+
 export function EditorDaProposta({
-  nome, dividaId, principal, inicial, outras, limite, ocupado, rotuloUsar, rotuloDoInicial = 'Sugerido', usar, cancelar, voltarAoSugerido,
+  nome, dividaId, principal, inicial, contexto, impacto, ocupado, rotuloUsar, rotuloDoInicial = 'No plano', usar, cancelar, voltarAoSugerido,
 }: {
   nome: string;
   dividaId: string;
   principal: number;
   inicial: OfertaDaDona;
-  outras: Oferta[];
-  limite: number;
+  contexto: (total: number) => ContextoDaDivida;
+  impacto?: (o: OfertaDaDona) => ImpactoNasOutras;
   ocupado: boolean;
   rotuloUsar: string;
   rotuloDoInicial?: string;
@@ -48,32 +55,45 @@ export function EditorDaProposta({
   }, []);
   const [valor, setValor] = useState(mascaraMoeda(String(totalDaProposta(inicial))));
   const [modo, setModo] = useState<'avista' | 'parcelado'>(inicial.parcelas > 0 ? 'parcelado' : 'avista');
-  // Abre já na forma que o agente sugeriu (mesmo número de parcelas), para "Usar" sem mexer não mudar a proposta.
-  const [escolha, setEscolha] = useState(() => {
-    if (inicial.parcelas === 0) return 0;
-    const fs = formasDeParcelar({ dividaId, total: totalDaProposta(inicial), limite, outras });
-    return Math.max(0, fs.findIndex((f) => f.parcelas === inicial.parcelas));
-  });
+  // Entrada: enquanto a dona não mexe, vale a sugerida pelo código (que acompanha o total). Ao abrir já parcelado, vale a da proposta.
+  const [entradaTxt, setEntradaTxt] = useState<string | null>(inicial.parcelas > 0 ? mascaraMoeda(String(inicial.entrada)) : null);
+  const [entradaMexida, setEntradaMexida] = useState(false);
+  // Parcelas: null = a recomendada. Acima de 6 a dona digita a quantidade.
+  const [escolha, setEscolha] = useState<number | null>(inicial.parcelas > 0 ? inicial.parcelas : null);
+  const [outro, setOutro] = useState(inicial.parcelas > PARCELAS_NA_TELA[PARCELAS_NA_TELA.length - 1]! ? String(inicial.parcelas) : '');
+  const [modoOutro, setModoOutro] = useState(inicial.parcelas > PARCELAS_NA_TELA[PARCELAS_NA_TELA.length - 1]!);
 
   const digitado = numeroBR(valor);
   const total = Number.isFinite(digitado) && digitado > 0 ? Math.round(digitado * 100) : NaN;
   const temTotal = Number.isInteger(total);
-  const formas = useMemo(() => (modo === 'parcelado' && temTotal ? formasDeParcelar({ dividaId, total, limite, outras }) : []), [modo, temTotal, total, dividaId, limite, outras]);
-  const sel = Math.min(escolha, Math.max(0, formas.length - 1));
-  const oferta: OfertaDaDona | null = !temTotal ? null : modo === 'avista' ? { entrada: total, parcelas: 0, valorParcela: 0 } : formas[sel] ? { entrada: formas[sel]!.entrada, parcelas: formas[sel]!.parcelas, valorParcela: formas[sel]!.valorParcela } : null;
+  const ctx = useMemo(() => (temTotal ? contexto(total) : null), [temTotal, total, contexto]);
+  const sugerida = ctx ? entradaSugerida(ctx) : 0;
+  const entradaDigitada = entradaTxt === null ? null : Math.round(numeroBR(entradaTxt) * 100);
+  const entrada = entradaDigitada === null ? sugerida : Number.isFinite(entradaDigitada) ? entradaDigitada : 0;
+  const entradaInvalida = modo === 'parcelado' && temTotal && entrada >= total;
+  const recomendada = ctx && modo === 'parcelado' && !entradaInvalida ? recomendarParcelas(ctx, entrada) : null;
+  const n = modoOutro ? Number(outro) : escolha ?? recomendada?.parcelas ?? 0;
+  const opcoes = useMemo(() => (ctx && modo === 'parcelado' && !entradaInvalida ? PARCELAS_NA_TELA.map((k) => ({ k, o: opcaoDeParcelas(ctx, entrada, k) })) : []), [ctx, modo, entrada, entradaInvalida]);
+  const escolhida = ctx && modo === 'parcelado' && !entradaInvalida && n >= 1 ? opcaoDeParcelas(ctx, entrada, n) : null;
+  const oferta: OfertaDaDona | null = !temTotal ? null : modo === 'avista' ? { entrada: total, parcelas: 0, valorParcela: 0 } : escolhida ? { entrada, parcelas: escolhida.parcelas, valorParcela: escolhida.valorParcela } : null;
   const invalida = oferta ? conferirOfertaDaDona(principal, oferta) : null;
-  const confere = oferta && !invalida ? cabeProposta({ dividaId, oferta, outras, limite }) : null;
+  const cabe = oferta && ctx ? (modo === 'avista' ? cabeNoLimite([...ctx.antes, comoOferta(dividaId, oferta)], ctx.limite) : !!escolhida?.cabe) : false;
+  const piorMes = oferta && ctx ? Math.max(0, ...desembolsoPorMes([...ctx.antes, comoOferta(dividaId, oferta)])) : 0;
+  const efeito = oferta && !invalida && cabe && impacto ? impacto(oferta) : null;
 
   let aviso: { tom: 'ok' | 'alerta' | 'neutro'; texto: string };
   if (!temTotal) aviso = { tom: 'neutro', texto: 'Digite quanto você consegue pagar.' };
   else if (modo === 'avista' && total > principal) aviso = { tom: 'alerta', texto: `À vista, o máximo é o valor da dívida: ${brl(principal)}.` };
+  else if (modo === 'parcelado' && entradaInvalida) aviso = { tom: 'alerta', texto: 'A entrada tem de ser menor que o total. O resto vira parcelas.' };
+  else if (modo === 'parcelado' && modoOutro && !(n >= 2 && n <= MAX_PARCELAS)) aviso = { tom: 'alerta', texto: `Digite entre 2 e ${MAX_PARCELAS} parcelas.` };
   else if (invalida && modo === 'parcelado' && total > principal * 2) aviso = { tom: 'alerta', texto: 'Esse valor passa do dobro da dívida. Confira se digitou certo.' };
-  else if (modo === 'parcelado' && formas.length === 0) aviso = { tom: 'alerta', texto: 'Esse valor não cabe no seu limite do mês, nem em mais parcelas. Tente um valor menor.' };
-  else if (confere && !confere.cabe) aviso = { tom: 'alerta', texto: `Passa do seu limite: o pior mês usa ${brl(confere.piorMes)} e você pode usar ${brl(limite)}. Tente um valor menor ou parcele.` };
-  else if (confere) aviso = { tom: 'ok', texto: 'Cabe no seu limite do mês.' };
+  else if (modo === 'parcelado' && !escolhida) aviso = { tom: 'alerta', texto: 'Esse valor não cabe no seu limite do mês, nem em mais parcelas. Tente um valor menor ou outra entrada.' };
+  else if (oferta && !cabe) aviso = { tom: 'alerta', texto: `Passa do seu limite: o pior mês usa ${brl(piorMes)} e você pode usar ${brl(ctx?.limite ?? 0)}. Tente um valor menor, outra entrada ou mais parcelas.` };
+  else if (efeito && efeito.perdemPrazoDuro.length > 0) aviso = { tom: 'alerta', texto: `Com isso, ${efeito.perdemPrazoDuro.join(' e ')} (prazo duro) deixaria de caber no mês. Pague menos aqui ou parcele em mais vezes.` };
+  else if (oferta) aviso = { tom: 'ok', texto: efeito && efeito.mudam.length > 0 ? `Cabe no seu limite do mês. Eu refaço a sugestão de ${efeito.mudam.join(', ')} com o que sobrar.` : 'Cabe no seu limite do mês.' };
   else aviso = { tom: 'neutro', texto: '' };
 
-  const podeUsar = !!oferta && !invalida && !!confere?.cabe && !ocupado;
+  const podeUsar = !!oferta && !invalida && cabe && !ocupado && !(efeito && efeito.perdemPrazoDuro.length > 0);
   const menorQueDivida = temTotal && total < principal;
 
   return (
@@ -82,29 +102,62 @@ export function EditorDaProposta({
         Quanto você paga no total?
         <span className="moeda">
           <span aria-hidden="true">R$</span>
-          <input id={`${id}-valor`} inputMode="numeric" autoComplete="off" enterKeyHint="done" value={valor} disabled={ocupado} aria-describedby={`${id}-aviso`} onChange={(e) => { setValor(mascaraMoeda(e.target.value)); setEscolha(0); }} />
+          <input id={`${id}-valor`} inputMode="numeric" autoComplete="off" enterKeyHint="done" value={valor} disabled={ocupado} aria-describedby={`${id}-aviso`} onChange={(e) => { setValor(mascaraMoeda(e.target.value)); }} />
         </span>
       </label>
       <p className="nota">A dívida hoje é de {brl(principal)}.</p>
 
       <div className="seg" role="group" aria-label="Como pagar">
         <button type="button" aria-pressed={modo === 'avista'} disabled={ocupado} onClick={() => setModo('avista')}>À vista</button>
-        <button type="button" aria-pressed={modo === 'parcelado'} disabled={ocupado} onClick={() => { setModo('parcelado'); setEscolha(0); }}>Parcelado</button>
+        <button type="button" aria-pressed={modo === 'parcelado'} disabled={ocupado} onClick={() => setModo('parcelado')}>Parcelado</button>
       </div>
 
-      {modo === 'parcelado' && formas.length > 0 && (
-        <fieldset className="formas">
-          <legend>Como parcelar</legend>
-          {formas.map((f, i) => (
-            <label key={`${f.parcelas}-${f.entrada}`} className={`forma${i === sel ? ' on' : ''}`}>
-              <input type="radio" name={`${id}-forma`} checked={i === sel} disabled={ocupado} onChange={() => setEscolha(i)} />
-              <span className="forma-texto">
-                {textoCurto(f)}
-                {f.parcelas === inicial.parcelas && inicial.parcelas > 0 && totalDaProposta(inicial) - f.total < f.parcelas + 1 && f.total <= totalDaProposta(inicial) && <span className="chip">{rotuloDoInicial}</span>}
-              </span>
-            </label>
-          ))}
-        </fieldset>
+      {modo === 'parcelado' && temTotal && (
+        <div className="parcelar">
+          <label className="campo-valor" htmlFor={`${id}-entrada`}>
+            Entrada
+            <span className="moeda">
+              <span aria-hidden="true">R$</span>
+              <input id={`${id}-entrada`} inputMode="numeric" autoComplete="off" value={entradaTxt ?? mascaraMoeda(String(sugerida))} disabled={ocupado} onChange={(e) => { setEntradaMexida(true); setEntradaTxt(mascaraMoeda(e.target.value)); }} />
+            </span>
+          </label>
+          <p className="nota">
+            {entradaTxt === null || !entradaMexida ? 'Entrada sugerida pelo Lume: a maior que cabe no mês. ' : 'Você escolheu a entrada. '}
+            {entradaTxt !== null && entradaTxt !== mascaraMoeda(String(sugerida)) && (
+              <button type="button" className="link" disabled={ocupado} onClick={() => { setEntradaMexida(false); setEntradaTxt(null); }}>Voltar à sugerida ({brl(sugerida)})</button>
+            )}
+          </p>
+
+          {!entradaInvalida && (
+            <fieldset className="parcelas-escolha">
+              <legend>Quantas parcelas</legend>
+              <div className="chips-parcelas">
+                {opcoes.map(({ k, o }) => (
+                  <label key={k} className={`chip-parcela${!modoOutro && n === k ? ' on' : ''}${o && o.cabe ? '' : ' nao-cabe'}`}>
+                    <input type="radio" name={`${id}-n`} checked={!modoOutro && n === k} disabled={ocupado || !o || !o.cabe} onChange={() => { setModoOutro(false); setEscolha(k); }} />
+                    <strong>{k}x</strong>
+                    <small>{o ? brlCurto(o.valorParcela) : '-'}</small>
+                    {recomendada?.parcelas === k && <span className="chip">Recomendado</span>}
+                    {inicial.parcelas === k && inicial.parcelas > 0 && recomendada?.parcelas !== k && <span className="chip">{rotuloDoInicial}</span>}
+                  </label>
+                ))}
+                <label className={`chip-parcela${modoOutro ? ' on' : ''}`}>
+                  <input type="radio" name={`${id}-n`} checked={modoOutro} disabled={ocupado} onChange={() => { setModoOutro(true); if (!outro) setOutro(String(PARCELAS_NA_TELA[PARCELAS_NA_TELA.length - 1]! + 1)); }} />
+                  <strong>Outro</strong>
+                  <small>digite</small>
+                </label>
+              </div>
+              {modoOutro && (
+                <label className="campo-valor outro-n" htmlFor={`${id}-outro`}>
+                  Número de parcelas
+                  <input id={`${id}-outro`} inputMode="numeric" autoComplete="off" value={outro} disabled={ocupado} onChange={(e) => setOutro(e.target.value.replace(/\D/g, '').slice(0, 2))} />
+                  {escolhida && <small className="nota">{escolhida.parcelas} parcelas de {brl(escolhida.valorParcela)}{escolhida.cabe ? '' : ' (não cabe no limite)'}</small>}
+                </label>
+              )}
+              {recomendada && <p className="porque-parcelas">{recomendada.motivo}</p>}
+            </fieldset>
+          )}
+        </div>
       )}
 
       {menorQueDivida && !invalida && <p className="nota">Você está oferecendo menos que a dívida. Quem decide se aceita é o credor.</p>}
@@ -119,6 +172,9 @@ export function EditorDaProposta({
   );
 }
 
+// Contexto simples (sem refazer o plano): quem manda nova proposta depois da contraproposta confere só contra as outras ofertas.
+export const contextoSimples = (dividaId: string, taxaMes: number, outras: Oferta[], limite: number) => (total: number): ContextoDaDivida => ({ dividaId, total, limite, antes: outras, reservaDasProximas: [], taxaMes });
+
 // Depois que o credor recusa ou contrapõe, a dona pode mandar outra proposta com o mesmo jeito de escolher.
 export function NovaPropostaDaDona({
   p, principal, outras, limite, ocupado, enviar,
@@ -131,6 +187,7 @@ export function NovaPropostaDaDona({
   enviar: (p: PropostaVisivel, o: OfertaDaDona) => void;
 }) {
   const [aberto, setAberto] = useState(false);
+  const contexto = useMemo(() => contextoSimples(p.dividaId, 0, outras, limite), [p.dividaId, outras, limite]);
   return (
     <div className="ajuste">
       {!aberto ? (
@@ -141,8 +198,7 @@ export function NovaPropostaDaDona({
           dividaId={p.dividaId}
           principal={principal}
           inicial={{ entrada: p.oferta.entrada, parcelas: p.oferta.parcelas, valorParcela: p.oferta.valorParcela }}
-          outras={outras}
-          limite={limite}
+          contexto={contexto}
           ocupado={ocupado}
           rotuloUsar="Enviar nova proposta (simulado)"
           rotuloDoInicial="Proposta anterior"

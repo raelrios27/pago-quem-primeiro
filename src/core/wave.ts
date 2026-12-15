@@ -1,6 +1,7 @@
 import type { Cents } from './money';
 import type { Divida, Oferta } from './types';
-import { ehCamada1, ordenar, type Cenario } from './order';
+import { ehCamada1, type Cenario } from './order';
+import { ordenarComDesempate } from './parceiros';
 
 const HORIZONTE = 24; // meses
 
@@ -72,7 +73,7 @@ export function montarPlano(
   cenario: Cenario = 'prazo_primeiro',
   abertas: Oferta[] = [],
 ): Plano {
-  const ordem = ordenar(dividas, cenario);
+  const ordem = ordenarComDesempate(dividas, cenario).ordem;
   const onda = montarOnda(ordem, ofertas, lim, abertas);
   const camada1 = ordem.filter(ehCamada1);
   const ofertasCamada1 = camada1.map((d) => ofertas.get(d.id)).filter((o): o is Oferta => o !== undefined);

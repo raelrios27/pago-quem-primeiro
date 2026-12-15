@@ -15,6 +15,7 @@ import { descreverOferta } from '../core/resumo';
 import { ehParceiro, podeVirarLead } from '../core/parceiros';
 import { acharPagamento } from '../core/baixa';
 import { DividaSchema, TipoCredorSchema, type Divida, type Idioma } from '../core/types';
+import { refazerCenario } from '../core/parcelamento';
 import { cabeNoLimite, desembolsoPorMes } from '../core/wave';
 import { ROTULO_TAXA, dividirPagamento } from '../core/taxa';
 import { EstadoCasoSchema, type ContaIncompleta, type EstadoCaso, type LinhaPagamento, type OfertaVisivelSchema, type OrigemImportacao, type PlanoVisivel, type PropostaVisivel } from './estado';
@@ -192,16 +193,40 @@ function conferirLimite(ctx: CtxAgente, ofertas: ReturnType<typeof paraOferta>[]
   ctx.trilha.emitir({ tipo: 'tool_result', agente: 'guardiao', ferramenta: 'conferir_limite', resultado: { limite: lim, piorMes: Math.max(0, ...uso), cabe: true }, origem: 'codigo', ms: 0 });
 }
 
-// Ofertas do cenário com os ajustes do dono por cima. Só ajusta dívida que já está no cenário.
+// Ofertas do cenário com os ajustes do dono por cima. Os ajustes são "propostas fixas": a dona escolheu aquele jeito de pagar.
+// As dívidas seguintes são refeitas pelo código com o que sobra do limite (a mesma conta que a tela fez, em src/core/parcelamento.ts).
+// Sem ajuste nenhum, vale o plano como foi montado.
 function ofertasComAjustes(estado: EstadoCaso, cen: NonNullable<EstadoCaso['plano']>['cenarios'][number], ajustes: z.infer<typeof AjusteSchema>[] | undefined) {
-  return cen.entram.map((o) => {
-    const div = estado.dividas.find((x) => x.id === o.dividaId);
+  const achar = (id: string) => {
+    const div = estado.dividas.find((x) => x.id === id);
     if (!div) throw new AcaoRecusada('O plano cita uma dívida que não está no caso. Peça um plano novo.');
-    const a = ajustes?.find((x) => x.dividaId === o.dividaId);
-    if (a && a.totalReais === undefined && a.entradaReais * 100 > div.principal) throw new AcaoRecusada(`A entrada de ${div.credorNome} passa do valor da dívida.`);
-    const oferta = !a ? simples(o) : a.totalReais !== undefined ? ofertaPorTotal({ total: Math.round(a.totalReais * 100), entrada: Math.round(a.entradaReais * 100), parcelas: a.parcelas }) : ofertaAjustada(div, { entrada: Math.round(a.entradaReais * 100), parcelas: a.parcelas });
-    return { div, oferta, ajustada: a !== undefined, daDona: a?.totalReais !== undefined };
+    return div;
+  };
+  if (!ajustes || ajustes.length === 0) {
+    return cen.entram.map((o) => ({ div: achar(o.dividaId), oferta: simples(o), ajustada: false, daDona: false }));
+  }
+  const vistos = new Set<string>();
+  // Ajuste de dívida que não existe no caso é ignorado (a tela só oferece as que existem).
+  const validos = ajustes.filter((a) => estado.dividas.some((x) => x.id === a.dividaId));
+  const fixas = validos.map((a) => {
+    const div = achar(a.dividaId);
+    if (vistos.has(a.dividaId)) throw new AcaoRecusada(`Há dois ajustes para ${div.credorNome}.`);
+    vistos.add(a.dividaId);
+    if (a.totalReais === undefined && a.entradaReais * 100 > div.principal) throw new AcaoRecusada(`A entrada de ${div.credorNome} passa do valor da dívida.`);
+    const oferta = a.totalReais !== undefined ? ofertaPorTotal({ total: Math.round(a.totalReais * 100), entrada: Math.round(a.entradaReais * 100), parcelas: a.parcelas }) : ofertaAjustada(div, { entrada: Math.round(a.entradaReais * 100), parcelas: a.parcelas });
+    return { div, oferta, daDona: a.totalReais !== undefined };
   });
+  if (fixas.length === 0) return cen.entram.map((o) => ({ div: achar(o.dividaId), oferta: simples(o), ajustada: false, daDona: false }));
+  const plano = estado.plano!;
+  const base = new Map(plano.base.map((b) => [b.dividaId, { entradaPct: b.entradaPct, parcelas: b.parcelas }]));
+  const r = refazerCenario({ dividas: estado.dividas, cenario: cen.id, base, taxaMercado: plano.taxaMercado, limite: limiteDaOnda(estado) }, fixas.map((f) => paraOferta(f.div.id, f.oferta)));
+  const lista = r.entram.map((o) => {
+    const f = fixas.find((x) => x.div.id === o.dividaId);
+    return { div: achar(o.dividaId), oferta: f ? f.oferta : { entrada: o.entrada, parcelas: o.parcelas, valorParcela: o.valorParcela }, ajustada: !!f, daDona: !!f?.daDona };
+  });
+  // Uma proposta da dona que não coube junto das anteriores continua na lista: quem barra (aprovar) ou avisa (conferir) é a conta do limite do mês.
+  for (const f of fixas) if (!lista.some((x) => x.div.id === f.div.id)) lista.push({ div: f.div, oferta: f.oferta, ajustada: true, daDona: f.daDona });
+  return lista;
 }
 
 const RESPONDEU = { aceita: 'aceita', contrapoe: 'contraproposta', recusa: 'recusada' } as const;
@@ -783,7 +808,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       `Fechado o levantamento: ${estado.dividas.length} dívidas, ${formatarBRL(total)} no total. Eu uso até ${formatarBRL(limite(cx))} por mês.`,
       pelaSerasa.length > 0 ? `**Negocio pela Serasa** (${pelaSerasa.length}, ${somar(pelaSerasa)}): ${nomes(pelaSerasa)}. São credores parceiros: a proposta vai para a fila deles, com prazo para responder.` : '',
       foraDela.length > 0 ? `**Fora da Serasa** (${foraDela.length}, ${somar(foraDela)}): ${nomes(foraDela)}. Esses credores não estão na base, então eu não mando proposta nem falo com eles. Você paga direto, no seu tempo.` : '',
-      'Por onde começamos? Nenhuma linha ignora as outras: a que você escolher só pesa mais na hora de decidir quem recebe primeiro. Prazo duro e limite do mês continuam valendo. Ser parceiro da Serasa não muda o critério da recomendação, só facilita a negociação.',
+      'Por onde começamos? Nenhuma linha ignora as outras: a que você escolher só pesa mais na hora de decidir quem recebe primeiro. Prazo duro e limite do mês continuam valendo. Ser parceiro da Serasa não muda o critério da recomendação, só facilita a negociação. Só quando duas dívidas ficam quase iguais para o seu objetivo, eu deixo na frente a que dá para negociar pela Serasa.',
       `• ${ROTULO_OBJETIVO.evitar_corte}: ${DETALHE_OBJETIVO.evitar_corte.toLowerCase()}.`,
       `• ${ROTULO_OBJETIVO.menos_credores}: ${DETALHE_OBJETIVO.menos_credores.toLowerCase()}.`,
       `• ${ROTULO_OBJETIVO.menor_custo}: ${DETALHE_OBJETIVO.menor_custo.toLowerCase()}.`,
