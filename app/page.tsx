@@ -155,7 +155,8 @@ export default function Pagina() {
 
   const ultimo = (c: Cartao) => msgs.map((m) => m.cartao).lastIndexOf(c);
   const ocupado = carregando;
-  const abrirAjuste = () => setSheet('ajustar');
+  const [secaoAjuste, setSecaoAjuste] = useState<'dividas' | 'caixa'>('dividas');
+  const abrirAjuste = (s: 'dividas' | 'caixa' = 'dividas') => { setSecaoAjuste(s); setSheet('ajustar'); };
   const aprovarCenario = (id: string, nome: string, ajustes?: { dividaId: string; entradaReais: number; parcelas: number }[]) =>
     agir(ajustes ? `Aprovo o cenário "${nome}" com os meus ajustes` : `Aprovo o cenário "${nome}"`, { tipo: 'aprovar', cenario: id, ...(ajustes ? { ajustes } : {}) });
   const pagar = (a: { dividaId: string; credor: string }, resultado: 'pago' | 'nao_pago', opcoes?: OpcoesPagamento) =>
@@ -194,11 +195,11 @@ export default function Pagina() {
             <span className="data-sim">simulação em {dataBR(DATA_DA_SIMULACAO)}</span>
           </h1>
           <div className="acoes-topo">
-            <button type="button" className="btn-suave" onClick={() => setSheet('bastidores')}>Simular outro lado</button>
+            <button type="button" className="btn-suave" onClick={() => setSheet('bastidores')}><span className="longo">Simular outro lado</span><span className="curto">Simular</span></button>
             <button type="button" className="btn-suave so-icone" aria-label="Mais opções" aria-expanded={menu} onClick={(ev) => { ev.stopPropagation(); setMenu((v) => !v); }}>⋯</button>
             {menu && (
               <div className="menu" onClick={(ev) => ev.stopPropagation()}>
-                <button type="button" onClick={() => { setMenu(false); setSheet('ajustar'); }}>Ajustar dívidas e caixa</button>
+                <button type="button" onClick={() => { setMenu(false); abrirAjuste('dividas'); }}>Ajustar dívidas e caixa</button>
                 <button type="button" onClick={() => { setMenu(false); setSheet('cobertura'); }}>Conferir o que falta</button>
                 <button type="button" onClick={() => { setMenu(false); setSheet('trilha'); }}>Trilha do agente ({trilha.length})</button>
                 <hr />
@@ -219,7 +220,7 @@ export default function Pagina() {
             ) : (
               <div className="fala-agente">
                 <div><Rico texto={m.texto} /></div>
-                {m.cartao === 'retrato' && ultimo('retrato') === i && estadoCaso && <CartaoRetrato e={estadoCaso} ajustar={abrirAjuste} />}
+                {m.cartao === 'retrato' && ultimo('retrato') === i && estadoCaso && <CartaoRetrato e={estadoCaso} ajustar={() => abrirAjuste('dividas')} />}
                 {m.cartao === 'sugestoes' && ultimo('sugestoes') === i && plano && <CartoesSugestoes plano={plano} caso={caso} ocupado={ocupado} aprovar={aprovarCenario} conferir={(id, nome, ajustes) => agir(`Quero conferir o cenário "${nome}" com os meus ajustes`, { tipo: 'conferir_ajuste', cenario: id, ajustes })} pedirObjetivo={pedirObjetivo} />}
                 {m.cartao === 'propostas' && ultimo('propostas') === i && (
                   <CartaoPropostas
@@ -284,7 +285,7 @@ export default function Pagina() {
       </Sheet>
 
       <Sheet aberto={sheet === 'ajustar'} aoFechar={() => setSheet(null)} titulo="Ajustar dívidas e caixa" largo>
-        <PainelRetrato e={estadoCaso} ocupado={carregando} conectar={conectar} editar={editarCaixa} somarReceita={somarReceita} lancar={cobrir} />
+        <PainelRetrato e={estadoCaso} ocupado={carregando} conectar={() => { setSheet(null); return conectar(); }} editar={(...a) => { setSheet(null); return editarCaixa(...a); }} somarReceita={(...a) => { setSheet(null); return somarReceita(...a); }} lancar={(...a) => { setSheet(null); return cobrir(...a); }} secaoInicial={secaoAjuste} />
       </Sheet>
 
       <Sheet aberto={sheet === 'cobertura'} aoFechar={() => setSheet(null)} titulo="Conferir o que falta" largo>

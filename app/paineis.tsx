@@ -24,6 +24,7 @@ export function PainelRetrato({
   editar,
   somarReceita,
   lancar,
+  secaoInicial = 'dividas',
 }: {
   e: EstadoCaso | null;
   ocupado: boolean;
@@ -31,8 +32,10 @@ export function PainelRetrato({
   editar: (campo: 'entradas' | 'saidasEssenciais' | 'parcelasEmCurso', valorReais: number, nome: string) => void;
   somarReceita: (descricao: string, valorReais: number) => void;
   lancar: (cat: CategoriaId, r: RespostaCobertura, l?: Lancamento) => Promise<void>;
+  secaoInicial?: 'dividas' | 'caixa' | 'historico';
 }) {
   const [pagina, setPagina] = useState(0);
+  const [secao, setSecao] = useState<'dividas' | 'caixa' | 'historico'>(secaoInicial);
   const [campos, setCampos] = useState<Record<string, string>>({});
   const [recDesc, setRecDesc] = useState('');
   const [recValor, setRecValor] = useState('');
@@ -74,7 +77,12 @@ export function PainelRetrato({
 
   return (
     <>
-      {e.retrato && (
+      <div className="seletor" role="group" aria-label="O que ajustar">
+        <button type="button" aria-pressed={secao === 'dividas'} onClick={() => setSecao('dividas')}>Dívidas</button>
+        <button type="button" aria-pressed={secao === 'caixa'} onClick={() => setSecao('caixa')}>Caixa</button>
+        {e.logCaixa.length > 0 && <button type="button" aria-pressed={secao === 'historico'} onClick={() => setSecao('historico')}>Histórico</button>}
+      </div>
+      {e.retrato && secao === 'caixa' && (
         <div className="cenario">
           <h3>
             Suas contas<span className="chip simulada">Conexão simulada</span>
@@ -93,6 +101,7 @@ export function PainelRetrato({
         </div>
       )}
 
+      {secao === 'dividas' && (
       <div className="cenario">
         <h3>O que você deve</h3>
         {e.dividas.length === 0 && <p className="nota">Nenhuma dívida registrada ainda.</p>}
@@ -165,8 +174,9 @@ export function PainelRetrato({
           </details>
         )}
       </div>
+      )}
 
-      {c && (
+      {c && secao === 'caixa' && (
         <div className="cenario">
           <h3>Seu caixa do mês</h3>
           {bloqueado && <p className="nota">Há uma negociação aberta: para mudar o caixa, volte ao plano ou feche a onda.</p>}
@@ -233,7 +243,7 @@ export function PainelRetrato({
         </div>
       )}
 
-      {e.logCaixa.length > 0 && (
+      {e.logCaixa.length > 0 && secao === 'historico' && (
         <div className="cenario">
           <h3>Histórico de mudanças no caixa</h3>
           <ul className="log">

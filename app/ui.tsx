@@ -11,6 +11,8 @@ import { brl, brlCurto, maiuscula } from './util';
 // O navegador cuida do foco, do Esc e do fundo escurecido.
 export function Sheet({ aberto, aoFechar, titulo, largo, children }: { aberto: boolean; aoFechar: () => void; titulo: string; largo?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const abertoAgora = useRef(aberto);
+  abertoAgora.current = aberto;
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
@@ -18,7 +20,7 @@ export function Sheet({ aberto, aoFechar, titulo, largo, children }: { aberto: b
     if (!aberto && d.open) d.close();
   }, [aberto]);
   return (
-    <dialog ref={ref} className={`sheet${largo ? ' largo' : ''}`} aria-label={titulo} onClose={aoFechar} onClick={(ev) => { if (ev.target === ref.current) aoFechar(); }}>
+    <dialog ref={ref} className={`sheet${largo ? ' largo' : ''}`} aria-label={titulo} onClose={() => { if (abertoAgora.current) aoFechar(); }} onClick={(ev) => { if (ev.target === ref.current) aoFechar(); }}>
       {aberto && (
         <div className="sheet-corpo">
           <div className="sheet-alca" aria-hidden="true" />
@@ -69,7 +71,7 @@ export function Numeros({ e, abrir }: { e: EstadoCaso | null; abrir: (q: QualNum
 export const TITULO_NUMERO: Record<QualNumero, string> = { deve: 'Quanto você deve', caixa: 'Caixa livre', limite: 'Quanto posso usar' };
 
 // Explicação curta de cada número, para quem não é do ramo.
-export function ConteudoNumero({ q, e, ajustar }: { q: QualNumero; e: EstadoCaso | null; ajustar: () => void }) {
+export function ConteudoNumero({ q, e, ajustar }: { q: QualNumero; e: EstadoCaso | null; ajustar: (s: 'dividas' | 'caixa') => void }) {
   const v = valoresDosNumeros(e);
   if (q === 'deve') {
     if (!e || (e.dividas.length === 0 && e.acordos.length === 0)) return <p className="lead">Ainda não li nenhuma dívida. Conecte as suas contas no chat e eu somo tudo aqui.</p>;
@@ -101,7 +103,7 @@ export function ConteudoNumero({ q, e, ajustar }: { q: QualNumero; e: EstadoCaso
           ))}
         </ul>
         <p className="nota">Os atrasos contam até {dataBR(DATA_DA_SIMULACAO)}, a data fixa desta simulação.</p>
-        <button type="button" className="link" onClick={ajustar}>Falta alguma dívida? Ajustar</button>
+        <button type="button" className="link" onClick={() => ajustar('dividas')}>Falta alguma dívida? Ajustar</button>
       </>
     );
   }
@@ -119,7 +121,7 @@ export function ConteudoNumero({ q, e, ajustar }: { q: QualNumero; e: EstadoCaso
           <li className="total"><span>Sobra</span><strong>{brl(v.caixa)}</strong></li>
         </ul>
         {e.retrato && <p className="nota">O saldo nas contas ({brl(totalDasContas(e.retrato.contas))}) não entra na conta: saldo não é caixa livre.</p>}
-        <button type="button" className="link" onClick={ajustar}>Mudar algum valor</button>
+        <button type="button" className="link" onClick={() => ajustar('caixa')}>Mudar algum valor</button>
       </>
     );
   }

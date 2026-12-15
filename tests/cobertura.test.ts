@@ -116,7 +116,7 @@ describe('Cobertura: ação do servidor', () => {
     expect(nova.prazoDuro?.data).toBe('2027-01-29');
     expect(r.estado.cobertura.impostos).toBe('tenho');
     expect(r.estado.plano).toBeNull();
-    expect(r.resposta).toContain('plano anterior foi descartado');
+    expect(r.resposta).toContain('plano anterior caiu');
     expect(r.resposta).toContain('PGDAU');
   });
 
@@ -140,7 +140,7 @@ describe('Cobertura: ação do servidor', () => {
     const r = await rodar(caso(), { tipo: 'cobertura', categoria: 'impostos', resposta: 'nao_sei' });
     expect(r.estado.cobertura.impostos).toBe('nao_sei');
     expect(r.estado.dividas).toHaveLength(3);
-    expect(r.resposta).toContain('Dívida com o governo: não verificada');
+    expect(r.resposta).toContain('Dívida com o governo: vale conferir');
     expect(r.resposta).toContain('Regularize');
   });
 

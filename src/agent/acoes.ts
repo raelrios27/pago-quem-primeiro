@@ -360,7 +360,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       const descartou = estado.plano !== null;
       estado.plano = null;
       resposta = T(i, {
-        pt: `Lancei a dívida com ${nova.credorNome} (${formatarBRL(nova.principal)}), marcada como dita por você.${nova.prazoDuro ? ` Ela tem prazo duro: ${nova.prazoDuro.motivo}.` : ''}${descartou ? ' O plano anterior foi descartado porque as dívidas mudaram: peça um plano novo.' : ''}`,
+        pt: `Anotei a dívida com ${nova.credorNome} (${formatarBRL(nova.principal)}). Ela vem de você, então eu não consigo conferir.${nova.prazoDuro ? `\nTem prazo duro: ${nova.prazoDuro.motivo}.` : ''}${descartou ? '\nComo as dívidas mudaram, o plano anterior caiu. Me diga de novo o que pesa mais.' : ''}`,
         en: `Logged the debt with ${nova.credorNome} (${formatarBRL(nova.principal)}), marked as stated by you.${descartou ? ' The previous plan was discarded because the debts changed.' : ''}`,
         es: `Registré la deuda con ${nova.credorNome} (${formatarBRL(nova.principal)}), marcada como dicha por ti.${descartou ? ' El plan anterior se descartó porque las deudas cambiaron.' : ''}`,
       });
@@ -370,7 +370,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       trilha.emitir({ tipo: 'tool_result', agente: 'cobertura', ferramenta: 'marcar_resposta', resultado: { categoria: cat.titulo, resposta: acao.resposta }, origem: 'codigo', ms: 0 });
       const gov = acao.categoria === 'impostos' && acao.resposta === 'nao_sei';
       resposta = T(i, {
-        pt: acao.resposta === 'nao_tenho' ? `Anotei: sem dívida em "${cat.titulo}".` : `Anotei como lacuna: "${cat.titulo}" não verificado.${gov ? ' Dívida com o governo: não verificada. Confira no Regularize (PGFN) e no e-CAC (Receita Federal).' : ` Onde conferir: ${cat.ondeConferir}.`} O plano vai avisar que usa dados incompletos.`,
+        pt: acao.resposta === 'nao_tenho' ? `Anotei: sem dívida em "${cat.titulo}".` : `Deixei "${cat.titulo}" como não verificado.${gov ? ' Dívida com o governo: vale conferir no Regularize (PGFN) e no e-CAC (Receita Federal).' : ` Dá para conferir em: ${cat.ondeConferir}.`}\nO plano vai avisar que usa dados incompletos.`,
         en: acao.resposta === 'nao_tenho' ? `Noted: no debt in "${cat.titulo}".` : `Noted as a gap: "${cat.titulo}" not verified. The plan will say it uses incomplete data.`,
         es: acao.resposta === 'nao_tenho' ? `Anotado: sin deuda en "${cat.titulo}".` : `Anotado como laguna: "${cat.titulo}" no verificado. El plan avisará que usa datos incompletos.`,
       });

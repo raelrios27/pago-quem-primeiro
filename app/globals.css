@@ -40,6 +40,8 @@ h1, h2, h3 { font-family: var(--titulo); margin: 0; line-height: 1.2; text-wrap:
 .acoes-topo { display: flex; gap: 6px; align-items: center; position: relative; }
 .btn-suave { border: 1px solid var(--linha); background: var(--papel); border-radius: 999px; padding: 6px 14px; font-size: 14px; font-weight: 600; min-height: 38px; }
 .btn-suave:hover { border-color: var(--acento); color: var(--acento-forte); }
+.btn-suave .curto { display: none; }
+.topo h1 { white-space: nowrap; }
 .btn-suave.so-icone { width: 38px; padding: 0; font-size: 20px; line-height: 1; }
 .menu { position: absolute; right: 0; top: 44px; background: var(--papel); border: 1px solid var(--linha); border-radius: 14px; box-shadow: var(--sombra); padding: 6px; min-width: 220px; z-index: 20; display: flex; flex-direction: column; }
 .menu button { text-align: left; background: none; border: 0; padding: 10px 12px; border-radius: 10px; font-size: 15px; min-height: 40px; }
@@ -203,6 +205,13 @@ input, select, textarea { background: var(--papel); }
   .num strong { font-size: 22px; }
   .num { padding: 10px 14px; }
   .chat { padding-top: 28px; gap: 22px; }
+}
+@media (max-width: 380px) {
+  .proto { font-size: 11px; padding: 4px 6px; }
+  .btn-suave .longo { display: none; }
+  .btn-suave .curto { display: inline; }
+  .topo h1 { font-size: 16px; }
+  .num strong { font-size: 15px; }
 }
 @media (max-width: 520px) {
   .num strong { font-size: 16px; }
