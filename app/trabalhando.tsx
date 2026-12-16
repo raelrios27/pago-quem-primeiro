@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { Passo } from '../src/agent/passos';
+import { NOME_DO_AGENTE } from './util';
 
 // A Meza trabalhando: um passo a passo calmo. Cada etapa é real (vem do servidor) e aparece em sequência,
 // com o check da anterior e um aro girando na de agora. Quem usa leitor de tela ouve só a etapa atual.
@@ -13,8 +14,8 @@ export function Trabalhando({ passos }: { passos: Passo[] }) {
   }, []);
   const atual = passos[passos.length - 1];
   return (
-    <section className="lume-passos-card" aria-label="O Lume está trabalhando">
-      <p className="lume-cab"><span className="ponto" aria-hidden="true" />Lume está trabalhando</p>
+    <section className="lume-passos-card" aria-label={`${NOME_DO_AGENTE} está trabalhando`}>
+      <p className="lume-cab"><span className="ponto" aria-hidden="true" />{NOME_DO_AGENTE} está trabalhando</p>
       <p className="so-leitor" role="status" aria-live="polite">{atual?.texto ?? ''}</p>
       <ol className="lume-linha" aria-hidden="true">
         {passos.map((p, i) => {
