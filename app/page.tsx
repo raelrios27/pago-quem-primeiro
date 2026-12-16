@@ -10,7 +10,7 @@ import { ATRASO_DO_PASSO_MS, MAX_PASSOS_COM_ATRASO, proximoPasso, type Passo } f
 import { Trabalhando } from './trabalhando';
 import { ABA_DA_ACAO, ABERTURA, CARTAO_DA_ACAO, CASO_VAZIO, EXEMPLO, Rico, brl, curto, pedeReiniciar, type Caso, type Cartao, type Item, type Lancamento, type Msg } from './util';
 import { Demanda, PainelCobertura, PainelCredor, PainelRetrato, PainelTrilha, Roda, type OpcoesPagamento } from './paineis';
-import { CartaoAcordos, CartaoPagamentos, CartaoPropostas, CartaoRetrato, CartoesSugestoes } from './cartoes';
+import { CartaoAcordos, CartaoPagamentoDireto, CartaoPagamentos, CartaoPropostas, CartaoRetrato, CartoesSugestoes } from './cartoes';
 import { CartaoImportacao, FolhaAnexar, FormularioConta, type DadosDaConta, type SelecaoDaLeitura } from './origem';
 import { textoDaOferta } from './proposta';
 import { ConteudoNumero, Numeros, Sheet, TITULO_NUMERO, type QualNumero } from './ui';
@@ -27,6 +27,7 @@ export default function Pagina() {
   const [plano, setPlano] = useState<PlanoVisivel | null>(null);
   const [trilha, setTrilha] = useState<Item[]>([]);
   const [sheet, setSheet] = useState<QualSheet | null>(null);
+  const [focoPagar, setFocoPagar] = useState<string | null>(null); // dívida que o cartão "Pagar direto" abre já aberta
   const [leitura, setLeitura] = useState<SelecaoDaLeitura>({ selecao: [], invalida: false });
   const [contaIndice, setContaIndice] = useState<number | undefined>(undefined); // conta incompleta que o formulário está completando
   const [menu, setMenu] = useState(false);
@@ -164,6 +165,7 @@ export default function Pagina() {
     // Estes botões só abrem uma tela aqui no aparelho: não vão ao servidor.
     if (acao.tipo === 'abrir_anexar') return setSheet('anexar');
     if (acao.tipo === 'abrir_conta_manual') { setContaIndice(typeof acao.indice === 'number' ? acao.indice : undefined); return setSheet('conta'); }
+    if (acao.tipo === 'como_pagar') setFocoPagar(typeof acao.dividaId === 'string' ? acao.dividaId : null);
     if (!carregando) cartaoDaVez.current = CARTAO_DA_ACAO[String(acao.tipo)] ?? null;
     return iniciar(rotulo, '/api/acao', { estado: estado.current, acao });
   };
@@ -175,7 +177,8 @@ export default function Pagina() {
   };
 
   const conectar = () => agir('Conecto as minhas contas (simulado)', { tipo: 'conectar' }, 'retrato');
-  const pagarDireto = (dividaId: string, nome: string) => agir(`Simulo que paguei ${nome}`, { tipo: 'simular_pagamento_direto', dividaId });
+  const pagarDireto = (dividaId: string, nome: string) => agir(`Já paguei ${nome}`, { tipo: 'simular_pagamento_direto', dividaId });
+  const comoPagar = (dividaId: string, nome: string) => agir(`Como pago ${nome}?`, { tipo: 'como_pagar', dividaId });
   const convite = (dividaId: string, nome: string, ligado: boolean) => agir(`${ligado ? 'Ligo' : 'Desligo'} o convite a ${nome}`, { tipo: 'convite', dividaId, ligado });
   const pedirObjetivo = (o: Objetivo) => agir(ROTULO_OBJETIVO[o], { tipo: 'objetivo', objetivo: o }, 'plano');
   const editarCaixa = (campo: 'entradas' | 'saidasEssenciais' | 'parcelasEmCurso', valorReais: number, nome: string) => agir(`Mudo "${nome}" para ${brl(Math.round(valorReais * 100))}`, { tipo: 'editar_caixa', campo, valorReais }, 'retrato');
@@ -258,7 +261,8 @@ export default function Pagina() {
                 <div><Rico texto={m.texto} /></div>
                 {m.cartao === 'retrato' && ultimo('retrato') === i && estadoCaso && <CartaoRetrato e={estadoCaso} ajustar={() => abrirAjuste('dividas')} />}
                 {m.cartao === 'importacao' && ultimo('importacao') === i && <CartaoImportacao key={estadoCaso?.importacao?.origem ?? 'sem'} imp={estadoCaso?.importacao ?? null} completar={(k) => agir('Completar', { tipo: 'abrir_conta_manual', indice: k })} aoMudar={setLeitura} />}
-                {m.cartao === 'sugestoes' && ultimo('sugestoes') === i && plano && <CartoesSugestoes plano={plano} caso={caso} e={estadoCaso} ocupado={ocupado} aprovar={aprovarCenario} pedirObjetivo={pedirObjetivo} pagarDireto={pagarDireto} convite={convite} />}
+                {m.cartao === 'sugestoes' && ultimo('sugestoes') === i && plano && <CartoesSugestoes plano={plano} caso={caso} e={estadoCaso} ocupado={ocupado} aprovar={aprovarCenario} pedirObjetivo={pedirObjetivo} comoPagar={comoPagar} convite={convite} />}
+                {m.cartao === 'pagamento_direto' && ultimo('pagamento_direto') === i && <CartaoPagamentoDireto key={i} e={estadoCaso} foco={focoPagar} ocupado={ocupado} pagarDireto={pagarDireto} />}
                 {m.cartao === 'propostas' && ultimo('propostas') === i && (
                   <CartaoPropostas
                     caso={caso}

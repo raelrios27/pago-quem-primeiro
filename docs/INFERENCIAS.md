@@ -257,3 +257,13 @@ Percorri no navegador, com o modelo real: caso da Dona Maria, plano em 3 cenári
 - U4. **"Evitar cortes primeiro"** com a ressalva dos juros na linha de apoio.
 - U5. **Destaque em "Fora da Serasa":** negrito e linha própria; singular quando é um credor só.
 - U6. **Aviso por e-mail e push é só plano** (SPEC, seção 17, item 11). Premissas do desenho: um aviso por rodada, sem valor nem nome do credor na notificação, link de uso único sem dado pessoal, consentimento e opção de desligar. Nada disso foi construído nem testado.
+
+## V. Pagar fora da Serasa: boleto e Pix de exemplo (15/12, 21:25)
+
+- V1. **O cartão lista todas as dívidas fora da Serasa que ainda estão abertas**, inclusive as que o plano deixa "para o mês seguinte". HIPÓTESE: a dona pode querer pagar antes; o código não impede (a baixa já funcionava assim). Se o dono preferir listar só as reservadas no mês, é um filtro.
+- V2. **O valor mostrado é o valor cheio da dívida**, o mesmo que a baixa por extrato espera (credor e valor batem). O plano pode sugerir entrada menor para esses credores; o cartão não mostra parcelas. Não alinhei os dois (já estava em aberto desde o 18:44).
+- V3. **Vencimento do boleto de exemplo:** o prazo duro da dívida, se houver; senão a data simulada mais 7 dias. É só para o documento parecer completo.
+- V4. **Linha digitável e Pix "copia e cola" são inventados** (banco 000/090 que não existem, texto "PIX-EXEMPLO"), de propósito para não passarem por reais. A chave CNPJ é sintética.
+- V5. **Credor de palavra só tem Pix por celular.** Não inventei boleto para fiado.
+- V6. **Não testado:** download do PDF no iPhone/Safari (testei só no Chrome); copiar para a área de transferência em navegador sem permissão cai no aviso "Não consegui copiar".
+

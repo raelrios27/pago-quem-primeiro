@@ -383,6 +383,11 @@ input, select, textarea { background: var(--papel); }
 .ida-serasa { margin-top: 8px; padding: 12px 14px; border-radius: 14px; background: var(--azul-claro); }
 .ida-serasa ul { margin: 6px 0 8px; padding-left: 1.1em; font-size: 14px; }
 .ida-serasa .nota { margin: 0 0 10px; }
+/* Pagar direto ao credor: boleto e Pix de exemplo, um bloco por forma de pagar. */
+.pagar-direto { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.pg-bloco { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: var(--azul-claro); }
+.pg-bloco .acoes { margin-top: 4px; }
+.pg-codigo { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; overflow-wrap: anywhere; word-break: break-all; }
 
 /* Ver acordos: seleção para cancelar */
 .linha-proposta.cancelada { opacity: 0.72; }

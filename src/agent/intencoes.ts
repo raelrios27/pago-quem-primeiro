@@ -15,7 +15,7 @@ export const INTENCOES = [
   'definir_objetivo', 'editar_caixa', 'adicionar_receita', 'adicionar_conta', 'conectar', 'ler_email', 'ler_anexo',
   'confirmar_importacao', 'descartar_importacao', 'continuar_levantamento', 'convite', 'voltar_ao_plano', 'conferir_ajuste',
   'mandar_propostas', 'nova_proposta', 'responder_contraproposta', 'fechar_acordos', 'marcar_pagamento', 'avancar_mes',
-  'ver_respostas', 'ver_comprometido', 'ver_acordos', 'cancelar_propostas',
+  'ver_respostas', 'ver_comprometido', 'ver_acordos', 'cancelar_propostas', 'como_pagar',
 ] as const;
 export type Intencao = (typeof INTENCOES)[number];
 
@@ -170,6 +170,14 @@ export function resolverPedido(estado: EstadoCaso, p: PedidoDeAcao): Resolvido {
       return { ok: true, acao: { tipo: 'ver_respostas' }, confirmar: false, descricao: 'Ver se algum credor respondeu', rotulo: 'Ver se alguém respondeu' };
     case 'ver_comprometido':
       return { ok: true, acao: { tipo: 'ver_comprometido' }, confirmar: false, descricao: 'Ver o que está comprometido no mês', rotulo: 'O que está comprometido?' };
+    case 'como_pagar': {
+      // Sem nome: mostra todos os que a dona paga direto. Com nome, só aquele (e só se ele é de fora da Serasa).
+      if (!p.credor) return { ok: true, acao: { tipo: 'como_pagar' }, confirmar: false, descricao: 'Mostrar como pagar quem está fora da Serasa', rotulo: 'Pagar fora da Serasa' };
+      const d = acharDivida(estado, p.credor);
+      if (!d.ok) return d;
+      if (ehParceiro(d.divida)) return { ok: false, erro: `${d.divida.credorNome} negocia pela Serasa: o pagamento passa pelo acordo, não por boleto ou Pix direto` };
+      return { ok: true, acao: { tipo: 'como_pagar', dividaId: d.divida.id }, confirmar: false, descricao: `Mostrar como pagar ${d.divida.credorNome}`, rotulo: `Como pagar ${d.divida.credorNome}` };
+    }
     case 'ver_acordos':
       return { ok: true, acao: { tipo: 'ver_acordos' }, confirmar: false, descricao: 'Ver as propostas e os acordos', rotulo: 'Ver acordos' };
     case 'cancelar_propostas': {

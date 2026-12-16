@@ -103,7 +103,8 @@ describe('fluxo de ações (aprovar, contraproposta, fechar acordos, avançar o 
     expect(r.resposta).toContain('respondem depois');
     expect(r.resposta).not.toMatch(/aceit|recus|contrap/i); // a resposta dos credores ainda não aparece
     expect(neg.propostas.every((p) => p.respondida === false)).toBe(true);
-    expect(r.botoes?.map((b) => b.rotulo)).toEqual(['Ver se alguém respondeu', 'Ver acordos', 'O que está comprometido?']);
+    // Há credor fora da Serasa (o Sr. João): o botão de pagar entra e "O que está comprometido?" cede o lugar (continua por texto).
+    expect(r.botoes?.map((b) => b.rotulo)).toEqual(['Ver se alguém respondeu', 'Ver acordos', 'Pagar fora da Serasa']);
     // fechar ou decidir antes de ver as respostas não pode
     await expect(rodar(r.estado, { tipo: 'fechar_acordos' })).rejects.toThrow(/respostas dos credores/);
     const v = await rodar(r.estado, { tipo: 'ver_respostas' });

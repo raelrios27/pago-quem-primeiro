@@ -116,6 +116,12 @@ Acrescentar: modelo de taxa em fases e a hipótese do percentual; credor com por
 - Slides 7 e 8 (escala e riscos, próximos passos) e visão de escala: acrescentar o aviso à devedora por e-mail e push quando o credor responde (aceita, contraproposta ou recusa), com link que abre o chat já mostrando as respostas. É plano de produção, não está na POC. Detalhe em `docs/SPEC.md`, seção 17, item 11. Cuidado para dizer "desenho", não "feito".
 - Documento de produto: no pós-envio, dizer que na POC a devedora pergunta se alguém respondeu e que no produto ela é avisada.
 
+## Ajustes de 15/12 às 21:25 (pagar fora da Serasa: boleto, Pix e "Já paguei")
+
+- Slide 4 (a solução) e roteiro da demo: depois de mandar as propostas, a dona toca em "Pagar fora da Serasa" e vê o boleto de exemplo (baixa um PDF) e o Pix (chave e copia e cola). Ela diz "Já paguei" e o agente confere o extrato e dá baixa, com os passos à vista (abrindo o extrato, vendo o Pix, dando baixa). Refazer prints só na versão final.
+- Documento de produto e registro de IA: o boleto e o Pix são de exemplo, sem rede; o agente não paga nada. Em produção o boleto vem do credor (ou do DDA) e o Pix, do cadastro do credor; a baixa viria do Open Finance, como já está desenhado.
+- Visão de escala: a conferência por extrato é sinal, não prova (SPEC, seção 13). Dizer isso no slide 7 se houver pergunta.
+
 ## Antes de entregar (lembrete)
 
 - Rodar os evals 4, 5 e 6 uma vez, no fim, na produção, e colar só o JSON. Atualizar `docs/EVALS.md` com o resultado.

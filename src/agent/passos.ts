@@ -62,7 +62,8 @@ const POR_ACAO: Record<string, (a: Dados) => string | null> = {
   pagamento: (a) => (a.resultado === 'nao_pago' ? 'Registrando que o pagamento não saiu' : 'Registrando o pagamento (simulado)'),
   avancar_mes: () => 'Virando o mês e puxando tudo de novo',
   voltar_ao_plano: () => 'Voltando ao plano',
-  simular_pagamento_direto: () => 'Conferindo o seu extrato',
+  simular_pagamento_direto: () => 'Abrindo o seu extrato para conferir o pagamento',
+  como_pagar: () => 'Procurando como pagar quem está fora da Serasa',
 };
 
 type Dados = Record<string, unknown>;
@@ -139,6 +140,12 @@ export function passosDoEvento(e: Evento): TextoDePasso[] {
           return typeof r.credor === 'string' ? [{ texto: `${r.credor} respondeu: ${r.decisao === 'aceita' ? 'aceitou' : r.decisao === 'contrapoe' ? 'fez uma contraproposta' : 'não aceitou'}` }] : [];
         case 'somar_comprometido':
           return [{ texto: `Somando ${plural(num(r.propostas) ?? 0, 'proposta', 'propostas')}${(num(r.diretos) ?? 0) > 0 ? ` e ${plural(num(r.diretos) ?? 0, 'pagamento direto', 'pagamentos diretos')}` : ''}` }];
+        case 'preparar_pagamento_direto': {
+          const quem = lista(r.credores);
+          return [{ texto: (num(r.boletos) ?? 0) > 0 ? `Montando o boleto e o Pix de ${quem} (exemplo)` : `Montando o Pix de ${quem} (exemplo)` }];
+        }
+        case 'simular_pix_direto':
+          return typeof r.credor === 'string' && typeof r.valor === 'string' ? [{ texto: `Vendo no extrato um Pix de ${r.valor} para ${r.credor} (exemplo)` }] : [];
         case 'cancelar_proposta':
           return typeof r.credor === 'string' ? [{ texto: `Avisando ${r.credor} do cancelamento (simulado)` }] : [];
         case 'liberar_limite':

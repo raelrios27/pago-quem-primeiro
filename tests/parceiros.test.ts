@@ -13,6 +13,10 @@ import { FORA_DA_BASE, ehParceiro, fraseDoDesempate, ordenarComDesempate, podeVi
 import type { Divida } from '../src/core/types';
 import { extratoDonaMaria } from '../src/fixtures/extrato';
 import { divida } from '../src/fixtures/personas';
+import { dadosParaPagarDireto } from '../src/core/pagarDireto';
+import { montarBoletoPdf } from '../src/core/boletoPdf';
+import { resolverPedido } from '../src/agent/intencoes';
+import { cnpjValido } from '../src/core/cnpj';
 
 const deps: Deps = { fetch: async () => { throw new Error('sem rede nos testes'); }, extrato: () => extratoDonaMaria };
 const relogio = () => new Date('2026-12-15T14:30:00.000Z');
@@ -264,8 +268,8 @@ describe('baixa automática pelo extrato (fora da Serasa)', () => {
     expect(r.estado.dividas.some((x) => x.id === gas.id)).toBe(false);
     expect(r.estado.baixasAutomaticas).toEqual([expect.objectContaining({ credor: 'Gás Nova Chama', valor: reais(420) })]);
     expect(r.estado.extratoDoMes).toHaveLength(0); // a linha foi consumida
-    expect(r.resposta).toContain('dei baixa');
-    expect(r.resposta).toContain('de exemplo: nenhum dinheiro se moveu');
+    expect(r.resposta).toContain('Dei baixa');
+    expect(r.resposta).toContain('nenhum dinheiro se moveu');
     expect(r.resposta).not.toMatch(/[—–]/);
     expect(r.estado.plano!.cenarios.every((c) => c.entram.every((o) => o.dividaId !== gas.id))).toBe(true);
     expect(r.eventos.some((x) => x.tipo === 'tool_result' && x.ferramenta === 'dar_baixa_pelo_extrato')).toBe(true);
@@ -312,3 +316,79 @@ describe('convite à empresa fora da base', () => {
     await expect(rodar(e, { tipo: 'convite', dividaId: e.dividas.find((x) => x.tipoCredor === 'informal')!.id, ligado: false })).rejects.toThrow(/não há a quem convidar/);
   });
 });
+
+describe('como pagar quem está fora da Serasa: boleto de exemplo, Pix e "Já paguei"', () => {
+  it('credor com CNPJ tem boleto e Pix com a chave CNPJ; combinado de palavra só tem Pix pelo celular', async () => {
+    const e = await levantamentoCompleto();
+    const gas = e.dividas.find((x) => x.credorNome === 'Gás Nova Chama')!;
+    const joao = e.dividas.find((x) => x.credorNome.startsWith('Sr. João'))!;
+    const g = dadosParaPagarDireto(gas);
+    expect(g.valor).toMatch(/420,00/);
+    expect(g.boleto).not.toBeNull();
+    expect(cnpjValido(g.boleto!.cnpj)).toBe(true); // CNPJ sintético, com dígitos válidos
+    expect(g.pix).toMatchObject({ tipoChave: 'CNPJ', chave: g.boleto!.cnpj });
+    expect(g.pix.copiaECola).toContain('EXEMPLO');
+    expect(dadosParaPagarDireto(gas)).toEqual(g); // mesma dívida, mesmos dados
+    const j = dadosParaPagarDireto(joao);
+    expect(j.boleto).toBeNull();
+    expect(j.pix.tipoChave).toBe('Celular');
+    expect(j.pix.chave).toMatch(/^\(11\) 90000-\d{4}$/);
+  });
+
+  it('o PDF do boleto é um PDF inteiro, diz que é de exemplo e traz favorecido e valor', async () => {
+    const e = await levantamentoCompleto();
+    const d = dadosParaPagarDireto(e.dividas.find((x) => x.credorNome === 'Gás Nova Chama')!);
+    const bytes = montarBoletoPdf(d);
+    const txt = Array.from(bytes, (b) => String.fromCharCode(b)).join('');
+    expect(txt.startsWith('%PDF-1.4')).toBe(true);
+    expect(txt.trimEnd().endsWith('%%EOF')).toBe(true);
+    expect(txt).toContain('BOLETO DE EXEMPLO');
+    expect(txt).toContain('Gás Nova Chama'.replace('á', '\xe1'));
+    expect(txt).toContain(d.valor.replace(/\s/g, ' '));
+    // cada objeto começa onde a tabela de posições diz
+    const xref = Number(/startxref\n(\d+)/.exec(txt)![1]);
+    expect(txt.slice(xref, xref + 4)).toBe('xref');
+    const posicoes = [...txt.slice(xref).matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => Number(m[1]));
+    posicoes.forEach((p, i) => expect(txt.slice(p, p + `${i + 1} 0 obj`.length)).toBe(`${i + 1} 0 obj`));
+    expect(txt).not.toMatch(/[—–]/);
+  });
+
+  it('a ação mostra como pagar, só para quem está fora da Serasa, e não mexe no caso', async () => {
+    const e = await levantamentoCompleto();
+    const todas = await rodar(e, { tipo: 'como_pagar' });
+    expect(todas.resposta).toContain('**Como pagar');
+    expect(todas.resposta).toContain('Gás Nova Chama');
+    expect(todas.resposta).not.toContain('Enel'); // parceiro: o pagamento passa pelo acordo
+    expect(todas.resposta).toContain('Já paguei');
+    expect(todas.resposta).not.toMatch(/[—–]/);
+    expect(todas.estado.dividas).toEqual(e.dividas);
+    const gas = e.dividas.find((x) => x.credorNome === 'Gás Nova Chama')!;
+    const um = await rodar(e, { tipo: 'como_pagar', dividaId: gas.id });
+    expect(um.resposta).toContain('**Como pagar Gás Nova Chama**');
+    const enel = e.dividas.find((x) => x.credorNome === 'Enel')!;
+    await expect(rodar(e, { tipo: 'como_pagar', dividaId: enel.id })).rejects.toThrow(/negocia pela Serasa/);
+    await expect(rodar(e, { tipo: 'como_pagar', dividaId: 'nao-existe' })).rejects.toBeInstanceOf(AcaoRecusada);
+  });
+
+  it('depois de mandar as propostas há um botão para pagar e "Já paguei" dá baixa pelo extrato', async () => {
+    const e = (await rodar(await levantamentoCompleto(), { tipo: 'fechar_levantamento' })).estado;
+    const pl = (await rodar(e, { tipo: 'objetivo', objetivo: 'evitar_corte' })).estado;
+    const env = await rodar(pl, { tipo: 'aprovar', cenario: 'prazo_primeiro' });
+    expect(env.botoes?.map((b) => b.rotulo)).toContain('Pagar fora da Serasa');
+    expect(env.botoes!.length).toBeLessThanOrEqual(3);
+    const mostrar = await rodar(env.estado, env.botoes!.find((b) => b.rotulo === 'Pagar fora da Serasa')!.acao);
+    expect(mostrar.resposta).toContain('Como pagar');
+    const gas = mostrar.estado.dividas.find((x) => x.credorNome === 'Gás Nova Chama')!;
+    const pago = await rodar(mostrar.estado, { tipo: 'simular_pagamento_direto', dividaId: gas.id });
+    expect(pago.estado.dividas.some((x) => x.id === gas.id)).toBe(false);
+    expect(pago.estado.baixasAutomaticas).toEqual([expect.objectContaining({ credor: 'Gás Nova Chama' })]);
+  });
+
+  it('pelo chat: "como pago o gás" mostra, "como pago a Enel" não vale', async () => {
+    const e = await levantamentoCompleto();
+    expect(resolverPedido(e, { intencao: 'como_pagar' })).toMatchObject({ ok: true, confirmar: false, acao: { tipo: 'como_pagar' } });
+    expect(resolverPedido(e, { intencao: 'como_pagar', credor: 'Gás Nova Chama' })).toMatchObject({ ok: true, confirmar: false, acao: { tipo: 'como_pagar' } });
+    expect(resolverPedido(e, { intencao: 'como_pagar', credor: 'Enel' })).toMatchObject({ ok: false });
+  });
+});
+

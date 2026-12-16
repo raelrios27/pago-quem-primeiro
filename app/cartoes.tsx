@@ -5,6 +5,8 @@ import type { Acordo, CenarioVisivel, EstadoCaso, Movimento, PlanoVisivel, Propo
 import { cenariosCoincidem } from '../src/agent/coincidem';
 import { ROTULO_OBJETIVO, type Objetivo } from '../src/core/objetivo';
 import { ROTULO_VIA, ehParceiro, podeVirarLead } from '../src/core/parceiros';
+import { dadosParaPagarDireto, type DadosParaPagarDireto } from '../src/core/pagarDireto';
+import { montarBoletoPdf } from '../src/core/boletoPdf';
 import { DATA_DA_SIMULACAO, diasEntre, situacaoDoVencimento } from '../src/core/retrato';
 import { totalDaProposta, type OfertaDaDona } from '../src/core/proposta';
 import { contextoDaDivida, refazerCenario, type Cadeia } from '../src/core/parcelamento';
@@ -63,7 +65,7 @@ export function CartaoRetrato({ e, ajustar }: { e: EstadoCaso; ajustar: () => vo
 }
 
 export function CartoesSugestoes({
-  plano, caso, e, ocupado, aprovar, pedirObjetivo, pagarDireto, convite,
+  plano, caso, e, ocupado, aprovar, pedirObjetivo, comoPagar, convite,
 }: {
   plano: PlanoVisivel;
   caso: Caso;
@@ -71,7 +73,7 @@ export function CartoesSugestoes({
   ocupado: boolean;
   aprovar: (id: CenarioId, nome: string, ajustes?: AjusteEnvio[], unica?: boolean) => void;
   pedirObjetivo: (o: Objetivo) => void;
-  pagarDireto: (dividaId: string, nome: string) => void;
+  comoPagar: (dividaId: string, nome: string) => void;
   convite: (dividaId: string, nome: string, ligado: boolean) => void;
 }) {
   // O que a dona escolheu por dívida (chave "cenário:dívida"). O que ela não mexe segue como o agente sugeriu.
@@ -178,7 +180,7 @@ export function CartoesSugestoes({
             {entramDe(c).some((o) => !viaDe(o.dividaId)) && (
               <>
                 <h4 className="grupo">Você paga direto</h4>
-                <p className="nota">Credores fora da Serasa: não mando proposta. O valor fica reservado no seu caixa. Quando o pagamento aparecer no seu extrato, eu dou baixa sozinho.</p>
+                <p className="nota">Credores fora da Serasa: não mando proposta. O valor fica reservado no seu caixa. Depois de pagar, você me avisa e eu confiro no seu extrato.</p>
                 <ul className="paga">
                   {entramDe(c).filter((o) => !viaDe(o.dividaId)).map((o) => {
                     const div = e?.dividas.find((x) => x.id === o.dividaId);
@@ -187,7 +189,7 @@ export function CartoesSugestoes({
                       <li key={o.dividaId}>
                         <div className="sug-l1">
                           <strong>{maiuscula(o.credor)}</strong>
-                          <button type="button" className="link" disabled={ocupado} onClick={() => pagarDireto(o.dividaId, o.credor)}>Simular: já paguei</button>
+                          <button type="button" className="link" disabled={ocupado} onClick={() => comoPagar(o.dividaId, o.credor)}>Como pagar</button>
                         </div>
                         <div className="sug-valor">{brl(o.entrada)}, quando quiser.{prazo ? ` Atenção ao prazo: ${prazo.motivo}.` : ''}</div>
                         {div && podeVirarLead(div) && (
@@ -509,3 +511,80 @@ export function CartaoPagamentos({
     </section>
   );
 }
+
+// Como pagar quem está fora da Serasa: boleto de exemplo (baixa um PDF), Pix (chave e copia e cola) e "Já paguei".
+// "Já paguei" não baixa nada sozinho: chama o agente, que olha o extrato e dá baixa. Aqui nada vai ao servidor até esse toque.
+export function CartaoPagamentoDireto({ e, foco, ocupado, pagarDireto }: { e: EstadoCaso | null; foco: string | null; ocupado: boolean; pagarDireto: (dividaId: string, nome: string) => void }) {
+  const itens = useMemo(() => (e?.dividas ?? []).filter((x) => !ehParceiro(x)).map(dadosParaPagarDireto), [e]);
+  const [aberto, setAberto] = useState<string | null>(foco ?? (itens.length === 1 ? itens[0]!.dividaId : null));
+  const [aviso, setAviso] = useState<string | null>(null); // "baixado:<id>", "copiado:<id>:<qual>" ou "falhou:<id>"
+  if (itens.length === 0) return null;
+
+  const baixar = (d: DadosParaPagarDireto) => {
+    const url = URL.createObjectURL(new Blob([montarBoletoPdf(d) as BlobPart], { type: 'application/pdf' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `boleto-exemplo-${d.credor.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase()}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    setAviso(`baixado:${d.dividaId}`);
+  };
+  const copiar = async (d: DadosParaPagarDireto, qual: 'chave' | 'codigo') => {
+    try {
+      await navigator.clipboard.writeText(qual === 'chave' ? d.pix.chave : d.pix.copiaECola);
+      setAviso(`copiado:${d.dividaId}:${qual}`);
+    } catch {
+      setAviso(`falhou:${d.dividaId}`);
+    }
+  };
+
+  return (
+    <section className="cartao-chat" aria-label="Como pagar quem está fora da Serasa">
+      <h3>Pagar direto ao credor</h3>
+      {itens.map((d) => (
+        <div key={d.dividaId} className="linha-proposta">
+          <div className="topo-linha">
+            <strong>{maiuscula(d.credor)}</strong>
+            <span className="chip aviso">{d.valor}</span>
+          </div>
+          {aberto !== d.dividaId ? (
+            <div className="acoes">
+              <button type="button" className="opcao" aria-expanded="false" onClick={() => setAberto(d.dividaId)}>Como pagar</button>
+            </div>
+          ) : (
+            <div className="pagar-direto">
+              {d.boleto && (
+                <div className="pg-bloco">
+                  <strong>Boleto</strong>
+                  <span className="nota">Vence em {d.vencimentoBR}.</span>
+                  <div className="acoes">
+                    <button type="button" className="opcao" onClick={() => baixar(d)}>Baixar boleto (PDF de exemplo)</button>
+                  </div>
+                  {aviso === `baixado:${d.dividaId}` && <span className="nota" role="status">Boleto de exemplo baixado.</span>}
+                </div>
+              )}
+              <div className="pg-bloco">
+                <strong>Pix</strong>
+                <span className="nota">Chave ({d.pix.tipoChave === 'CNPJ' ? 'CNPJ' : 'celular'}): <code className="pg-codigo">{d.pix.chave}</code></span>
+                <span className="nota">Copia e cola: <code className="pg-codigo">{d.pix.copiaECola}</code></span>
+                <div className="acoes">
+                  <button type="button" className="opcao" onClick={() => copiar(d, 'chave')}>Copiar a chave</button>
+                  <button type="button" className="opcao" onClick={() => copiar(d, 'codigo')}>Copiar o Pix copia e cola</button>
+                </div>
+                {aviso?.startsWith(`copiado:${d.dividaId}`) && <span className="nota" role="status">Copiado.</span>}
+                {aviso === `falhou:${d.dividaId}` && <span className="nota" role="status">Não consegui copiar. Selecione o texto acima e copie.</span>}
+              </div>
+              <div className="acoes">
+                <button type="button" className="primario" disabled={ocupado} onClick={() => pagarDireto(d.dividaId, d.credor)}>Já paguei</button>
+              </div>
+              <p className="nota">Protótipo: o boleto e o Pix são de exemplo e nenhum dinheiro se move. Quando você toca em "Já paguei", eu confiro o seu extrato e dou baixa.</p>
+            </div>
+          )}
+        </div>
+      ))}
+    </section>
+  );
+}
+
