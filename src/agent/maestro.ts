@@ -11,6 +11,8 @@ import { lerCaixa, lerDividas, numerosDoTexto } from './leitor';
 import { executarLoop, registrarNumeros, type CtxAgente, type FerramentaDoLoop } from './loop';
 import { planejar, planoEmReais, type ResultadoPlano } from './estrategista';
 import { SaidaInvalida } from './subagente';
+import { AcaoRecusada, executarAcao, type Acao, type BotaoSugerido, type ResultadoAcao } from './acoes';
+import { PedidoDeAcaoSchema, contextoDoCaso, resolverPedido } from './intencoes';
 import { Trilha, type Evento, type ResumoTurno } from './trilha';
 
 // Maestro: o orquestrador. É um modelo com tool calling que decide quem chamar e quando perguntar ao dono.
@@ -31,8 +33,9 @@ Regras:
 Ferramentas:
 - chamar_leitor: lê as dívidas do que o dono escreveu. Passe o texto do dono, sem alterar valores.
 - ler_caixa: lê o extrato (simulado) e calcula o caixa livre e o limite do mês.
-- chamar_estrategista: monta o plano em 3 cenários. Exige dívidas e caixa.
+- chamar_estrategista: calcula 3 cenários e mostra ao dono as 2 melhores como sugestão (a recomendada e uma alternativa). Exige dívidas e caixa.
 - perguntar_dono: faz uma pergunta ao dono e encerra o turno.
+- executar_acao: faz de verdade o que a dona pediu para FAZER: mudar o objetivo ou o caixa, somar receita ou conta, ler e-mail ou anexo, conferir um ajuste, mandar propostas, responder contraproposta, ver ou cancelar propostas, marcar pagamento, avançar o mês. Escolha a intencao certa e preencha só o que a dona disse, com o nome do credor como ela falou. Se faltar algo, use perguntar_dono. Nunca diga que fez algo sem chamar esta ferramenta: ela encerra o turno e o app mostra o resultado. O que envia proposta ou paga vira um botão de confirmar.
 Fluxo: entender dívidas e caixa e confirmar com o dono; depois montar o plano e explicar. Use no máximo ${MAX_PASSOS_POR_TURNO} passos por turno e termine com uma resposta curta ou uma pergunta.`;
 
 const SEGURO: Record<Idioma, string> = {
@@ -89,6 +92,9 @@ export interface EntradaTurno {
 }
 
 export interface ResultadoTurno {
+  botoes?: BotaoSugerido[]; // quando a dona pediu uma ação pelo chat: o botão de confirmar, ou os próximos passos da ação
+  acaoExecutada?: string; // tipo da ação que o chat executou (a tela escolhe o cartão por ele)
+  semCartao?: boolean; // pedido que só espera confirmação ou foi recusado: a tela não repete o cartão do plano
   estado: EstadoCaso;
   resposta: string;
   pergunta: { texto: string; opcoes: string[] } | null;
@@ -106,6 +112,7 @@ export interface DepsTurno {
 
 export async function executarTurno(entrada: EntradaTurno, d: DepsTurno): Promise<ResultadoTurno> {
   const estado = EstadoCasoSchema.parse(entrada.estado ?? {});
+  const planoDoCliente = estado.plano; // as ações pelo chat usam o plano que a dona está vendo, como os botões usam
   estado.plano = null; // cache de exibição: o servidor não confia nele
   const mensagem = entrada.mensagem.slice(0, 4000);
   estado.idioma = detectarIdioma(mensagem, estado.idioma);
@@ -118,6 +125,8 @@ export async function executarTurno(entrada: EntradaTurno, d: DepsTurno): Promis
   trilha.emitir({ tipo: 'agent_start', agente: 'maestro' });
 
   let resultadoPlano: ResultadoPlano | null = null;
+  // O que a ferramenta executar_acao deixou: a ação feita, a ação que espera confirmação ou a recusa do código.
+  const saidaAcao: { feita?: { resultado: ResultadoAcao; tipo: Acao['tipo'] }; pendente?: { acao: Acao; rotulo: string; descricao: string }; recusada?: { mensagem: string; botoes?: BotaoSugerido[] } } = {};
 
   const catalogo: Record<string, FerramentaDoLoop> = {
     chamar_leitor: item(
@@ -180,6 +189,32 @@ export async function executarTurno(entrada: EntradaTurno, d: DepsTurno): Promis
       trilha.emitir({ tipo: 'plan', plano: resultadoPlano.visivel });
       return { dados: planoEmReais(resultadoPlano.visivel), origem: 'codigo' };
     }),
+    executar_acao: item(
+      'executar_acao',
+      'Executa o que a dona pediu para fazer, pelas mesmas ações dos botões. Intenções e o que cada uma pede: definir_objetivo (objetivo); editar_caixa (campo, valorReais); adicionar_receita (descricao, valorReais por mês); adicionar_conta (credor, valorReais, opcional descricao, vencimento AAAA-MM-DD, taxaMesPct); conectar; ler_email; ler_anexo (exemplo); confirmar_importacao; descartar_importacao; continuar_levantamento; convite (credor, ligado); voltar_ao_plano; conferir_ajuste e mandar_propostas (cenario opcional, e ajustes ou credor+entradaReais+parcelas); nova_proposta (credor, entradaReais, parcelas, opcional totalReais); responder_contraproposta (credor, decisao); ver_respostas (a dona pergunta se algum credor respondeu); ver_comprometido (o que está comprometido no mês); ver_acordos (mostrar as propostas e os acordos); cancelar_propostas (credores com os nomes que a dona disse, ou todas=true para todas; vira botão de confirmar); fechar_acordos; como_pagar (a dona pergunta como pagar quem está fora da Serasa: mostra o boleto e o Pix de exemplo; credor opcional); marcar_pagamento (credor, resultado; só quando ela disse que já pagou); avancar_mes. Encerra o turno.',
+      PedidoDeAcaoSchema,
+      async (a) => {
+        const visto = { ...estado, plano: estado.plano ?? planoDoCliente };
+        const r = resolverPedido(visto, a);
+        if (!r.ok) return { dados: { erro: r.erro }, origem: 'codigo' };
+        if (r.confirmar) {
+          saidaAcao.pendente = { acao: r.acao, rotulo: r.rotulo, descricao: r.descricao };
+          return { dados: { aguardandoConfirmacao: r.descricao }, origem: 'codigo', terminal: true };
+        }
+        try {
+          // Os eventos da ação entram na trilha deste turno; o "clique do botão" e o fim do turno interno não se aplicam ao chat.
+          const res = await executarAcao({ estado: visto, acao: r.acao }, { llm: d.llm, deps: d.deps, onEvento: (e) => { if (e.tipo !== 'done' && !(e.tipo === 'tool_call' && e.ferramenta.startsWith('botao_'))) trilha.emitir(e); } });
+          saidaAcao.feita = { resultado: res, tipo: r.acao.tipo };
+          return { dados: { feito: r.descricao }, origem: 'codigo', terminal: true };
+        } catch (e) {
+          if (e instanceof AcaoRecusada) {
+            saidaAcao.recusada = { mensagem: e.message, botoes: e.botoes };
+            return { dados: { recusada: e.message }, origem: 'codigo', terminal: true };
+          }
+          throw e;
+        }
+      },
+    ),
     perguntar_dono: item(
       'perguntar_dono',
       'Faz uma pergunta ao dono, com até 4 opções em botão, e encerra o turno.',
@@ -196,7 +231,7 @@ export async function executarTurno(entrada: EntradaTurno, d: DepsTurno): Promis
   const r = await executarLoop(ctx, {
     agente: 'maestro',
     papel: 'principal',
-    sistema: SISTEMA_MAESTRO,
+    sistema: `${SISTEMA_MAESTRO}\n\n${contextoDoCaso({ ...estado, plano: planoDoCliente })}`,
     mensagens,
     catalogo,
     maxPassos: MAX_PASSOS_POR_TURNO,
@@ -227,6 +262,32 @@ export async function executarTurno(entrada: EntradaTurno, d: DepsTurno): Promis
     if (!v2.ok) trilha.emitir({ tipo: 'guard', regra: 'G3/G4', motivo: v2.motivos.join('; '), acao: 'bloqueou' });
     return { texto: r2.texto, v: v2 };
   };
+
+  // Ação pedida pelo chat: a resposta é do código (não passa pelo modelo), então não há número solto para o Guardião conferir.
+  if (r.terminou === 'terminal' && r.terminal!.nome === 'executar_acao' && (saidaAcao.feita || saidaAcao.pendente || saidaAcao.recusada)) {
+    const registrar = (est: EstadoCaso, texto: string) => {
+      est.historico = [...est.historico, { papel: 'dono' as const, texto: mensagem }, { papel: 'agente' as const, texto }].slice(-20);
+    };
+    const fecha = (base: Omit<ResultadoTurno, 'eventos' | 'resumo'>): ResultadoTurno => {
+      const resumo = trilha.resumo();
+      trilha.emitir({ tipo: 'done', resumo });
+      return { ...base, eventos: trilha.eventos, resumo };
+    };
+    if (saidaAcao.feita) {
+      const { resultado, tipo } = saidaAcao.feita;
+      registrar(resultado.estado, resultado.resposta);
+      return fecha({ estado: resultado.estado, resposta: resultado.resposta, pergunta: null, plano: resultado.plano, modoSeguro: false, botoes: resultado.botoes, acaoExecutada: tipo });
+    }
+    estado.plano = estado.plano ?? planoDoCliente; // nada rodou: o plano que a dona vê continua valendo para o próximo clique
+    if (saidaAcao.pendente) {
+      const texto = `Entendi assim: ${saidaAcao.pendente.descricao}. Ainda não fiz nada. Se estiver certo, confirme no botão.`;
+      registrar(estado, texto);
+      return fecha({ estado, resposta: texto, pergunta: null, plano: estado.plano, modoSeguro: false, botoes: [{ rotulo: saidaAcao.pendente.rotulo, acao: saidaAcao.pendente.acao }], semCartao: true });
+    }
+    const texto = saidaAcao.recusada!.mensagem;
+    registrar(estado, texto);
+    return fecha({ estado, resposta: texto, pergunta: null, plano: estado.plano, modoSeguro: false, botoes: saidaAcao.recusada!.botoes, semCartao: true });
+  }
 
   if (r.terminou === 'terminal') {
     const dados = r.terminal!.dados as { pergunta: string; opcoes: string[] };

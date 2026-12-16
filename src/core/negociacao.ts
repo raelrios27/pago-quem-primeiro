@@ -1,6 +1,7 @@
 import { responderCredor, type Faixa } from './creditor';
 import { parcelaPrice } from './interest';
 import type { Cents } from './money';
+import { conferirOfertaDaDona } from './proposta';
 import type { Divida, EntradaDeCaixa, Oferta } from './types';
 
 // Negociação simulada: a decisão do credor é código. O modelo só escreve o texto depois.
@@ -39,7 +40,9 @@ export function decidirCredor(d: Divida, o: OfertaSimples, taxaMes: number): Dec
 }
 
 // O que chega do cliente não é confiável: confere que a oferta é possível e não presume desconto.
-export function conferirOferta(d: Divida, o: OfertaSimples): string | null {
+// Oferta que a própria dona escolheu (dona: true) pode ser menor que a dívida: quem decide é o credor. O agente nunca presume desconto.
+export function conferirOferta(d: Divida, o: OfertaSimples, opcoes?: { dona?: boolean }): string | null {
+  if (opcoes?.dona) return conferirOfertaDaDona(d.principal, o);
   if (![o.entrada, o.parcelas, o.valorParcela].every(Number.isInteger)) return 'valores inválidos';
   if (o.entrada < 0 || o.valorParcela < 0 || o.parcelas < 0 || o.parcelas > 24) return 'valores fora do permitido';
   if (o.entrada > d.principal) return 'a entrada passa do valor da dívida';

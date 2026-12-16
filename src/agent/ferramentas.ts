@@ -4,6 +4,7 @@ import { acumulado, custoDeEsperar, parcelaPrice, taxaAnualParaMensal } from '..
 import { limite } from '../core/cash';
 import { regrasEditais } from '../core/editais';
 import { TAXAS_SALVAS } from '../dados/taxas';
+import { CAIXA_DE_ENTRADA_EXEMPLO, ANEXOS_EXEMPLO } from '../fixtures/importacoes';
 import type { Ferramenta } from './llm';
 import type { Origem } from './trilha';
 
@@ -158,6 +159,27 @@ const lerExtrato: DefFerramenta = {
   },
 };
 
+// ---------- ler_caixa_de_entrada e ler_anexo (simulados: documentos sintéticos) ----------
+// A caixa de entrada, a foto do caderno e o boleto em PDF são de exemplo. O que elas devolvem é texto de terceiro: o Leitor o recebe delimitado.
+
+const lerCaixaDeEntrada: DefFerramenta = {
+  nome: 'ler_caixa_de_entrada',
+  descricao: 'Lista os e-mails do mês na caixa de entrada de exemplo (sintética). Sem argumentos.',
+  schema: z.object({}),
+  async executar() {
+    return { dados: { emails: CAIXA_DE_ENTRADA_EXEMPLO }, origem: 'simulada' };
+  },
+};
+
+const lerAnexo: DefFerramenta = {
+  nome: 'ler_anexo',
+  descricao: 'Devolve o texto que um leitor de arquivo (OCR de foto ou leitor de PDF) tiraria de um anexo de exemplo: a foto do caderno do fiado ou um boleto em PDF.',
+  schema: z.object({ exemplo: z.enum(['caderno', 'boleto_pdf']) }),
+  async executar(a: { exemplo: 'caderno' | 'boleto_pdf' }) {
+    return { dados: { documento: ANEXOS_EXEMPLO[a.exemplo] }, origem: 'simulada' };
+  },
+};
+
 // ---------- regras_editais (texto público e estático, com fonte) ----------
 
 const RegrasEditais = z.object({ tema: z.enum(['divida_uniao']) });
@@ -176,5 +198,7 @@ export const REGISTRO: Record<string, DefFerramenta> = {
   calculo,
   taxa_mercado: taxaMercado,
   ler_extrato: lerExtrato,
+  ler_caixa_de_entrada: lerCaixaDeEntrada,
+  ler_anexo: lerAnexo,
   regras_editais,
 };

@@ -343,8 +343,8 @@ describe('Maestro', () => {
   it('o porquê do plano é escrito pelo código; o texto do modelo vai separado, como preferência', async () => {
     const r = await executarTurno({ estado: {}, mensagem: TEXTO_DONA }, { llm: new LLMFalso(roteiroCompleto(() => RESPOSTA_BOA)), deps: deps() });
     const pl = r.plano!;
-    expect(pl.justificativa).toContain('Prazo primeiro cumpre o prazo duro de Enel');
-    expect(pl.justificativa).toContain('Menor custo deixa de cumprir um prazo duro');
+    expect(pl.justificativa).toContain('Prazo primeiro cumpre a data crítica de Enel');
+    expect(pl.justificativa).toContain('Menor custo deixa de cumprir uma data crítica');
     expect(pl.justificativa).toContain('Ficam para a próxima onda: Mercadinho do Sr. João');
     expect(pl.justificativa).toContain('Este plano considera só as 3 dívidas informadas (Enel, Banco, Mercadinho do Sr. João). Se faltar alguma, conte e eu refaço.');
     expect(pl.preferencias).toContain('O banco é parcelado porque cobra a taxa mais alta');
@@ -378,6 +378,15 @@ describe('Maestro', () => {
     const origens = Object.fromEntries(r.eventos.filter((e) => e.tipo === 'tool_result').map((e) => [(e as { ferramenta: string }).ferramenta, (e as { origem: string }).origem]));
     expect(origens.ler_extrato).toBe('simulada');
     expect(origens.taxa_mercado).toBe('salva'); // sem rede nos testes, o plano B é usado e avisado
+  });
+
+  it('BCB só como referência: o banco com taxa informada é comparado com a média e o fiado não ganha taxa de mercado', async () => {
+    const r = await executarTurno({ estado: {}, mensagem: TEXTO_DONA }, { llm: new LLMFalso(roteiroCompleto(() => RESPOSTA_BOA)), deps: deps() });
+    const ref = r.plano!.referenciasMercado;
+    expect(ref).toHaveLength(1);
+    expect(ref[0]).toMatchObject({ credor: 'Banco', taxaDividaPct: 14, origem: 'salva' });
+    expect(r.plano!.taxaMercado).toBe(0); // nenhum banco sem taxa: a média não entrou na conta de ninguém
+    expect(r.estado.dividas.find((x) => x.tipoCredor === 'informal')?.taxaMes ?? null).toBeNull();
   });
 
   it('G4: promessa do modelo é barrada, o modelo reescreve, e a resposta limpa passa', async () => {

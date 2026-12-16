@@ -18,12 +18,12 @@ idiomas em espanhol. Ficam fora da demo.
 |---|---|---|
 | T2 invariantes | G1 e demais invariantes em 20 cenários | 20 de 20 (FATO) |
 | T2 variedade | os 3 cenários diferem entre si | 13 de 20 (nos outros 7 só há uma forma de pagar) |
-| T3 contra "maior dívida primeiro" | custo igual ou menor em 70% | 17 de 20 (estritamente menor em 8) |
-| T3 contra "quem mais cobra primeiro" | custo igual ou menor em 70% | 16 de 20 (estritamente menor em 2) |
+| T3 contra "maior dívida primeiro" | custo igual ou menor em 70% | 15 de 20 (estritamente menor em 6) |
+| T3 contra "quem mais cobra primeiro" | custo igual ou menor em 70% | 15 de 20 (estritamente menor em 0) |
 | T3 prazo duro | 100% onde há solução | 8 de 8. O "maior primeiro" perde em 6 e o "quem mais cobra" em 3 |
 
 Limites: custo medido como juros do mês seguinte sobre o saldo em aberto; preferência do Estrategista no padrão (sem modelo).
-Em 1 dos 20 cenários (variação 9) o nosso plano custa mais que os dois comparados.
+Em 5 dos 20 cenários o nosso plano custa mais que os dois comparados: Dona Maria e Renata (as duas regras simples perdem a data crítica) e as variações 9, 12 e 17 (nelas as regras simples não perdem data crítica e custam menos; não investiguei a causa). Números de 16/12/2026, depois de a taxa de mercado passar a valer só para banco (antes: 17 e 16 de 20).
 
 ## Testes ao vivo, com modelo real
 

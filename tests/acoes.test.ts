@@ -9,7 +9,7 @@ import type { PedidoLLM } from '../src/agent/llm';
 import { Trilha } from '../src/agent/trilha';
 import { Proveniencia } from '../src/core/guardian';
 import { parcelaPrice } from '../src/core/interest';
-import { reais } from '../src/core/money';
+import { formatarBRL, reais } from '../src/core/money';
 import { caixaDaOnda, conferirOferta, decidirCredor } from '../src/core/negociacao';
 import { DividaSchema } from '../src/core/types';
 import { donaMaria } from '../src/fixtures/personas';
@@ -86,6 +86,9 @@ async function fecharPagarEAvancar(estado: EstadoCaso) {
   return rodar(e, { tipo: 'avancar_mes' });
 }
 
+// A resposta do credor chega depois do envio: quem quer decidir ou fechar precisa antes perguntar se alguém respondeu.
+const enviarEVer = async (e: EstadoCaso, cenario: 'prazo_primeiro' | 'menor_custo' | 'menos_credores' = 'prazo_primeiro') => rodar((await rodar(e, { tipo: 'aprovar', cenario })).estado, { tipo: 'ver_respostas' });
+
 describe('fluxo de ações (aprovar, contraproposta, fechar acordos, avançar o mês)', () => {
   it('aprovar o recomendado: Enel e banco aceitam, o Sr. João não recebe proposta (espera), textos do Redator passam', async () => {
     const e = await casoComPlano();
@@ -96,7 +99,18 @@ describe('fluxo de ações (aprovar, contraproposta, fechar acordos, avançar o 
     expect(r.eventos.some((x) => x.tipo === 'agent_start' && x.agente === 'redator')).toBe(true);
     expect(r.eventos.some((x) => x.tipo === 'tool_result' && x.ferramenta === 'conferir_limite')).toBe(true);
     expect(r.eventos.filter((x) => x.tipo === 'tool_result' && x.ferramenta === 'enviar_proposta' && x.origem === 'simulada')).toHaveLength(2);
-    expect(r.resposta).toContain('nada saiu de verdade');
+    expect(r.resposta).toContain('Mandei as propostas (simulado)');
+    expect(r.resposta).toContain('respondem depois');
+    expect(r.resposta).not.toMatch(/aceit|recus|contrap/i); // a resposta dos credores ainda não aparece
+    expect(neg.propostas.every((p) => p.respondida === false)).toBe(true);
+    // Há credor fora da Serasa (o Sr. João), e mesmo assim não há botão de pagar fora da Serasa em passo nenhum (decisão do dono, 16/12 13:44).
+    expect(r.botoes?.map((b) => b.rotulo)).toEqual(['Ver se alguém respondeu', 'Ver acordos', 'O que está comprometido?']);
+    // fechar ou decidir antes de ver as respostas não pode
+    await expect(rodar(r.estado, { tipo: 'fechar_acordos' })).rejects.toThrow(/respostas dos credores/);
+    const v = await rodar(r.estado, { tipo: 'ver_respostas' });
+    expect(v.estado.negociacao!.propostas.every((p) => p.respondida)).toBe(true);
+    expect(v.resposta).toContain('**Aceitaram** (2)');
+    expect(v.botoes?.[0]?.rotulo).toBe('Fechar os acordos e pagar');
   });
 
   it('contraproposta do banco: o dono aceita, cabe no limite, fecha a onda e o plano do mês seguinte já desconta a parcela', async () => {
@@ -105,7 +119,7 @@ describe('fluxo de ações (aprovar, contraproposta, fechar acordos, avançar o 
       banco.parcelas = 6;
       banco.valorParcela = parcelaPrice(reais(2200), 0.14, 6);
     });
-    const r1 = await rodar(e, { tipo: 'aprovar', cenario: 'prazo_primeiro' });
+    const r1 = await enviarEVer(e);
     const banco = r1.estado.negociacao!.propostas.find((p) => p.credor === 'Banco')!;
     expect(banco.estado).toBe('contraproposta');
     expect(banco.resposta.contra).toMatchObject({ entrada: reais(1800), parcelas: 4, valorParcela: 75505 });
@@ -122,11 +136,26 @@ describe('fluxo de ações (aprovar, contraproposta, fechar acordos, avançar o 
     expect(r3.estado.acordos.map((a) => a.credor)).toEqual(['Enel', 'Banco']);
     expect(r3.estado.dividas.map((d) => d.id)).toEqual(['joao']);
     expect(r3.estado.negociacao).toBeNull();
-    // mês 2: caixa livre = 9.000 - 4.500 - (750 + 755,05) = 2.994,95; limite = 80% = 2.395,96
-    expect(r3.plano!.caixaLivre).toBe(reais(9000) - reais(4500) - reais(750) - 75505);
-    expect(r3.plano!.limite).toBe(239596);
-    expect(r3.plano!.cenarios.find((c) => c.id === r3.plano!.recomendado)!.entram.map((o) => o.credor)).toEqual(['Mercadinho do Sr. João']);
-    expect(r3.eventos.some((x) => x.tipo === 'agent_start' && x.agente === 'estrategista')).toBe(false); // ondas seguintes não chamam o modelo
+    // mês 2: o processo recomeça (sem plano pronto), com o caixa do mês já descontando a parcela do acordo: 9.000 - 4.500 - (750 + 755,05) = 2.994,95; limite = 80% = 2.395,96
+    const sp = (t: string) => t.replace(/\u00a0/g, ' ');
+    expect(r3.plano).toBeNull();
+    expect(sp(r3.resposta)).toContain('Mês 2: recomecei com os números atualizados');
+    expect(sp(r3.resposta)).toContain(`Caixa livre do mês: ${sp(formatarBRL(reais(9000) - reais(4500) - reais(750) - 75505))}`);
+    expect(r3.botoes?.map((b) => b.rotulo)).toContain('Não preciso, pode continuar');
+    expect(r3.eventos.some((x) => x.tipo === 'agent_start' && x.agente === 'estrategista')).toBe(false); // recomeçar não chama o modelo
+    // seguindo como no começo: fecha o levantamento, escolhe o objetivo e o plano sai com o caixa do mês 2
+    const fl = await rodar(r3.estado, { tipo: 'fechar_levantamento' });
+    // "Por onde começamos?" é a pergunta de um bloco recolhido: tudo o que a explica vem depois dela, na mesma fala
+    const linhasFl = fl.resposta.split('\n');
+    const abre = linhasFl.indexOf('?? Por onde começamos?');
+    expect(abre).toBeGreaterThan(-1);
+    expect(linhasFl.slice(0, abre).join('\n')).not.toContain('pesa mais');
+    expect(linhasFl.slice(abre + 1).join('\n')).toContain('pesa mais para decidir quem recebe primeiro');
+    expect(linhasFl.slice(abre + 1).join('\n')).toContain('Data crítica');
+    const o2 = await rodar(fl.estado, { tipo: 'objetivo', objetivo: 'evitar_corte' });
+    expect(o2.plano!.caixaLivre).toBe(reais(9000) - reais(4500) - reais(750) - 75505);
+    expect(o2.plano!.limite).toBe(239596);
+    expect(o2.plano!.cenarios.find((c) => c.id === o2.plano!.recomendado)!.entram.map((o) => o.credor)).toEqual(['Mercadinho do Sr. João']);
   });
 
   it('recusar a contraproposta deixa a dívida em aberto para a próxima onda', async () => {
@@ -135,12 +164,15 @@ describe('fluxo de ações (aprovar, contraproposta, fechar acordos, avançar o 
       banco.parcelas = 6;
       banco.valorParcela = parcelaPrice(reais(2200), 0.14, 6);
     });
-    const r1 = await rodar(e, { tipo: 'aprovar', cenario: 'prazo_primeiro' });
+    const r1 = await enviarEVer(e);
     const r2 = await rodar(r1.estado, { tipo: 'contraproposta', dividaId: 'banco', decisao: 'recusar' });
     const r3 = await rodar(r2.estado, { tipo: 'fechar_acordos' });
     expect(r3.estado.dividas.map((d) => d.id).sort()).toEqual(['banco', 'joao']);
     expect(r3.estado.acordos.map((a) => a.credor)).toEqual(['Enel']);
     expect(r3.estado.onda).toBe(1); // fechar não avança o mês
+    // o Sr. João segue fora da Serasa, mas o passo não oferece "Pagar fora da Serasa" nem manda tocar nele
+    expect(r3.botoes?.map((b) => b.rotulo) ?? []).not.toContain('Pagar fora da Serasa');
+    expect(r3.resposta).not.toContain('Pagar fora da Serasa');
   });
 
   it('G1: plano adulterado que estoura o limite é barrado e nada é enviado', async () => {
@@ -251,7 +283,7 @@ describe('ajuste de cada proposta pelo dono', () => {
   it('conferir_ajuste avisa quando não cabe no limite do mês (G1) e não lança erro', async () => {
     const e = await casoComPlano();
     const r = await rodar(e, { tipo: 'conferir_ajuste', cenario: 'prazo_primeiro', ajustes: [{ dividaId: 'banco', entradaReais: 3900, parcelas: 1 }] });
-    expect(r.resposta).toMatch(/Não cabe no limite do mês/);
+    expect(r.resposta).toMatch(/Não cabe: o pior mês usa/);
   });
 
   it('aprovar com ajuste: a proposta enviada usa a entrada e as parcelas do dono, e a trilha registra o ajuste', async () => {
@@ -276,6 +308,22 @@ describe('ajuste de cada proposta pelo dono', () => {
     await expect(rodar(e, { tipo: 'aprovar', cenario: 'prazo_primeiro', ajustes: [{ dividaId: 'banco', entradaReais: 100, parcelas: 25 }] })).rejects.toThrow();
     const r = await rodar(e, { tipo: 'conferir_ajuste', cenario: 'prazo_primeiro', ajustes: [{ dividaId: 'nao-existe', entradaReais: 1, parcelas: 1 }] });
     expect(r.estado.negociacao).toBeNull();
+  });
+
+  it('parcelas encadeadas: a proposta que a dona fixa na primeira dívida muda o que o servidor monta para a seguinte', async () => {
+    const e = await casoComPlano();
+    const plano = await rodar(e, { tipo: 'aprovar', cenario: 'prazo_primeiro' });
+    const bancoSem = plano.estado.negociacao!.propostas.find((p) => p.dividaId === 'banco')!;
+    // a dona parcela a Enel em vez de pagar à vista: sobra mais do limite para o Banco, que é refeito pelo código
+    const r = await rodar(e, { tipo: 'aprovar', cenario: 'prazo_primeiro', ajustes: [{ dividaId: 'enel', entradaReais: 300, parcelas: 3 }] });
+    const enel = r.estado.negociacao!.propostas.find((p) => p.dividaId === 'enel')!;
+    const banco = r.estado.negociacao!.propostas.find((p) => p.dividaId === 'banco')!;
+    expect(enel.oferta.entrada).toBe(reais(300));
+    expect(enel.oferta.parcelas).toBe(3);
+    expect(banco.oferta.entrada).not.toBe(bancoSem.oferta.entrada);
+    expect(banco.oferta.entrada).toBeGreaterThan(bancoSem.oferta.entrada);
+    // o servidor refez a conta sozinho, e o que sobrou do limite foi para o Banco: tudo o que sobrou do limite (R$ 3.000 menos os R$ 300 da Enel)
+    expect(banco.oferta.entrada).toBe(reais(2700));
   });
 
   it('aprovar sem ajustes continua igual ao fluxo de antes', async () => {

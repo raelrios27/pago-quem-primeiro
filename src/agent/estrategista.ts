@@ -1,16 +1,19 @@
 import { z } from 'zod';
 import { caixaLivre, limite } from '../core/cash';
 import { detectarSemJuros, validarSaida } from '../core/guardian';
-import { escolherRecomendado, jurosDoMes, ofertasDoCenario, prazoMaximoPorTaxa, type BaseOferta } from '../core/cenarios';
+import { jurosDoMes, ofertasDoCenario, prazoMaximoPorTaxa, type BaseOferta } from '../core/cenarios';
+import { escolherSugestoes, motivosDasSugestoes } from '../core/objetivo';
+import { fraseDoDesempate, ordenarComDesempate } from '../core/parceiros';
 import { caixaDaOnda } from '../core/negociacao';
 import { custoDeEsperar } from '../core/interest';
 import { paraReais, type Cents } from '../core/money';
 import type { Cenario } from '../core/order';
 import { descreverOferta } from '../core/resumo';
+import { taxaEstimada, usaTaxaDeMercado } from '../core/taxaEstimada';
 import type { Divida } from '../core/types';
 import { montarPlano, type Plano } from '../core/wave';
 import { cenariosCoincidem } from './coincidem';
-import { PlanoVisivelSchema, type EstadoCaso, type PlanoVisivel } from './estado';
+import { PlanoVisivelSchema, type EstadoCaso, type PlanoVisivel, type ReferenciaMercado } from './estado';
 import { usarFerramenta, type CtxAgente } from './loop';
 import { rodarSubagente, type DefSubagente } from './subagente';
 
@@ -36,8 +39,9 @@ Regras:
 - Dívida com prazo duro ou crítica precisa caber no limite antes de qualquer outra.
 - A justificativa tem no máximo 3 frases, em português, SEM números: cite as dívidas pelo nome.
 - Nunca prometa desconto nem aceite do credor: são ofertas de exemplo, que o credor pode aceitar, recusar ou contrapor.
-- Use taxa_mercado para comparar a taxa de uma dívida com o mercado e calculo para conferir parcelas.
-- Dívida com a União (tipo uniao) já traz o prazo duro do edital. Use regras_editais só se precisar citar a regra: não invente data.`;
+- Use taxa_mercado só para comparar a taxa de um BANCO com o mercado (a média do Banco Central é de crédito bancário: nunca a aplique a fiado, serviço ou imposto) e calculo para conferir parcelas.
+- Dívida com a União (tipo uniao) já traz o prazo duro do edital. Use regras_editais só se precisar citar a regra: não invente data.
+- Se "objetivoDoDono" vier preenchido (evitar_corte, menor_custo ou menos_credores), escolha prazo e piso que sirvam a esse objetivo, sem violar prazo duro nem o limite. Se vier nulo ou "decidir_por_mim", escolha o que for melhor.`;
 
 export const ESTRATEGISTA: DefSubagente<typeof SaidaEstrategista> = {
   nome: 'estrategista',
@@ -56,16 +60,16 @@ function explicarRecomendacao(cenarios: PlanoVisivel['cenarios'], recomendado: C
   const prazos = dividas.filter((d) => d.prazoDuro !== null || d.critica).map((d) => d.credorNome);
   const partes: string[] = [];
   if (cenariosCoincidem(cenarios) && !rec.violaPrazoDuro && !rec.impossivel) {
-    partes.push('Nesta onda só há uma forma de pagar: os três cenários dão o mesmo resultado.');
+    partes.push('Neste mês só há uma forma de pagar: os três cenários dão o mesmo resultado.');
   } else if (rec.violaPrazoDuro || rec.impossivel) {
     partes.push(`${NOME_CENARIO[recomendado]} é o que mais se aproxima de cumprir os prazos duros, mas eles não cabem no limite do mês.`);
   } else if (prazos.length > 0) {
-    partes.push(`${NOME_CENARIO[recomendado]} cumpre o prazo duro de ${prazos.join(', ')} e deixa o menor juros correndo no mês seguinte entre os cenários que cumprem.`);
+    partes.push(`${NOME_CENARIO[recomendado]} cumpre a data crítica de ${prazos.join(', ')} e deixa o menor juros correndo no mês seguinte entre os cenários que cumprem.`);
   } else {
     partes.push(`${NOME_CENARIO[recomendado]} deixa o menor juros correndo no mês seguinte.`);
   }
   const perde = cenarios.filter((c) => c.id !== recomendado && (c.violaPrazoDuro || c.impossivel)).map((c) => NOME_CENARIO[c.id]);
-  if (perde.length > 0) partes.push(`${perde.join(' e ')} ${perde.length > 1 ? 'deixam' : 'deixa'} de cumprir um prazo duro.`);
+  if (perde.length > 0) partes.push(`${perde.join(' e ')} ${perde.length > 1 ? 'deixam' : 'deixa'} de cumprir uma data crítica.`);
   if (rec.esperam.length > 0) partes.push(`Ficam para a próxima onda: ${rec.esperam.join(', ')}.`);
   // Sem agente de cobertura, a lista de dívidas é a que o dono informou: o plano diz isso toda vez e pede para avisar se faltar.
   partes.push(`Este plano considera só ${dividas.length === 1 ? 'a dívida informada' : `as ${dividas.length} dívidas informadas`} (${dividas.map((d) => d.credorNome).join(', ')}). Se faltar alguma, conte e eu refaço.`);
@@ -87,17 +91,35 @@ export async function planejar(ctx: CtxAgente, estado: EstadoCaso, opcoes: { usa
   const cx = caixaLivre(caixaDaOnda(estado.caixa, estado.acordos, estado.onda));
   const lim = limite(cx);
 
-  // Dívida sem taxa informada usa a taxa de mercado de capital de giro como estimativa (HIPÓTESE, sinalizada).
+  // Banco sem taxa informada usa a média de mercado de capital de giro (Banco Central) como estimativa (HIPÓTESE, sinalizada).
+  // Só vale para crédito bancário. Fiado, serviço, imposto e fornecedor sem taxa não ganham juros inventados: ficam fora da conta.
+  const leituras = new Map<'capital_de_giro' | 'cheque_especial', { taxaMesPct: number; referencia: string; rotulo: string; origem: 'real' | 'salva' }>();
+  const lerSerie = async (serie: 'capital_de_giro' | 'cheque_especial') => {
+    const antes = leituras.get(serie);
+    if (antes) return antes;
+    const t = await usarFerramenta(ctx, 'estrategista', 'taxa_mercado', { serie });
+    const x = t.dados as { taxaMesPct: number; referencia: string; rotulo: string };
+    const l = { taxaMesPct: Number(x.taxaMesPct), referencia: String(x.referencia), rotulo: String(x.rotulo), origem: t.origem === 'real' ? ('real' as const) : ('salva' as const) };
+    leituras.set(serie, l);
+    return l;
+  };
   let taxaMercado = 0;
-  if (estado.dividas.some((d) => d.taxaMes === null)) {
-    const t = await usarFerramenta(ctx, 'estrategista', 'taxa_mercado', { serie: 'capital_de_giro' });
-    taxaMercado = Number((t.dados as { taxaMesPct: number }).taxaMesPct) / 100;
+  if (estado.dividas.some(usaTaxaDeMercado)) taxaMercado = (await lerSerie('capital_de_giro')).taxaMesPct / 100;
+  // Referência: a taxa que o BANCO cobra (a que o dono informou) contra a média do Banco Central. Só informa, não muda o plano.
+  const referenciasMercado: ReferenciaMercado[] = [];
+  if (usarModelo) {
+    for (const d of estado.dividas) {
+      if (d.tipoCredor !== 'banco' || d.taxaMes === null || referenciasMercado.length >= 10) continue;
+      const l = await lerSerie(/cheque\s+especial/i.test(d.descricao) ? 'cheque_especial' : 'capital_de_giro');
+      referenciasMercado.push({ dividaId: d.id, credor: d.credorNome, rotulo: l.rotulo, taxaDividaPct: Math.round(d.taxaMes * 10000) / 100, taxaMercadoPct: l.taxaMesPct, referencia: l.referencia, origem: l.origem });
+    }
   }
-  const taxaDe = (d: Divida) => d.taxaMes ?? taxaMercado;
+  const taxaDe = (d: Divida) => taxaEstimada(d, taxaMercado);
 
   const entrada = JSON.stringify({
     limiteReais: paraReais(lim),
     caixaLivreReais: paraReais(cx),
+    objetivoDoDono: estado.objetivo,
     dividas: estado.dividas.map((d) => ({
       id: d.id,
       credor: d.credorNome,
@@ -156,33 +178,46 @@ export async function planejar(ctx: CtxAgente, estado: EstadoCaso, opcoes: { usa
     };
   });
 
-  const recomendado = escolherRecomendado(cenarios);
+  // O objetivo do dono escolhe qual cenário vira a recomendação e qual vira a alternativa (só 2 aparecem na tela).
+  const sel = escolherSugestoes(cenarios, estado.objetivo);
+  const recomendado = sel.recomendado;
 
   // O texto do modelo diz o que ele priorizou ANTES da conta do código e pode destoar do resultado.
   // Por isso o "porquê" do plano é escrito pelo código, e o texto do modelo vai separado, como preferência.
   let preferencias = saida.justificativa;
   const v = validarSaida(preferencias, ctx.prov);
-  const motivos = [...v.motivos];
-  if (estado.dividas.some((d) => d.taxaMes === null) && detectarSemJuros(preferencias).length > 0) motivos.push('G11: diz que não há juros, mas há dívida sem taxa informada');
-  if (motivos.length > 0) {
-    ctx.trilha.emitir({ tipo: 'guard', regra: 'G3/G4', motivo: `texto do Estrategista barrado: ${motivos.join('; ')}`, acao: 'bloqueou' });
+  const barrados = [...v.motivos];
+  if (estado.dividas.some((d) => d.taxaMes === null) && detectarSemJuros(preferencias).length > 0) barrados.push('G11: diz que não há juros, mas há dívida sem taxa informada');
+  if (barrados.length > 0) {
+    ctx.trilha.emitir({ tipo: 'guard', regra: 'G3/G4', motivo: `texto do Estrategista barrado: ${barrados.join('; ')}`, acao: 'bloqueou' });
     preferencias = '';
   }
   const justificativa = explicarRecomendacao(cenarios, recomendado, estado.dividas);
 
-  const visivel = PlanoVisivelSchema.parse({ limite: lim, caixaLivre: cx, recomendado, cenarios, justificativa, preferencias });
+  const motivos = motivosDasSugestoes(cenarios, sel, estado.objetivo, estado.dividas);
+  // Desempate pelo parceiro: só código, depois da escolha do cenário. A frase diz quando ele foi usado.
+  const quemSubiu = ordenarComDesempate(estado.dividas, recomendado).desempates;
+  if (quemSubiu.length > 0) {
+    ctx.trilha.emitir({ tipo: 'tool_result', agente: 'estrategista', ferramenta: 'desempate_parceiro', resultado: { subiu: quemSubiu.map((x) => x.subiu), desceu: quemSubiu.map((x) => x.desceu) }, origem: 'codigo', ms: 0 });
+    motivos[recomendado] = `${motivos[recomendado] ?? ''} ${fraseDoDesempate(quemSubiu)}`.trim();
+  }
+  const visivel = PlanoVisivelSchema.parse({ limite: lim, caixaLivre: cx, recomendado, cenarios, justificativa, preferencias, sugestoes: sel.sugestoes, motivos, objetivo: estado.objetivo, objetivoAtendido: sel.atendido, base: [...base].map(([dividaId, b]) => ({ dividaId, entradaPct: b.entradaPct, parcelas: b.parcelas })), taxaMercado, referenciasMercado });
   return { visivel, centrais, limite: lim };
 }
 
 // O que o Maestro enxerga: valores em reais, todos vindos do código.
 export function planoEmReais(p: PlanoVisivel) {
+  // O dono vê só as sugestões (a recomendada e uma alternativa). O Maestro descreve as mesmas, para não citar o que não está na tela.
+  const mostrados = p.sugestoes.length > 0 ? p.cenarios.filter((c) => p.sugestoes.includes(c.id)) : p.cenarios;
   return {
     limiteReais: paraReais(p.limite),
     caixaLivreReais: paraReais(p.caixaLivre),
     recomendado: p.recomendado,
+    objetivoDoDono: p.objetivo,
     cenariosCoincidem: cenariosCoincidem(p.cenarios),
     porQueDessaRecomendacao: p.justificativa,
-    cenarios: p.cenarios.map((c) => ({
+    porQueDeCadaSugestao: p.motivos,
+    cenarios: mostrados.map((c) => ({
       id: c.id,
       entram: c.entram.map((o) => ({
         credor: o.credor,

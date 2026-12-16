@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cascata, escolherRecomendado, jurosDoMes, ofertasDoCenario, type BaseOferta } from '../src/core/cenarios';
 import { caixaLivre, limite } from '../src/core/cash';
 import { ehCamada1, type Cenario } from '../src/core/order';
+import { taxaEstimada } from '../src/core/taxaEstimada';
 import type { Divida } from '../src/core/types';
 import { desembolsoPorMes, montarPlano } from '../src/core/wave';
 import { vinteCenarios } from '../src/fixtures/cenarios';
@@ -11,7 +12,7 @@ import { vinteCenarios } from '../src/fixtures/cenarios';
 
 const CENARIOS: Cenario[] = ['prazo_primeiro', 'menor_custo', 'menos_credores'];
 const todos = vinteCenarios();
-const taxaDe = (d: Divida) => d.taxaMes ?? 0.0184;
+const taxaDe = (d: Divida) => taxaEstimada(d, 0.0184); // média BCB só para banco sem taxa; fiado e serviço sem taxa ficam fora da conta
 const base = new Map<string, BaseOferta>();
 
 function planosDe(c: (typeof todos)[number]) {

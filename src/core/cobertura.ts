@@ -89,6 +89,8 @@ export interface Lancamento {
   taxaMesPct?: number | null;
   // Só para "impostos": a dívida é com a União (Receita ou PGFN)? Padrão: sim. Imposto estadual ou municipal não tem o prazo do edital.
   uniao?: boolean;
+  // Data em que a conta venceu (AAAA-MM-DD), se o dono souber. Só para mostrar atraso na tela.
+  vencimento?: string | null;
 }
 
 // Cria a dívida de um "tenho". Dívida com a União ganha o prazo duro do edital, vindo de regras_editais.
@@ -108,6 +110,9 @@ export function dividaDaCobertura(cat: CategoriaId, n: number, l: Lancamento): D
     selo: 'dita_pelo_dono',
     prazoDuro: ehUniao ? prazoDuroUniao() : null,
     critica: false,
+    vencimento: l.vencimento ?? null,
+    credorDoc: cat === 'informal' ? 'Sem CNPJ (combinado de palavra)' : null,
+    fonte: 'declarada',
   };
 }
 
