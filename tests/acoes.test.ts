@@ -103,8 +103,8 @@ describe('fluxo de ações (aprovar, contraproposta, fechar acordos, avançar o 
     expect(r.resposta).toContain('respondem depois');
     expect(r.resposta).not.toMatch(/aceit|recus|contrap/i); // a resposta dos credores ainda não aparece
     expect(neg.propostas.every((p) => p.respondida === false)).toBe(true);
-    // Há credor fora da Serasa (o Sr. João): o botão de pagar entra e "O que está comprometido?" cede o lugar (continua por texto).
-    expect(r.botoes?.map((b) => b.rotulo)).toEqual(['Ver se alguém respondeu', 'Ver acordos', 'Pagar fora da Serasa']);
+    // Há credor fora da Serasa (o Sr. João), e mesmo assim não há botão de pagar fora da Serasa em passo nenhum (decisão do dono, 16/12 13:44).
+    expect(r.botoes?.map((b) => b.rotulo)).toEqual(['Ver se alguém respondeu', 'Ver acordos', 'O que está comprometido?']);
     // fechar ou decidir antes de ver as respostas não pode
     await expect(rodar(r.estado, { tipo: 'fechar_acordos' })).rejects.toThrow(/respostas dos credores/);
     const v = await rodar(r.estado, { tipo: 'ver_respostas' });
@@ -145,6 +145,13 @@ describe('fluxo de ações (aprovar, contraproposta, fechar acordos, avançar o 
     expect(r3.eventos.some((x) => x.tipo === 'agent_start' && x.agente === 'estrategista')).toBe(false); // recomeçar não chama o modelo
     // seguindo como no começo: fecha o levantamento, escolhe o objetivo e o plano sai com o caixa do mês 2
     const fl = await rodar(r3.estado, { tipo: 'fechar_levantamento' });
+    // "Por onde começamos?" é a pergunta de um bloco recolhido: tudo o que a explica vem depois dela, na mesma fala
+    const linhasFl = fl.resposta.split('\n');
+    const abre = linhasFl.indexOf('?? Por onde começamos?');
+    expect(abre).toBeGreaterThan(-1);
+    expect(linhasFl.slice(0, abre).join('\n')).not.toContain('pesa mais');
+    expect(linhasFl.slice(abre + 1).join('\n')).toContain('pesa mais para decidir quem recebe primeiro');
+    expect(linhasFl.slice(abre + 1).join('\n')).toContain('Data crítica');
     const o2 = await rodar(fl.estado, { tipo: 'objetivo', objetivo: 'evitar_corte' });
     expect(o2.plano!.caixaLivre).toBe(reais(9000) - reais(4500) - reais(750) - 75505);
     expect(o2.plano!.limite).toBe(239596);
@@ -163,6 +170,9 @@ describe('fluxo de ações (aprovar, contraproposta, fechar acordos, avançar o 
     expect(r3.estado.dividas.map((d) => d.id).sort()).toEqual(['banco', 'joao']);
     expect(r3.estado.acordos.map((a) => a.credor)).toEqual(['Enel']);
     expect(r3.estado.onda).toBe(1); // fechar não avança o mês
+    // o Sr. João segue fora da Serasa, mas o passo não oferece "Pagar fora da Serasa" nem manda tocar nele
+    expect(r3.botoes?.map((b) => b.rotulo) ?? []).not.toContain('Pagar fora da Serasa');
+    expect(r3.resposta).not.toContain('Pagar fora da Serasa');
   });
 
   it('G1: plano adulterado que estoura o limite é barrado e nada é enviado', async () => {

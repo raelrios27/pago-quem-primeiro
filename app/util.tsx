@@ -59,6 +59,20 @@ export function AlertaChat({ children }: { children: React.ReactNode }) {
   );
 }
 export function Rico({ texto }: { texto: string }) {
+  // Uma linha que começa com "?? " é a pergunta de um bloco recolhido: o resto da fala fica dentro dele, fechado até a dona abrir.
+  const todas = texto.split('\n');
+  const abre = todas.findIndex((l) => /^\?\?\s+\S/.test(l.trim()));
+  if (abre >= 0) {
+    return (
+      <>
+        <Rico texto={todas.slice(0, abre).join('\n')} />
+        <details className="mais pergunta">
+          <summary>{todas[abre]!.trim().replace(/^\?\?\s+/, '')}</summary>
+          <Rico texto={todas.slice(abre + 1).join('\n')} />
+        </details>
+      </>
+    );
+  }
   // Parágrafos separados por linha em branco; linhas com "*", "-" ou "•" viram lista. Tudo vira texto, nada vira HTML.
   // Linhas que começam com "!! " formam um alerta dentro do chat: ícone e contorno, sem fundo preenchido (a primeira linha é o título).
   const blocos: { lista: boolean; alerta?: boolean; linhas: string[] }[] = [];

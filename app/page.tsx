@@ -178,8 +178,6 @@ export default function Pagina() {
 
   const conectar = () => agir('Conecto as minhas contas (simulado)', { tipo: 'conectar' }, 'retrato');
   const pagarDireto = (dividaId: string, nome: string) => agir(`Já paguei ${nome}`, { tipo: 'simular_pagamento_direto', dividaId });
-  const comoPagar = (dividaId: string, nome: string) => agir(`Como pago ${nome}?`, { tipo: 'como_pagar', dividaId });
-  const convite = (dividaId: string, nome: string, ligado: boolean) => agir(`${ligado ? 'Ligo' : 'Desligo'} o convite a ${nome}`, { tipo: 'convite', dividaId, ligado });
   const pedirObjetivo = (o: Objetivo) => agir(ROTULO_OBJETIVO[o], { tipo: 'objetivo', objetivo: o }, 'plano');
   const editarCaixa = (campo: 'entradas' | 'saidasEssenciais' | 'parcelasEmCurso', valorReais: number, nome: string) => agir(`Mudo "${nome}" para ${brl(Math.round(valorReais * 100))}`, { tipo: 'editar_caixa', campo, valorReais }, 'retrato');
   const credorResponde = (nomeCredor: string, dividaId: string, decisao: 'aceitar' | 'contrapropor' | 'recusar', entradaReais?: number, parcelas?: number) =>
@@ -210,10 +208,19 @@ export default function Pagina() {
     agir(decisao === 'aceitar' ? `Aceito a contraproposta de ${p.credor}` : `Recuso a contraproposta de ${p.credor}`, { tipo: 'contraproposta', dividaId: p.dividaId, decisao });
   const movimentos = estadoCaso?.movimentos ?? [];
 
-  // Enquanto a Meza trabalha, a tela acompanha: cada etapa nova fica à vista.
+  // Enquanto a Meza trabalha, a última etapa fica sempre à vista. Desce até o fim da página (onde o campo de escrever
+  // fica abaixo da conversa, e não por cima dela) e repete a cada vez que a conversa cresce: etapa nova, aviso de demora.
   useEffect(() => {
-    if (carregando) fim.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [carregando, passos.length]);
+    if (!carregando) return;
+    const chat = fim.current?.parentElement;
+    if (!chat) return;
+    const reduzido = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const descer = () => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: reduzido ? 'auto' : 'smooth' });
+    descer();
+    const observador = new ResizeObserver(descer);
+    observador.observe(chat);
+    return () => observador.disconnect();
+  }, [carregando]);
 
   useEffect(() => {
     if (!menu) return;
@@ -261,7 +268,7 @@ export default function Pagina() {
                 <div><Rico texto={m.texto} /></div>
                 {m.cartao === 'retrato' && ultimo('retrato') === i && estadoCaso && <CartaoRetrato e={estadoCaso} ajustar={() => abrirAjuste('dividas')} />}
                 {m.cartao === 'importacao' && ultimo('importacao') === i && <CartaoImportacao key={estadoCaso?.importacao?.origem ?? 'sem'} imp={estadoCaso?.importacao ?? null} completar={(k) => agir('Completar', { tipo: 'abrir_conta_manual', indice: k })} aoMudar={setLeitura} />}
-                {m.cartao === 'sugestoes' && ultimo('sugestoes') === i && plano && <CartoesSugestoes plano={plano} caso={caso} e={estadoCaso} ocupado={ocupado} aprovar={aprovarCenario} pedirObjetivo={pedirObjetivo} comoPagar={comoPagar} convite={convite} />}
+                {m.cartao === 'sugestoes' && ultimo('sugestoes') === i && plano && <CartoesSugestoes plano={plano} caso={caso} e={estadoCaso} ocupado={ocupado} aprovar={aprovarCenario} pedirObjetivo={pedirObjetivo} />}
                 {m.cartao === 'pagamento_direto' && ultimo('pagamento_direto') === i && <CartaoPagamentoDireto key={i} e={estadoCaso} foco={focoPagar} ocupado={ocupado} pagarDireto={pagarDireto} />}
                 {m.cartao === 'propostas' && ultimo('propostas') === i && (
                   <CartaoPropostas

@@ -282,15 +282,7 @@ function cancelaveis(estado: EstadoCaso): { dividaId: string; credor: string; ti
 }
 
 // Depois de mandar as propostas: no máximo 3 passos, que mudam conforme o momento (respostas ainda não vistas, contraproposta em aberto, tudo decidido).
-const temPagamentoDireto = (estado: EstadoCaso): boolean => estado.dividas.some((x) => !ehParceiro(x));
-const BOTAO_PAGAR_DIRETO: BotaoSugerido = { rotulo: 'Pagar fora da Serasa', acao: { tipo: 'como_pagar' } };
-// Quem a dona paga direto precisa de um caminho no chat: o botão entra antes de "O que está comprometido?", que cede o lugar (continua por texto).
-function comPagamentoDireto(estado: EstadoCaso, botoes: BotaoSugerido[]): BotaoSugerido[] {
-  if (!temPagamentoDireto(estado)) return botoes;
-  const resto = botoes.filter((b) => b.acao.tipo !== 'ver_comprometido');
-  return [...resto, BOTAO_PAGAR_DIRETO, ...botoes.filter((b) => b.acao.tipo === 'ver_comprometido')].slice(0, 3);
-}
-
+// Não há botão para pagar quem está fora da Serasa em passo nenhum (decisão do dono, 16/12 13:44); "como pago o gás?" continua valendo por texto.
 function botoesPosEnvio(estado: EstadoCaso): BotaoSugerido[] {
   const props = propostasAtivas(estado);
   if (props.length === 0) return [];
@@ -299,11 +291,11 @@ function botoesPosEnvio(estado: EstadoCaso): BotaoSugerido[] {
   const aceitas = props.some((p) => p.respondida && p.estado === 'aceita');
   const acordos: BotaoSugerido = { rotulo: 'Ver acordos', acao: { tipo: 'ver_acordos' } };
   const comprometido: BotaoSugerido = { rotulo: 'O que está comprometido?', acao: { tipo: 'ver_comprometido' } };
-  if (faltaVer) return comPagamentoDireto(estado, [{ rotulo: 'Ver se alguém respondeu', acao: { tipo: 'ver_respostas' } }, acordos, comprometido]);
-  if (contra) return comPagamentoDireto(estado, [acordos, comprometido]);
-  if (aceitas) return comPagamentoDireto(estado, [{ rotulo: 'Fechar os acordos e pagar', acao: { tipo: 'fechar_acordos' } }, acordos, comprometido]);
+  if (faltaVer) return [{ rotulo: 'Ver se alguém respondeu', acao: { tipo: 'ver_respostas' } }, acordos, comprometido];
+  if (contra) return [acordos, comprometido];
+  if (aceitas) return [{ rotulo: 'Fechar os acordos e pagar', acao: { tipo: 'fechar_acordos' } }, acordos, comprometido];
   // Ninguém aceitou e ninguém espera: não sobra proposta para cancelar, só voltar ao plano.
-  return comPagamentoDireto(estado, [{ rotulo: 'Voltar ao plano', acao: { tipo: 'voltar_ao_plano' } }, comprometido]);
+  return [{ rotulo: 'Voltar ao plano', acao: { tipo: 'voltar_ao_plano' } }, comprometido];
 }
 
 const listaE = (l: string[]): string => (l.length <= 1 ? l.join('') : `${l.slice(0, -1).join(', ')} e ${l[l.length - 1]}`);
@@ -796,7 +788,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       '',
       itens.length > 0 ? '**Para cancelar**\n• Marque no cartão abaixo. Eu aviso o credor (simulado) e o valor volta para o seu limite.' : '**Nada a cancelar agora.**',
     ].join('\n');
-    botoes = botoesPosEnvio(estado);
+    botoes = botoesPosEnvio(estado).filter((b) => b.acao.tipo !== 'ver_acordos'); // já estamos em "Ver acordos": o botão não se repete aqui
   } else if (acao.tipo === 'cancelar') {
     const neg = estado.negociacao;
     const pode = cancelaveis(estado);
@@ -1025,7 +1017,8 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       pelaSerasa.length > 0 && foraDela.length > 0 ? '' : '',
       foraDela.length > 0 ? `!! **Fora da Serasa** (${foraDela.length}, ${somar(foraDela)})\n!! ${nomes(foraDela)}.\n!! **${foraDela.length === 1 ? 'Não mando proposta a esse credor.' : 'Não mando proposta a esses credores.'}** Você paga direto, no seu tempo.` : '',
       '',
-      '**Por onde começamos?** O que você escolher pesa mais para decidir quem recebe primeiro:',
+      '?? Por onde começamos?',
+      'O que você escolher pesa mais para decidir quem recebe primeiro:',
       `• ${ROTULO_OBJETIVO.evitar_corte}: ${DETALHE_OBJETIVO.evitar_corte.toLowerCase()}`,
       `• ${ROTULO_OBJETIVO.menos_credores}: ${DETALHE_OBJETIVO.menos_credores.toLowerCase()}`,
       `• ${ROTULO_OBJETIVO.menor_custo}: ${DETALHE_OBJETIVO.menor_custo.toLowerCase()}`,
@@ -1134,9 +1127,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       '**Próximo passo**',
       '• Pague cada entrada no cartão abaixo. Nenhum dinheiro se move de verdade.',
       ...(algumaRede ? ['• Pela conta digital Serasa o boleto já vai com o favorecido conferido pelo CNPJ.'] : []),
-      ...(temPagamentoDireto(estado) ? ['• Quem está fora da Serasa você paga direto: toque em **Pagar fora da Serasa**.'] : []),
     ].join('\n');
-    if (temPagamentoDireto(estado)) botoes = [BOTAO_PAGAR_DIRETO];
   } else if (acao.tipo === 'pagamento') {
     const a = estado.acordos.find((x) => x.dividaId === acao.dividaId && (x.situacao === 'aguardando_pagamento' || x.vencidaPendente));
     if (!a) throw new AcaoRecusada('Não há pagamento aberto para este acordo.');

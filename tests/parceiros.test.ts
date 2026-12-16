@@ -370,13 +370,13 @@ describe('como pagar quem está fora da Serasa: boleto de exemplo, Pix e "Já pa
     await expect(rodar(e, { tipo: 'como_pagar', dividaId: 'nao-existe' })).rejects.toBeInstanceOf(AcaoRecusada);
   });
 
-  it('depois de mandar as propostas há um botão para pagar e "Já paguei" dá baixa pelo extrato', async () => {
+  it('depois de mandar as propostas não há botão para pagar fora da Serasa, e "Já paguei" (pela ação) dá baixa pelo extrato', async () => {
     const e = (await rodar(await levantamentoCompleto(), { tipo: 'fechar_levantamento' })).estado;
     const pl = (await rodar(e, { tipo: 'objetivo', objetivo: 'evitar_corte' })).estado;
     const env = await rodar(pl, { tipo: 'aprovar', cenario: 'prazo_primeiro' });
-    expect(env.botoes?.map((b) => b.rotulo)).toContain('Pagar fora da Serasa');
+    expect(env.botoes?.map((b) => b.rotulo)).not.toContain('Pagar fora da Serasa');
     expect(env.botoes!.length).toBeLessThanOrEqual(3);
-    const mostrar = await rodar(env.estado, env.botoes!.find((b) => b.rotulo === 'Pagar fora da Serasa')!.acao);
+    const mostrar = await rodar(env.estado, { tipo: 'como_pagar' });
     expect(mostrar.resposta).toContain('Como pagar');
     const gas = mostrar.estado.dividas.find((x) => x.credorNome === 'Gás Nova Chama')!;
     const pago = await rodar(mostrar.estado, { tipo: 'simular_pagamento_direto', dividaId: gas.id });

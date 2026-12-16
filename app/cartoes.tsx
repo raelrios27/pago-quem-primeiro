@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Acordo, CenarioVisivel, EstadoCaso, Movimento, PlanoVisivel, PropostaVisivel } from '../src/agent/estado';
 import { cenariosCoincidem } from '../src/agent/coincidem';
 import { ROTULO_OBJETIVO, type Objetivo } from '../src/core/objetivo';
-import { ROTULO_VIA, ehParceiro, podeVirarLead } from '../src/core/parceiros';
+import { ROTULO_VIA, ehParceiro } from '../src/core/parceiros';
 import { dadosParaPagarDireto, type DadosParaPagarDireto } from '../src/core/pagarDireto';
 import { montarBoletoPdf } from '../src/core/boletoPdf';
 import { DATA_DA_SIMULACAO, diasEntre, situacaoDoVencimento } from '../src/core/retrato';
@@ -87,7 +87,7 @@ function notasDeTaxa(plano: PlanoVisivel, dividas: EstadoCaso['dividas']): strin
 }
 
 export function CartoesSugestoes({
-  plano, caso, e, ocupado, aprovar, pedirObjetivo, comoPagar, convite,
+  plano, caso, e, ocupado, aprovar, pedirObjetivo,
 }: {
   plano: PlanoVisivel;
   caso: Caso;
@@ -95,8 +95,6 @@ export function CartoesSugestoes({
   ocupado: boolean;
   aprovar: (id: CenarioId, nome: string, ajustes?: AjusteEnvio[], unica?: boolean) => void;
   pedirObjetivo: (o: Objetivo) => void;
-  comoPagar: (dividaId: string, nome: string) => void;
-  convite: (dividaId: string, nome: string, ligado: boolean) => void;
 }) {
   // O que a dona escolheu por dívida (chave "cenário:dívida"). O que ela não mexe segue como o agente sugeriu.
   const [minhas, setMinhas] = useState<Record<string, OfertaDaDona>>({});
@@ -199,33 +197,6 @@ export function CartoesSugestoes({
                 );
               })}
             </ul>
-            {entramDe(c).some((o) => !viaDe(o.dividaId)) && (
-              <>
-                <h4 className="grupo">Você paga direto</h4>
-                <AlertaChat><p><strong>Fora da Serasa: não mando proposta.</strong></p><p>O valor fica reservado no seu caixa. Depois de pagar, você me avisa e eu confiro no seu extrato.</p></AlertaChat>
-                <ul className="paga">
-                  {entramDe(c).filter((o) => !viaDe(o.dividaId)).map((o) => {
-                    const div = e?.dividas.find((x) => x.id === o.dividaId);
-                    const prazo = div?.prazoDuro;
-                    return (
-                      <li key={o.dividaId}>
-                        <div className="sug-l1">
-                          <strong>{maiuscula(o.credor)}</strong>
-                          <button type="button" className="link" disabled={ocupado} onClick={() => comoPagar(o.dividaId, o.credor)}>Como pagar</button>
-                        </div>
-                        <div className="sug-valor">{brl(o.entrada)}, quando quiser.{prazo ? ` Atenção ao prazo: ${prazo.motivo}.` : ''}</div>
-                        {div && podeVirarLead(div) && (
-                          <label className="marca">
-                            <input type="checkbox" checked={!(e?.semConvite ?? []).includes(div.id)} disabled={ocupado} onChange={(ev) => convite(div.id, div.credorNome, ev.target.checked)} />
-                            <span>A Serasa pode convidar esta empresa a entrar, sem citar o seu nome.</span>
-                          </label>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </>
-            )}
             {esperamDe(c).length > 0 && <p className="nota">Fica para o mês seguinte: {esperamDe(c).map(maiuscula).join(', ')}.</p>}
             {entramDe(c).some((o) => viaDe(o.dividaId)) && !(editando ?? '').startsWith(`${c.id}:`) && (() => {
               const nParceiros = entramDe(c).filter((o) => viaDe(o.dividaId)).length;
@@ -237,6 +208,18 @@ export function CartoesSugestoes({
               </div>
               );
             })()}
+            {entramDe(c).some((o) => !viaDe(o.dividaId)) && (
+              <details className="mais">
+                <summary>Fora da Serasa: você paga direto ({entramDe(c).filter((o) => !viaDe(o.dividaId)).length})</summary>
+                <ul className="paga direto">
+                  {entramDe(c).filter((o) => !viaDe(o.dividaId)).map((o) => (
+                    <li key={o.dividaId}>
+                      <div className="sug-l1"><span>{maiuscula(o.credor)}</span><span>{brl(o.entrada)}</span></div>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
             <details className="mais">
               <summary>Ver os números</summary>
               <p>Juros do mês seguinte sobre o que fica em aberto: {brl(c.jurosDoMes)}.</p>

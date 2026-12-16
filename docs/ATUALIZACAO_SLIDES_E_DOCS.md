@@ -118,7 +118,7 @@ Acrescentar: modelo de taxa em fases e a hipótese do percentual; credor com por
 
 ## Ajustes de 15/12 às 21:25 (pagar fora da Serasa: boleto, Pix e "Já paguei")
 
-- Slide 4 (a solução) e roteiro da demo: depois de mandar as propostas, a dona toca em "Pagar fora da Serasa" e vê o boleto de exemplo (baixa um PDF) e o Pix (chave e copia e cola). Ela diz "Já paguei" e o agente confere o extrato e dá baixa, com os passos à vista (abrindo o extrato, vendo o Pix, dando baixa). Refazer prints só na versão final.
+- Slide 4 (a solução) e roteiro da demo: a dona pergunta no chat "como pago o gás?" (o botão "Pagar fora da Serasa" saiu de todos os passos em 16/12, 13:44) e vê o boleto de exemplo (baixa um PDF) e o Pix (chave e copia e cola). Ela diz "Já paguei" e o agente confere o extrato e dá baixa, com os passos à vista (abrindo o extrato, vendo o Pix, dando baixa). Refazer prints só na versão final.
 - Documento de produto e registro de IA: o boleto e o Pix são de exemplo, sem rede; o agente não paga nada. Em produção o boleto vem do credor (ou do DDA) e o Pix, do cadastro do credor; a baixa viria do Open Finance, como já está desenhado.
 - Visão de escala: a conferência por extrato é sinal, não prova (SPEC, seção 13). Dizer isso no slide 7 se houver pergunta.
 
@@ -141,4 +141,4 @@ Acrescentar: modelo de taxa em fases e a hipótese do percentual; credor com por
 
 - README: tabela por persona (Dona Maria R$ 308,00 contra R$ 176,00), regra de taxa sem informação, uso das duas APIs reais, tabela de erros, 585 testes.
 - Para atualizar nos slides e documentos (feito nesta data, ver `docs/DECISOES.md` 22:39): slide 5 (Banco Central compara a taxa do banco com a média; BrasilAPI preenche a conta lançada na mão), apêndice A1 (T3 da Dona Maria), documento de produto (seção 7), visão de escala e registro de IA (nova correção do dono: taxa de mercado não se aplica a fiado).
-- Fica de fora até o dono decidir: tirar o botão "Pagar fora da Serasa" da linha do pós-envio.
+- Decidido em 16/12, 13:44: o botão "Pagar fora da Serasa" saiu de todos os passos (ver `docs/DECISOES.md`).

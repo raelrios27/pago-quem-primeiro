@@ -7,7 +7,9 @@ import type { PedidoLLM } from '../src/agent/llm';
 import { resolverPedido } from '../src/agent/intencoes';
 import { SEM_MODELO } from '../src/agent/runtime';
 import { extratoDonaMaria } from '../src/fixtures/extrato';
-import { pedeReiniciar } from '../app/util';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { Rico, pedeReiniciar } from '../app/util';
 import { linhasDeAcordos, rotuloDeCancelar } from '../app/cartoes';
 
 const deps: Deps = { fetch: async () => { throw new Error('sem rede nos testes'); }, extrato: () => extratoDonaMaria };
@@ -36,6 +38,8 @@ describe('Ver acordos e cancelar: o credor é avisado, o limite volta e nada fic
   it('"Ver acordos" lista o que dá para cancelar e não revela resposta que ainda não foi vista', async () => {
     const e = await enviado();
     const r = await rodar(e, { tipo: 'ver_acordos' });
+    // dentro de "Ver acordos" o botão "Ver acordos" não se repete; os outros passos continuam
+    expect(r.botoes?.map((b) => b.rotulo)).toEqual(['Ver se alguém respondeu', 'O que está comprometido?']);
     expect(r.resposta).toContain('**Seus acordos e propostas**');
     expect(r.resposta).toContain('Marque no cartão abaixo');
     expect(r.resposta).not.toMatch(/[—–]/);
@@ -193,5 +197,15 @@ describe('Avançar o mês recomeça o processo; "limpar o chat" zera tudo', () =
     for (const t of ['limpar o nome da empresa', 'quero limpar o nome', 'quanto devo para a Enel?', 'e se eu reiniciar o contrato com o banco por um valor menor e mais parcelas', 'ok', '']) {
       expect(pedeReiniciar(t), t).toBe(false);
     }
+  });
+
+  it('"?? pergunta" vira um bloco recolhido: o resto da fala fica dentro e fechado, e o que vem antes segue à vista', () => {
+    const html = renderToStaticMarkup(createElement(Rico, { texto: 'Levantamento fechado\n\n?? Por onde começamos?\nO que você escolher pesa mais:\n• A\n• B' }));
+    expect(html).toContain('<details class="mais pergunta"><summary>Por onde começamos?</summary>');
+    expect(html).not.toMatch(/<details[^>]* open/);
+    const dentro = html.slice(html.indexOf('</summary>'));
+    expect(dentro).toContain('O que você escolher pesa mais:');
+    expect(html.slice(0, html.indexOf('<details'))).toContain('Levantamento fechado');
+    expect(html).not.toContain('??');
   });
 });

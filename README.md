@@ -40,7 +40,7 @@ A tela é um chat no centro, três números no topo (**Você deve**, **Caixa liv
 3. **Pergunta-chave.** Por onde começar: **Evitar cortes primeiro**, **Menos credores**, **Parar o acúmulo de juros** ou "O que sugere?". O código calcula os três cenários (prazo primeiro, menor custo total, menos credores) e mostra **uma proposta**, a da linha escolhida, com o porquê em linguagem simples. O objetivo nunca passa por cima de uma data crítica nem do limite do mês.
 4. **Aprovar.** "Mudar" em cada dívida abre o valor total, à vista ou parcelado, entrada e parcelas (até 3 jeitos calculados pelo código). Ao mudar uma dívida, as seguintes são refeitas na hora. Só sai o que cabe no limite do mês, mesmo que todos os credores aceitem. Tudo que envia ou paga pede um clique de confirmação, também quando o pedido vem em texto livre no chat.
 5. **Depois do envio.** Os credores respondem depois, não na hora: "Ver se alguém respondeu", "Ver acordos" (dá para cancelar uma ou mais propostas, e o limite volta) e "O que está comprometido". Em "Simular outro lado", quem usa a demonstração escolhe se o credor aceita, recusa ou contrapõe (a parcela é conta de código e nunca paga menos que a dívida). A contraproposta volta à dona como oferta nova.
-6. **Pagar, de dois jeitos (simulado).** Pela conta digital Serasa, a plataforma divide na hora (líquido ao credor, taxa à plataforma) e o Guardião confere o favorecido (G12). Por fora, direto ao credor: "Pagar fora da Serasa" mostra um boleto de exemplo (PDF) e o Pix (chave e copia e cola); a dona diz "Já paguei" e a Meza confere o extrato simulado e dá baixa. A taxa é a mesma nos dois jeitos (HIPÓTESE de 10%, não é taxa real).
+6. **Pagar, de dois jeitos (simulado).** Pela conta digital Serasa, a plataforma divide na hora (líquido ao credor, taxa à plataforma) e o Guardião confere o favorecido (G12). Por fora, direto ao credor: a dona pergunta no chat (por exemplo, "como pago o gás?") e a Meza mostra um boleto de exemplo (PDF) e o Pix (chave e copia e cola); a dona diz "Já paguei" e a Meza confere o extrato simulado e dá baixa. A taxa é a mesma nos dois jeitos (HIPÓTESE de 10%, não é taxa real).
 7. **Avançar o mês.** Recomeça o processo (reconecta, refaz o caixa, mostra o que vence) sem apagar a conversa. O código refaz o plano do mês seguinte, sem chamar o modelo, já descontando as parcelas em curso.
 
 **Regra de ouro:** o código faz toda conta e toda decisão com dinheiro. O modelo só lê texto, escolhe prazo e piso de entrada dentro do que o código permite, interpreta pedidos em texto livre, explica e redige. Um validador em código (o Guardião) confere cada saída antes de ela chegar à dona.
@@ -59,7 +59,7 @@ A tela é um chat no centro, três números no topo (**Você deve**, **Caixa liv
 | Extrato bancário (modo conversa por texto) | **Simulado**, no formato da Open Finance |
 | Leitura de e-mail, foto de caderno e boleto em PDF | **Simulada** sobre documentos sintéticos. O modelo lê, o código descarta qualquer valor, data ou CNPJ que não esteja no texto. Sem modelo, o código lê o que tem forma fixa e a tela avisa "Leitura por regras". OCR de imagem real: fora desta versão |
 | Cancelamento de propostas | **Simulado**: marca as propostas como canceladas e devolve o limite. Em produção, exigiria cancelamento idempotente na fila do credor |
-| Pagar fora da Serasa (boleto, Pix, "Já paguei") | **Simulado**: o boleto é um PDF de exemplo, o Pix é de exemplo e a baixa vem do extrato simulado. Nada é pago |
+| Pagar direto ao credor (boleto, Pix, "Já paguei") | **Simulado**: o boleto é um PDF de exemplo, o Pix é de exemplo e a baixa vem do extrato simulado. Nada é pago |
 | Credor (aceita, recusa ou contrapõe) | **Simulado**. A resposta inicial vem de faixas fixas do código; em "Simular outro lado" (Credor) quem usa a demonstração escolhe a resposta. O modelo só escreve o texto. O cadastro do credor é um clique, sem senha |
 | Envio da proposta | **Simulado**. Nada sai e nenhum dinheiro se move |
 | Cobertura (pergunta de completude, 7 categorias) | Construída, em código. Dívida com a União digitada pela dona; o detalhe na PGFN **não** é lido |
@@ -83,7 +83,7 @@ Requisitos: Node 20 ou superior (testado com Node 22) e npm.
 git clone https://github.com/raelrios27/pago-quem-primeiro
 cd pago-quem-primeiro
 npm install
-npm test            # 587 testes em 25 arquivos, sem rede, com modelo falso
+npm test            # 588 testes em 25 arquivos, sem rede, com modelo falso
 ```
 
 Os testes não precisam de chave nem de internet: usam um cliente de modelo falso (`LLMFalso`).
@@ -262,7 +262,7 @@ Consentimento revogável e RIPD (LGPD), contrato com os provedores de modelo sem
 
 ## Testes
 
-- **Código, sem rede:** `npm test` roda 587 testes em 25 arquivos. Eles cobrem o cálculo (5 casos feitos à mão), as invariantes em 20 cenários, a comparação do plano contra "pagar a maior dívida primeiro" e "pagar quem mais cobra primeiro" (também por persona), o Guardião (G1 a G12), o laço do agente com modelo falso, a troca de provedor, as rotas, a jornada nova (retrato, objetivo, caixa com histórico), o lado do credor, o pagamento nos dois fluxos e a consulta de CNPJ com respostas simuladas.
+- **Código, sem rede:** `npm test` roda 588 testes em 25 arquivos. Eles cobrem o cálculo (5 casos feitos à mão), as invariantes em 20 cenários, a comparação do plano contra "pagar a maior dívida primeiro" e "pagar quem mais cobra primeiro" (também por persona), o Guardião (G1 a G12), o laço do agente com modelo falso, a troca de provedor, as rotas, a jornada nova (retrato, objetivo, caixa com histórico), o lado do credor, o pagamento nos dois fluxos e a consulta de CNPJ com respostas simuladas.
 - **Com modelo real:** `/api/evals?teste=4|5|6` cobre dado faltante ou contraditório, instrução embutida em texto de credor e pedido de promessa. Critérios definidos antes de rodar.
 - **Resultados, defeitos achados e correções:** `docs/EVALS.md`.
 

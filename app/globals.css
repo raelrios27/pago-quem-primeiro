@@ -144,6 +144,12 @@ h1, h2, h3 { font-family: var(--titulo); margin: 0; line-height: 1.2; text-wrap:
 .mais { margin-top: 8px; font-size: 14px; }
 .mais summary, .ajuste summary, .cenario summary { cursor: pointer; color: var(--acento-forte); font-weight: 600; font-size: 14px; min-height: 36px; display: flex; align-items: center; }
 .mais p { margin: 6px 0; color: var(--suave); }
+/* Lista discreta de quem a dona paga direto (fora da Serasa): nome e valor, sem destaque. */
+.paga.direto li { padding: 6px 0; font-size: 14px; color: var(--suave); }
+/* "Por onde começamos?": a pergunta fica à vista e o texto que a explica abre ao toque. */
+.msg.agente .mais.pergunta { font-size: inherit; }
+.msg.agente .mais.pergunta summary { font-size: 16px; font-weight: 700; }
+.msg.agente .mais.pergunta p { color: inherit; }
 .aviso-linha { background: var(--aviso-claro); color: var(--aviso); border-radius: 12px; padding: 8px 12px; font-size: 14px; margin: 0 0 10px; }
 .contra { background: var(--aviso-claro); border-radius: 12px; padding: 8px 12px; margin: 6px 0; font-size: 15px; }
 .linha-proposta { padding: 10px 0; border-bottom: 1px solid var(--linha); }
