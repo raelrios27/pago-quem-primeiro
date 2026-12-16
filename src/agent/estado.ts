@@ -31,6 +31,18 @@ export const CenarioVisivelSchema = z.object({
   piorMes: centavos,
 });
 
+// Referência de mercado (Banco Central) para uma dívida de BANCO com taxa informada. Só informa: não muda ordem, valor nem prazo do plano.
+export const ReferenciaMercadoSchema = z.object({
+  dividaId: z.string(),
+  credor: z.string(),
+  rotulo: z.string(), // ex.: "Cheque especial, pessoa jurídica"
+  taxaDividaPct: z.number().min(0).max(100), // % ao mês, a que o dono informou
+  taxaMercadoPct: z.number().min(0).max(100), // % ao mês, média do Banco Central
+  referencia: z.string(), // MM/AAAA
+  origem: z.enum(['real', 'salva']),
+});
+export type ReferenciaMercado = z.infer<typeof ReferenciaMercadoSchema>;
+
 export const PlanoVisivelSchema = z.object({
   limite: centavos,
   caixaLivre: z.number().int(),
@@ -45,7 +57,8 @@ export const PlanoVisivelSchema = z.object({
   objetivoAtendido: z.boolean().nullable().default(null),
   // O que o código precisa para refazer o plano na tela quando a dona muda uma proposta (nada disso é segredo: são as preferências do Estrategista).
   base: z.array(z.object({ dividaId: z.string(), entradaPct: z.number().min(0).max(1), parcelas: z.number().int().min(0).max(24) })).max(40).default([]),
-  taxaMercado: z.number().min(0).max(1).default(0),
+  taxaMercado: z.number().min(0).max(1).default(0), // média do BCB usada só como estimativa de banco sem taxa informada
+  referenciasMercado: z.array(ReferenciaMercadoSchema).max(10).default([]),
 });
 
 export const PropostaVisivelSchema = z.object({

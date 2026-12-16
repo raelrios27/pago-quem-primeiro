@@ -9,10 +9,11 @@ import { custoDeEsperar } from '../core/interest';
 import { paraReais, type Cents } from '../core/money';
 import type { Cenario } from '../core/order';
 import { descreverOferta } from '../core/resumo';
+import { taxaEstimada, usaTaxaDeMercado } from '../core/taxaEstimada';
 import type { Divida } from '../core/types';
 import { montarPlano, type Plano } from '../core/wave';
 import { cenariosCoincidem } from './coincidem';
-import { PlanoVisivelSchema, type EstadoCaso, type PlanoVisivel } from './estado';
+import { PlanoVisivelSchema, type EstadoCaso, type PlanoVisivel, type ReferenciaMercado } from './estado';
 import { usarFerramenta, type CtxAgente } from './loop';
 import { rodarSubagente, type DefSubagente } from './subagente';
 
@@ -38,7 +39,7 @@ Regras:
 - Dívida com prazo duro ou crítica precisa caber no limite antes de qualquer outra.
 - A justificativa tem no máximo 3 frases, em português, SEM números: cite as dívidas pelo nome.
 - Nunca prometa desconto nem aceite do credor: são ofertas de exemplo, que o credor pode aceitar, recusar ou contrapor.
-- Use taxa_mercado para comparar a taxa de uma dívida com o mercado e calculo para conferir parcelas.
+- Use taxa_mercado só para comparar a taxa de um BANCO com o mercado (a média do Banco Central é de crédito bancário: nunca a aplique a fiado, serviço ou imposto) e calculo para conferir parcelas.
 - Dívida com a União (tipo uniao) já traz o prazo duro do edital. Use regras_editais só se precisar citar a regra: não invente data.
 - Se "objetivoDoDono" vier preenchido (evitar_corte, menor_custo ou menos_credores), escolha prazo e piso que sirvam a esse objetivo, sem violar prazo duro nem o limite. Se vier nulo ou "decidir_por_mim", escolha o que for melhor.`;
 
@@ -90,13 +91,30 @@ export async function planejar(ctx: CtxAgente, estado: EstadoCaso, opcoes: { usa
   const cx = caixaLivre(caixaDaOnda(estado.caixa, estado.acordos, estado.onda));
   const lim = limite(cx);
 
-  // Dívida sem taxa informada usa a taxa de mercado de capital de giro como estimativa (HIPÓTESE, sinalizada).
+  // Banco sem taxa informada usa a média de mercado de capital de giro (Banco Central) como estimativa (HIPÓTESE, sinalizada).
+  // Só vale para crédito bancário. Fiado, serviço, imposto e fornecedor sem taxa não ganham juros inventados: ficam fora da conta.
+  const leituras = new Map<'capital_de_giro' | 'cheque_especial', { taxaMesPct: number; referencia: string; rotulo: string; origem: 'real' | 'salva' }>();
+  const lerSerie = async (serie: 'capital_de_giro' | 'cheque_especial') => {
+    const antes = leituras.get(serie);
+    if (antes) return antes;
+    const t = await usarFerramenta(ctx, 'estrategista', 'taxa_mercado', { serie });
+    const x = t.dados as { taxaMesPct: number; referencia: string; rotulo: string };
+    const l = { taxaMesPct: Number(x.taxaMesPct), referencia: String(x.referencia), rotulo: String(x.rotulo), origem: t.origem === 'real' ? ('real' as const) : ('salva' as const) };
+    leituras.set(serie, l);
+    return l;
+  };
   let taxaMercado = 0;
-  if (estado.dividas.some((d) => d.taxaMes === null)) {
-    const t = await usarFerramenta(ctx, 'estrategista', 'taxa_mercado', { serie: 'capital_de_giro' });
-    taxaMercado = Number((t.dados as { taxaMesPct: number }).taxaMesPct) / 100;
+  if (estado.dividas.some(usaTaxaDeMercado)) taxaMercado = (await lerSerie('capital_de_giro')).taxaMesPct / 100;
+  // Referência: a taxa que o BANCO cobra (a que o dono informou) contra a média do Banco Central. Só informa, não muda o plano.
+  const referenciasMercado: ReferenciaMercado[] = [];
+  if (usarModelo) {
+    for (const d of estado.dividas) {
+      if (d.tipoCredor !== 'banco' || d.taxaMes === null || referenciasMercado.length >= 10) continue;
+      const l = await lerSerie(/cheque\s+especial/i.test(d.descricao) ? 'cheque_especial' : 'capital_de_giro');
+      referenciasMercado.push({ dividaId: d.id, credor: d.credorNome, rotulo: l.rotulo, taxaDividaPct: Math.round(d.taxaMes * 10000) / 100, taxaMercadoPct: l.taxaMesPct, referencia: l.referencia, origem: l.origem });
+    }
   }
-  const taxaDe = (d: Divida) => d.taxaMes ?? taxaMercado;
+  const taxaDe = (d: Divida) => taxaEstimada(d, taxaMercado);
 
   const entrada = JSON.stringify({
     limiteReais: paraReais(lim),
@@ -183,7 +201,7 @@ export async function planejar(ctx: CtxAgente, estado: EstadoCaso, opcoes: { usa
     ctx.trilha.emitir({ tipo: 'tool_result', agente: 'estrategista', ferramenta: 'desempate_parceiro', resultado: { subiu: quemSubiu.map((x) => x.subiu), desceu: quemSubiu.map((x) => x.desceu) }, origem: 'codigo', ms: 0 });
     motivos[recomendado] = `${motivos[recomendado] ?? ''} ${fraseDoDesempate(quemSubiu)}`.trim();
   }
-  const visivel = PlanoVisivelSchema.parse({ limite: lim, caixaLivre: cx, recomendado, cenarios, justificativa, preferencias, sugestoes: sel.sugestoes, motivos, objetivo: estado.objetivo, objetivoAtendido: sel.atendido, base: [...base].map(([dividaId, b]) => ({ dividaId, entradaPct: b.entradaPct, parcelas: b.parcelas })), taxaMercado });
+  const visivel = PlanoVisivelSchema.parse({ limite: lim, caixaLivre: cx, recomendado, cenarios, justificativa, preferencias, sugestoes: sel.sugestoes, motivos, objetivo: estado.objetivo, objetivoAtendido: sel.atendido, base: [...base].map(([dividaId, b]) => ({ dividaId, entradaPct: b.entradaPct, parcelas: b.parcelas })), taxaMercado, referenciasMercado });
   return { visivel, centrais, limite: lim };
 }
 

@@ -273,7 +273,7 @@ export function FolhaAnexar({ feitas, ocupado, escolher }: { feitas: OrigemImpor
 
 export interface DadosDaConta {
   indice?: number;
-  credorNome: string;
+  credorNome: string | null; // vazio quando vale o CNPJ: o nome vem da Receita (BrasilAPI)
   descricao: string;
   valorReais: number;
   vencimento: string | null;
@@ -284,6 +284,7 @@ export interface DadosDaConta {
 
 // Formulário curto de conta. Só o que o agente precisa para planejar: quem, quanto falta, quando vence e juros.
 // CNPJ é opcional: sem ele (fiado, vizinho) a dívida fica fora da Serasa, sem proposta.
+// Com CNPJ, o agente consulta a Receita (BrasilAPI) e preenche o nome do credor, a situação e o tipo. Com CNPJ válido, o nome pode ficar em branco.
 export function FormularioConta({ pre, indice, ocupado, enviar }: { pre: ContaIncompleta | null; indice?: number; ocupado: boolean; enviar: (d: DadosDaConta) => void }) {
   const [nome, setNome] = useState(pre?.credorNome ?? '');
   const [descricao, setDescricao] = useState(pre?.descricao ?? '');
@@ -297,7 +298,7 @@ export function FormularioConta({ pre, indice, ocupado, enviar }: { pre: ContaIn
   const v = valor.trim() ? numeroBR(valor) : NaN;
   const t = taxa.trim() ? numeroBR(taxa) : null;
   const erros = {
-    nome: !nome.trim() ? 'Diga quem você deve.' : '',
+    nome: !nome.trim() && !(cnpj.trim() && cnpjValido(cnpj)) ? 'Diga quem você deve ou informe o CNPJ.' : '',
     valor: !(v > 0) ? 'Diga quanto falta pagar, por exemplo 320,00.' : '',
     taxa: t !== null && !(t >= 0 && t <= 100) ? 'Use um número entre 0 e 100.' : '',
     cnpj: cnpj.trim() && !cnpjValido(cnpj) ? 'Esse CNPJ não parece válido. Confira os 14 números ou deixe em branco.' : '',
@@ -312,13 +313,19 @@ export function FormularioConta({ pre, indice, ocupado, enviar }: { pre: ContaIn
         ev.preventDefault();
         setTentou(true);
         if (!ok) return;
-        enviar({ indice, credorNome: nome.trim(), descricao: descricao.trim(), valorReais: v, vencimento: venc || null, taxaMesPct: t, credorDoc: cnpj.trim() || null, recorrente });
+        enviar({ indice, credorNome: nome.trim() || null, descricao: descricao.trim(), valorReais: v, vencimento: venc || null, taxaMesPct: t, credorDoc: cnpj.trim() || null, recorrente });
       }}
       noValidate
     >
       {pre && <p className="lead">{pre.ultimoValorReais !== null ? 'Esta conta se repete. Confira o valor deste mês.' : 'Eu já deixei preenchido o que consegui ler. Falta só o que está em branco.'}</p>}
       <label>
-        <span>Quem você deve *</span>
+        <span>CNPJ do credor</span>
+        <input value={cnpj} onChange={(e) => setCnpj(e.target.value)} inputMode="numeric" placeholder="Se tiver. Pode deixar em branco" autoComplete="off" aria-invalid={tentou && !!erros.cnpj} />
+        <small className="nota">Com o CNPJ eu confiro o credor na Receita (BrasilAPI) e preencho o nome. Sem ele (fiado, vizinho), eu só acompanho a dívida: você paga direto e eu não mando proposta.</small>
+        {mostrar('cnpj')}
+      </label>
+      <label>
+        <span>Quem você deve {cnpj.trim() && cnpjValido(cnpj) ? '(opcional com CNPJ)' : '*'}</span>
         <input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} autoComplete="off" aria-invalid={tentou && !!erros.nome} />
         {mostrar('nome')}
       </label>
@@ -342,12 +349,6 @@ export function FormularioConta({ pre, indice, ocupado, enviar }: { pre: ContaIn
           {mostrar('taxa')}
         </label>
       </div>
-      <label>
-        <span>CNPJ do credor</span>
-        <input value={cnpj} onChange={(e) => setCnpj(e.target.value)} inputMode="numeric" placeholder="Se tiver. Pode deixar em branco" autoComplete="off" aria-invalid={tentou && !!erros.cnpj} />
-        <small className="nota">O CNPJ é opcional. Sem ele (fiado, vizinho), eu só acompanho a dívida: você paga direto e eu não mando proposta.</small>
-        {mostrar('cnpj')}
-      </label>
       <label className="marca">
         <input type="checkbox" checked={recorrente} onChange={(e) => setRecorrente(e.target.checked)} />
         <span>

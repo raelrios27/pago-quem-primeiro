@@ -71,6 +71,13 @@ h1, h2, h3 { font-family: var(--titulo); margin: 0; line-height: 1.2; text-wrap:
 .msg.dono { align-self: flex-end; max-width: 82%; background: var(--tinta); color: #fff; border-radius: 18px 18px 6px 18px; padding: 9px 14px; font-size: 15px; }
 .msg.erro { background: var(--alerta-claro); color: var(--alerta); border-radius: 14px; padding: 10px 14px; }
 .msg.seguro { border-left: 3px solid var(--aviso); padding-left: 12px; }
+/* Alerta dentro do chat (ex.: credores fora da Serasa, sem proposta): ícone e contorno, sem fundo preenchido. */
+.alerta-chat { display: flex; gap: 10px; align-items: flex-start; border: 2px solid var(--aviso); border-radius: 12px; padding: 10px 12px; margin: 10px 0; background: transparent; }
+.alerta-chat .alerta-icone { flex: none; width: 22px; height: 22px; margin-top: 1px; color: var(--aviso); }
+.alerta-chat p { margin: 0 0 4px; }
+.alerta-chat p:last-child { margin-bottom: 0; }
+.alerta-chat > div { min-width: 0; flex: 1; }
+.alerta-chat .grupo { margin-top: 0; }
 .fala-agente { display: flex; flex-direction: column; gap: 12px; }
 .opcoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .opcao { border: 1.5px solid var(--acento); background: var(--papel); color: var(--acento-forte); border-radius: 999px; padding: 8px 16px; min-height: 42px; font-weight: 600; font-size: 15px; }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { executarAcao } from '../src/agent/acoes';
 import type { Deps } from '../src/agent/ferramentas';
-import { consultarCnpjBrasilApi } from '../src/agent/receita';
+import { consultarCnpjBrasilApi, nomeDoCredorPelaRazaoSocial, tipoCredorPelaAtividade } from '../src/agent/receita';
 import { SEM_MODELO } from '../src/agent/runtime';
 import { cnpjSinteticoDe } from '../src/core/cnpj';
 import { extratoDonaMaria } from '../src/fixtures/extrato';
@@ -16,6 +16,7 @@ const EMPRESA = {
   razao_social: 'EMPRESA DE EXEMPLO S.A.',
   nome_fantasia: 'EXEMPLO',
   descricao_situacao_cadastral: 'ATIVA',
+  cnae_fiscal: 4711302,
   cnae_fiscal_descricao: 'Atividades de exemplo',
   municipio: 'BRASILIA',
   uf: 'DF',
@@ -30,7 +31,7 @@ describe('consulta de CNPJ na BrasilAPI', () => {
     let url = '';
     const r = await consultarCnpjBrasilApi('00.000.000/0001-91', dep((async (u: unknown) => ((url = String(u)), resposta(EMPRESA)())) as unknown as typeof fetch));
     expect(url).toBe(`https://brasilapi.com.br/api/cnpj/v1/${CNPJ}`);
-    expect(r).toEqual({ ok: true, cnpj: '00.000.000/0001-91', razaoSocial: 'EMPRESA DE EXEMPLO S.A.', nomeOmitido: false, situacao: 'ATIVA', atividade: 'Atividades de exemplo', local: 'BRASILIA/DF', fonte: 'BrasilAPI (dados públicos da Receita Federal)' });
+    expect(r).toEqual({ ok: true, cnpj: '00.000.000/0001-91', razaoSocial: 'EMPRESA DE EXEMPLO S.A.', nomeOmitido: false, situacao: 'ATIVA', atividade: 'Atividades de exemplo', cnae: '4711302', local: 'BRASILIA/DF', fonte: 'BrasilAPI (dados públicos da Receita Federal)' });
     expect(JSON.stringify(r)).not.toContain('NOME DE PESSOA');
   });
 
@@ -85,5 +86,75 @@ describe('ação consultar_cnpj', () => {
     const r = await rodar({ tipo: 'consultar_cnpj', cnpj: CNPJ }, (async () => { throw new TypeError('x'); }) as unknown as typeof fetch);
     expect(r.resposta).toContain('cadastro simulado continua valendo');
     expect(r.eventos.some((x) => x.tipo === 'tool_result' && x.ferramenta === 'consultar_cnpj' && x.origem === 'simulada')).toBe(true);
+  });
+});
+
+
+describe('conta lançada na mão com CNPJ: a BrasilAPI preenche a dívida', () => {
+  const rodar = (acao: unknown, f: typeof fetch, estado: unknown = {}) => executarAcao({ estado, acao }, { llm: SEM_MODELO, deps: { fetch: f, extrato: () => extratoDonaMaria } });
+  const BANCO = { ...EMPRESA, razao_social: 'BANCO EXEMPLO DE CREDITO S.A.', cnae_fiscal: 6422100, cnae_fiscal_descricao: 'Bancos múltiplos, com carteira comercial' };
+  const nuncaChama = (async () => { throw new Error('não devia chamar a BrasilAPI'); }) as unknown as typeof fetch;
+
+  it('sem nome: o nome vem da razão social, o tipo vem da atividade e a Trilha marca a API como real', async () => {
+    const r = await rodar({ tipo: 'adicionar_conta', valorReais: 800, credorDoc: '00.000.000/0001-91' }, resposta(EMPRESA) as unknown as typeof fetch);
+    const d = r.estado.dividas[0]!;
+    expect(d.credorNome).toBe('Empresa de Exemplo S.A.');
+    expect(d.credorDoc).toBe('00.000.000/0001-91');
+    expect(d.tipoCredor).toBe('fornecedor');
+    expect(d.origemDetalhe).toContain('Receita (BrasilAPI): ATIVA');
+    expect(r.resposta).toContain('Conferi o CNPJ 00.000.000/0001-91 na Receita (BrasilAPI) e peguei o nome de lá');
+    expect(r.resposta).not.toMatch(/[—–]/);
+    expect(r.eventos.some((x) => x.tipo === 'tool_result' && x.ferramenta === 'consultar_cnpj' && x.origem === 'real')).toBe(true);
+    expect(JSON.stringify(r)).not.toContain('NOME DE PESSOA');
+  });
+
+  it('atividade financeira vira banco, e sem taxa o texto explica que a média do BCB é só estimativa', async () => {
+    const r = await rodar({ tipo: 'adicionar_conta', credorNome: 'Meu banco', valorReais: 4000, credorDoc: CNPJ }, resposta(BANCO) as unknown as typeof fetch);
+    expect(r.estado.dividas[0]!.tipoCredor).toBe('banco');
+    expect(r.estado.dividas[0]!.credorNome).toBe('Meu banco');
+    expect(r.resposta).toContain('tratei como banco');
+    const comTaxa = await rodar({ tipo: 'adicionar_conta', credorNome: 'Meu banco', valorReais: 4000, credorDoc: CNPJ, taxaMesPct: 14 }, resposta(BANCO) as unknown as typeof fetch);
+    expect(comTaxa.resposta).not.toContain('média de mercado');
+  });
+
+  it('situação que não é ativa gera aviso antes de pagar', async () => {
+    const r = await rodar({ tipo: 'adicionar_conta', credorNome: 'Fornecedor X', valorReais: 500, credorDoc: CNPJ }, resposta({ ...EMPRESA, descricao_situacao_cadastral: 'BAIXADA' }) as unknown as typeof fetch);
+    expect(r.resposta).toContain('situação cadastral não é ativa');
+    expect(r.estado.dividas).toHaveLength(1);
+  });
+
+  it('CNPJ que a Receita não conhece: a conta entra, com aviso e marcada como não conferida', async () => {
+    const r = await rodar({ tipo: 'adicionar_conta', credorNome: 'Credor de exemplo', valorReais: 300, credorDoc: CNPJ }, resposta({ message: 'x' }, 404) as unknown as typeof fetch);
+    expect(r.estado.dividas).toHaveLength(1);
+    expect(r.estado.dividas[0]!.origemDetalhe).toContain('CNPJ não conferido na Receita');
+    expect(r.resposta).toContain('A Receita não achou esse CNPJ');
+    expect(r.eventos.some((x) => x.tipo === 'tool_result' && x.ferramenta === 'consultar_cnpj' && x.origem === 'simulada')).toBe(true);
+  });
+
+  it('BrasilAPI fora do ar: com nome digitado a conta entra sem conferência; sem nome é recusada', async () => {
+    const fora = (async () => { throw new TypeError('x'); }) as unknown as typeof fetch;
+    const ok = await rodar({ tipo: 'adicionar_conta', credorNome: 'Credor', valorReais: 300, credorDoc: CNPJ }, fora);
+    expect(ok.estado.dividas).toHaveLength(1);
+    expect(ok.resposta).toContain('sem conferência');
+    await expect(rodar({ tipo: 'adicionar_conta', valorReais: 300, credorDoc: CNPJ }, fora)).rejects.toThrow(/Digite o nome/);
+  });
+
+  it('empresa individual: o nome da Receita é omitido por privacidade e a conta pede o nome', async () => {
+    await expect(rodar({ tipo: 'adicionar_conta', valorReais: 300, credorDoc: CNPJ }, resposta({ ...EMPRESA, opcao_pelo_mei: true, razao_social: 'FULANO 123' }) as unknown as typeof fetch)).rejects.toThrow(/empresa individual/);
+  });
+
+  it('sem CNPJ (fiado) não chama a BrasilAPI; sem nome e sem CNPJ é recusada', async () => {
+    const r = await rodar({ tipo: 'adicionar_conta', credorNome: 'Sr. João', valorReais: 800 }, nuncaChama);
+    expect(r.estado.dividas[0]!.tipoCredor).toBe('informal');
+    await expect(rodar({ tipo: 'adicionar_conta', valorReais: 800 }, nuncaChama)).rejects.toThrow(/CNPJ/);
+  });
+
+  it('auxiliares: tipo pela atividade e nome em caixa normal', () => {
+    expect(tipoCredorPelaAtividade('6422100')).toBe('banco');
+    expect(tipoCredorPelaAtividade('3514000')).toBe('energia');
+    expect(tipoCredorPelaAtividade('3600601')).toBe('agua');
+    expect(tipoCredorPelaAtividade('4711302')).toBeNull();
+    expect(tipoCredorPelaAtividade(null)).toBeNull();
+    expect(nomeDoCredorPelaRazaoSocial('PADARIA DO ZE E FILHOS LTDA')).toBe('Padaria do Ze e Filhos Ltda');
   });
 });

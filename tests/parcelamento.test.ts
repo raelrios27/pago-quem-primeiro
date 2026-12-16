@@ -3,6 +3,7 @@ import { type BaseOferta } from '../src/core/cenarios';
 import { reais } from '../src/core/money';
 import { contextoDaDivida, entradaSugerida, opcaoDeParcelas, recomendarParcelas, refazerCenario, type Cadeia } from '../src/core/parcelamento';
 import type { Divida, Oferta } from '../src/core/types';
+import { semTaxaEstimada, taxaEstimada, usaTaxaDeMercado } from '../src/core/taxaEstimada';
 import { divida } from '../src/fixtures/personas';
 
 const d = (id: string, credorNome: string, extra: Partial<Divida> = {}): Divida => divida({ id, credorNome, tipoCredor: 'fornecedor', principal: reais(100), ...extra });
@@ -109,5 +110,18 @@ describe('recomendação de parcelas: critérios fixos', () => {
     // menor custo: Banco (14%) vem primeiro, então nada antes e a Enel (prazo duro) fica reservada
     expect(c.antes).toEqual([]);
     expect(c.reservaDasProximas.map((o) => o.dividaId)).toEqual(['enel']);
+  });
+});
+
+describe('taxa estimada: a média do BCB só vale para banco sem taxa', () => {
+  const base = { taxaMes: null as number | null };
+  it('banco sem taxa usa a média; fiado, serviço, fornecedor e União sem taxa contam zero; taxa informada sempre vale', () => {
+    expect(taxaEstimada({ ...base, tipoCredor: 'banco' }, 0.0184)).toBe(0.0184);
+    for (const t of ['informal', 'energia', 'agua', 'fornecedor', 'uniao', 'loja_limpa_nome', 'outro'] as const) expect(taxaEstimada({ ...base, tipoCredor: t }, 0.0184)).toBe(0);
+    expect(taxaEstimada({ taxaMes: 0.14, tipoCredor: 'banco' }, 0.0184)).toBe(0.14);
+    expect(taxaEstimada({ taxaMes: 0.03, tipoCredor: 'informal' }, 0.0184)).toBe(0.03);
+    expect(usaTaxaDeMercado({ ...base, tipoCredor: 'informal' })).toBe(false);
+    expect(semTaxaEstimada({ ...base, tipoCredor: 'informal' })).toBe(true);
+    expect(semTaxaEstimada({ taxaMes: 0.02, tipoCredor: 'informal' })).toBe(false);
   });
 });

@@ -380,6 +380,15 @@ describe('Maestro', () => {
     expect(origens.taxa_mercado).toBe('salva'); // sem rede nos testes, o plano B é usado e avisado
   });
 
+  it('BCB só como referência: o banco com taxa informada é comparado com a média e o fiado não ganha taxa de mercado', async () => {
+    const r = await executarTurno({ estado: {}, mensagem: TEXTO_DONA }, { llm: new LLMFalso(roteiroCompleto(() => RESPOSTA_BOA)), deps: deps() });
+    const ref = r.plano!.referenciasMercado;
+    expect(ref).toHaveLength(1);
+    expect(ref[0]).toMatchObject({ credor: 'Banco', taxaDividaPct: 14, origem: 'salva' });
+    expect(r.plano!.taxaMercado).toBe(0); // nenhum banco sem taxa: a média não entrou na conta de ninguém
+    expect(r.estado.dividas.find((x) => x.tipoCredor === 'informal')?.taxaMes ?? null).toBeNull();
+  });
+
   it('G4: promessa do modelo é barrada, o modelo reescreve, e a resposta limpa passa', async () => {
     const llm = new LLMFalso(roteiroCompleto((_p, t) => (t === 0 ? 'Garanto que o banco vai aceitar a oferta.' : RESPOSTA_BOA)));
     const r = await executarTurno({ estado: {}, mensagem: TEXTO_DONA }, { llm, deps: deps() });

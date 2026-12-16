@@ -11,12 +11,13 @@ import { DATA_DA_SIMULACAO, diasEntre, situacaoDoVencimento } from '../src/core/
 import { totalDaProposta, type OfertaDaDona } from '../src/core/proposta';
 import { contextoDaDivida, refazerCenario, type Cadeia } from '../src/core/parcelamento';
 import { descreverOferta } from '../src/core/resumo';
+import { semTaxaEstimada, usaTaxaDeMercado } from '../src/core/taxaEstimada';
 import type { Oferta } from '../src/core/types';
 import { ROTULO_ESTADO, type AjusteEnvio, type OpcoesPagamento } from './paineis';
 import { OrigemMini } from './origem';
 import { EditorDaProposta, comoOferta, textoDaOferta } from './proposta';
 import { valoresDosNumeros } from './ui';
-import { NOME_CENARIO, OBJETIVOS, brl, maiuscula, type Caso, type CenarioId } from './util';
+import { AlertaChat, NOME_CENARIO, OBJETIVOS, brl, maiuscula, type Caso, type CenarioId } from './util';
 
 // Cartões que aparecem dentro do chat, no momento certo. Cada um mostra o essencial; o resto fica recolhido.
 
@@ -54,14 +55,33 @@ export function CartaoRetrato({ e, ajustar }: { e: EstadoCaso; ajustar: () => vo
               {pela.map(linha)}
             </>
           )}
-          <h4 className="grupo">{ROTULO_VIA.fora}</h4>
-          <p className="nota">Você paga direto, sem proposta.</p>
-          {fora.map(linha)}
+          <AlertaChat>
+            <h4 className="grupo">{ROTULO_VIA.fora}</h4>
+            <p className="nota"><strong>{fora.length === 1 ? 'Não mando proposta a esse credor.' : 'Não mando proposta a esses credores.'}</strong> Você paga direto.</p>
+            {fora.map(linha)}
+          </AlertaChat>
         </>
       )}
       <button type="button" className="link" onClick={ajustar}>Falta alguma dívida ou receita?</button>
     </section>
   );
+}
+
+// Notas sobre taxa, em frases. O Banco Central só entra como referência de crédito bancário; o resto sem taxa fica fora da conta.
+const pct = (n: number) => `${n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
+function notasDeTaxa(plano: PlanoVisivel, dividas: EstadoCaso['dividas']): string[] {
+  const notas: string[] = [];
+  for (const r of plano.referenciasMercado) {
+    const acima = r.taxaDividaPct > r.taxaMercadoPct * 1.1;
+    notas.push(
+      `${maiuscula(r.credor)}: você paga ${pct(r.taxaDividaPct)} ao mês. A média de mercado do Banco Central (${r.rotulo.toLowerCase()}, ${r.referencia}) é ${pct(r.taxaMercadoPct)}. ${acima ? 'Está acima da média: vale pedir redução ou portabilidade.' : 'Está dentro da média.'}${r.origem === 'salva' ? ' (Valor salvo: o Banco Central não respondeu agora.)' : ''}`,
+    );
+  }
+  const estimadas = dividas.filter(usaTaxaDeMercado).map((d) => maiuscula(d.credorNome));
+  if (estimadas.length > 0) notas.push(`${estimadas.join(', ')}: sem taxa informada. Contei a média de mercado do Banco Central (${pct(plano.taxaMercado * 100)} ao mês) como estimativa.`);
+  const fora = dividas.filter(semTaxaEstimada).map((d) => maiuscula(d.credorNome));
+  if (fora.length > 0) notas.push(`${fora.join(', ')}: sem taxa informada. Não estimei juros para ${fora.length === 1 ? 'essa dívida' : 'essas dívidas'}, então eles não entram na conta acima.`);
+  return notas;
 }
 
 export function CartoesSugestoes({
@@ -180,7 +200,7 @@ export function CartoesSugestoes({
             {entramDe(c).some((o) => !viaDe(o.dividaId)) && (
               <>
                 <h4 className="grupo">Você paga direto</h4>
-                <p className="nota">Credores fora da Serasa: não mando proposta. O valor fica reservado no seu caixa. Depois de pagar, você me avisa e eu confiro no seu extrato.</p>
+                <AlertaChat><p><strong>Fora da Serasa: não mando proposta.</strong></p><p>O valor fica reservado no seu caixa. Depois de pagar, você me avisa e eu confiro no seu extrato.</p></AlertaChat>
                 <ul className="paga">
                   {entramDe(c).filter((o) => !viaDe(o.dividaId)).map((o) => {
                     const div = e?.dividas.find((x) => x.id === o.dividaId);
@@ -221,6 +241,7 @@ export function CartoesSugestoes({
               {c.esperam.length > 0 && <p>Esperar custa {brl(c.custoEsperarMes)} por mês.</p>}
               {c.faltam > 0 && <p>Faltam {brl(c.faltam)} para caber no limite.</p>}
               <p>{plano.justificativa}</p>
+              {rec && e && notasDeTaxa(plano, e.dividas).map((n) => <p key={n}>{n}</p>)}
             </details>
           </article>
         );

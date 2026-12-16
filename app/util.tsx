@@ -46,28 +46,47 @@ export function Linha({ texto }: { texto: string }) {
     </>
   );
 }
+// Alerta dentro do chat: ícone e contorno destacado, sem fundo preenchido.
+export function AlertaChat({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="alerta-chat" role="note">
+      <svg className="alerta-icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M12 4 3 19.5h18L12 4Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+        <path d="M12 10v4.2M12 17h.01" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+      <div>{children}</div>
+    </div>
+  );
+}
 export function Rico({ texto }: { texto: string }) {
   // Parágrafos separados por linha em branco; linhas com "*", "-" ou "•" viram lista. Tudo vira texto, nada vira HTML.
-  const blocos: { lista: boolean; linhas: string[] }[] = [];
+  // Linhas que começam com "!! " formam um alerta dentro do chat: ícone e contorno, sem fundo preenchido (a primeira linha é o título).
+  const blocos: { lista: boolean; alerta?: boolean; linhas: string[] }[] = [];
   for (const bruta of texto.split('\n')) {
     const l = bruta.trim();
     if (!l) { blocos.push({ lista: false, linhas: [] }); continue; }
     const t = l.match(/^#{1,6}\s+(.*)$/);
     const li = l.match(/^[*•-]\s+(.*)$/);
+    const al = l.match(/^!!\s+(.*)$/);
     const ultimo = blocos[blocos.length - 1];
-    if (li) {
+    if (al) {
+      if (ultimo && ultimo.alerta) ultimo.linhas.push(al[1]);
+      else blocos.push({ lista: false, alerta: true, linhas: [al[1]] });
+    } else if (li) {
       if (ultimo && ultimo.lista) ultimo.linhas.push(li[1]);
       else blocos.push({ lista: true, linhas: [li[1]] });
-    } else if (ultimo && !ultimo.lista && ultimo.linhas.length > 0) {
+    } else if (ultimo && !ultimo.lista && !ultimo.alerta && ultimo.linhas.length > 0) {
       ultimo.linhas.push(t ? `**${t[1]}**` : l);
-    } else if (ultimo && !ultimo.lista && ultimo.linhas.length === 0) {
+    } else if (ultimo && !ultimo.lista && !ultimo.alerta && ultimo.linhas.length === 0) {
       ultimo.linhas.push(t ? `**${t[1]}**` : l);
     } else blocos.push({ lista: false, linhas: [t ? `**${t[1]}**` : l] });
   }
   return (
     <>
       {blocos.filter((b) => b.linhas.length > 0).map((b, i) =>
-        b.lista ? (
+        b.alerta ? (
+          <AlertaChat key={i}>{b.linhas.map((l, k) => <p key={k}><Linha texto={l} /></p>)}</AlertaChat>
+        ) : b.lista ? (
           <ul key={i}>{b.linhas.map((l, k) => <li key={k}><Linha texto={l} /></li>)}</ul>
         ) : (
           <p key={i}>{b.linhas.map((l, k) => <span key={k}>{k > 0 && <br />}<Linha texto={l} /></span>)}</p>

@@ -23,11 +23,11 @@ Os 20 cenários de teste são as 3 personas mais 17 variações geradas por seme
 
 | Persona | Limite do mês | Plano | Maior dívida primeiro | Quem mais cobra primeiro |
 |---|---|---|---|---|
-| Dona Maria | R$ 3.000 | R$ 322,72 | R$ 190,72 (perde o corte de luz) | R$ 190,72 (perde o corte de luz) |
+| Dona Maria | R$ 3.000 | R$ 308,00 | R$ 176,00 (perde o corte de luz) | R$ 176,00 (perde o corte de luz) |
 | Marina | R$ 2.160 | R$ 117,80 | R$ 125,76 (perde o fornecedor crítico) | R$ 117,80 |
 | Renata | R$ 3.600 | R$ 231,20 | R$ 200,96 (perde o Simples) | R$ 200,96 (perde o Simples) |
 
-O plano cumpre o prazo duro ou o item crítico nas 3. Na Dona Maria e na Renata ele paga **mais** juros no mês, porque as regras simples deixam de pagar o que tem prazo duro. É uma troca deliberada, não uma vitória de custo. Reproduza com `npx vitest run tests/avaliacao.test.ts --reporter=verbose` (o teste T3 imprime uma linha por cenário).
+O plano cumpre o prazo duro ou o item crítico nas 3. Na Dona Maria e na Renata ele paga **mais** juros no mês, porque as regras simples deixam de pagar o que tem prazo duro. É uma troca deliberada, não uma vitória de custo. Reproduza com `npx vitest run tests/avaliacao.test.ts --reporter=verbose` (o teste T3 imprime uma linha por cenário). Na conta, dívida sem taxa informada segue a regra: banco usa a média do Banco Central como estimativa, e o fiado e as demais ficam sem juros estimados (a tela avisa). Por isso o juro do mês da Dona Maria é R$ 308,00.
 
 ## Como funciona
 
@@ -65,7 +65,7 @@ A tela é um chat no centro, três números no topo (**Você deve**, **Caixa liv
 | Ajuste de cada proposta | Construído: a dona escolhe entrada e parcelas; a parcela é conta de código. Mostra se cabe no limite e "aceite provável" ou "será analisada" |
 | Pagamento (aguardando pagamento, pago ou não pago, avançar o mês, queda do acordo e plano refeito) | **Simulado** de ponta a ponta. Nenhum dinheiro se move |
 | Pagamento pela conta Serasa e por fora, com taxa, confirmação dos dois lados e a "roda" | **Simulado**. O percentual da taxa é HIPÓTESE de demonstração |
-| CNPJ do credor e conferência do favorecido | CNPJs de exemplo **sintéticos**, gerados pelo código (não existem na Receita). A consulta ao vivo à BrasilAPI está ligada no cadastro do credor, com tempo limite e plano B; ela lê só razão social, situação, atividade e cidade, e omite o nome de empresa individual. Ainda não foi provada ao vivo pelo assistente (o ambiente dele bloqueia o domínio): a primeira prova é no app publicado |
+| CNPJ do credor e conferência do favorecido | CNPJs de exemplo **sintéticos**, gerados pelo código (não existem na Receita). A consulta ao vivo à BrasilAPI roda quando a dona **lança uma conta na mão com CNPJ**: preenche o nome do credor (se ela não digitou), a situação cadastral e o tipo pela atividade (instituição financeira vira banco). Também roda no painel do credor, em "Simular outro lado". Tem tempo limite de 6 s e plano B: se falhar, a conta entra igual, sem conferência. Lê só razão social, situação, atividade e cidade, e omite o nome de empresa individual. Ainda não foi provada ao vivo pelo assistente (o ambiente dele bloqueia o domínio): a primeira prova é no app publicado, digitando o CNPJ de uma empresa real |
 | Trilha de decisão | Construída: cada passo, ferramenta, origem do dado e bloqueio do Guardião |
 | Testes de qualidade com modelo real | Feitos para os testes 4, 5 e 6 (resultados em `docs/EVALS.md`) |
 
@@ -81,7 +81,7 @@ Requisitos: Node 20 ou superior (testado com Node 22) e npm.
 git clone https://github.com/raelrios27/pago-quem-primeiro
 cd pago-quem-primeiro
 npm install
-npm test            # 575 testes em 25 arquivos, sem rede, com modelo falso
+npm test            # 585 testes em 25 arquivos, sem rede, com modelo falso
 ```
 
 Os testes não precisam de chave nem de internet: usam um cliente de modelo falso (`LLMFalso`).
@@ -131,8 +131,8 @@ Rode o `next build` (ou `npm run dev` uma vez) antes do `typecheck`: numa cópia
 
 | API | Uso | Tipo |
 |---|---|---|
-| Banco Central, séries SGS 25444 (capital de giro PJ, % ao mês) e 20727 (cheque especial PJ, % ao ano) | Ferramenta `taxa_mercado`: compara a taxa de cada dívida com o mercado | Pública, real, sem chave |
-| BrasilAPI, `GET /api/cnpj/v1/<cnpj>` | Cadastro do credor: conferir razão social e situação de uma empresa | Pública, real, sem chave, com tempo limite de 6 s e plano B (HIPÓTESE sobre os campos da resposta, a confirmar no primeiro teste ao vivo) |
+| Banco Central, séries SGS 25444 (capital de giro PJ, % ao mês) e 20727 (cheque especial PJ, % ao ano) | Ferramenta `taxa_mercado`, só para **dívida de banco**: (1) compara a taxa informada com a média de mercado (aparece em "Ver os números" do plano); (2) se o banco não traz taxa, a média entra como estimativa sinalizada (HIPÓTESE). Fiado, serviço, imposto e fornecedor sem taxa **não** ganham taxa de mercado: seus juros desconhecidos ficam fora da conta, e a tela diz isso | Pública, real, sem chave |
+| BrasilAPI, `GET /api/cnpj/v1/<cnpj>` | Conta lançada na mão com CNPJ (nome, situação cadastral e tipo do credor) e cadastro do credor em "Simular outro lado" | Pública, real, sem chave, com tempo limite de 6 s e plano B (HIPÓTESE sobre os campos da resposta, a confirmar no primeiro teste ao vivo) |
 | Gemini (API compatível com OpenAI, `generativelanguage.googleapis.com/v1beta/openai`) | Agentes Maestro, Estrategista, Leitor e Redator, com tool calling | Real, plano grátis |
 | Groq (`api.groq.com/openai/v1`) | Reserva dos mesmos agentes | Real, plano grátis |
 
@@ -143,7 +143,7 @@ A URL do Banco Central é `https://api.bcb.gov.br/dados/serie/bcdata.sgs.<série
 | Rota | O que faz |
 |---|---|
 | `POST /api/turn` | Um turno de conversa. Recebe `{ estado, mensagem }` e devolve eventos em SSE |
-| `POST /api/acao` | Botões: `conectar`, `ler_email` e `ler_anexo` (exemplos `caderno` e `boleto_pdf`; leitura simulada de documentos sintéticos, o modelo lê e o código confere; sem modelo, o código lê o que tem forma fixa), `adicionar_conta` (conta na mão, ou completar uma que o agente não conseguiu ler; com `recorrente` opcional), `abrir_anexar` e `abrir_conta_manual` (só abrem tela no aparelho, o servidor recusa), `confirmar_importacao`, `descartar_importacao`, `fechar_levantamento`, `editar_caixa`, `adicionar_receita`, `objetivo`, `cobertura`, `conferir_ajuste`, `simular_pagamento_direto` (dívida de credor fora da Serasa: simula um Pix de exemplo e dá baixa pelo extrato simulado), `convite` (liga ou desliga o convite do credor fora da base), `aprovar` (um dos três cenários, com ajustes opcionais: por dívida, `totalReais`, `entradaReais` e `parcelas`), `contraproposta` (aceitar ou recusar), `credor_responde`, `nova_proposta`, `consultar_cnpj`, `fechar_acordos`, `pagamento` (pago ou não pago, pela conta Serasa ou por fora), `credor_confirma`, `avancar_mes`, `voltar_ao_plano`. As ações que não usam modelo funcionam mesmo sem chave de modelo |
+| `POST /api/acao` | Botões: `conectar`, `ler_email` e `ler_anexo` (exemplos `caderno` e `boleto_pdf`; leitura simulada de documentos sintéticos, o modelo lê e o código confere; sem modelo, o código lê o que tem forma fixa), `adicionar_conta` (conta na mão, ou completar uma que o agente não conseguiu ler; com `recorrente` opcional; com CNPJ, consulta a BrasilAPI e preenche nome, situação e tipo do credor), `abrir_anexar` e `abrir_conta_manual` (só abrem tela no aparelho, o servidor recusa), `confirmar_importacao`, `descartar_importacao`, `fechar_levantamento`, `editar_caixa`, `adicionar_receita`, `objetivo`, `cobertura`, `conferir_ajuste`, `simular_pagamento_direto` (dívida de credor fora da Serasa: simula um Pix de exemplo e dá baixa pelo extrato simulado), `convite` (liga ou desliga o convite do credor fora da base), `aprovar` (um dos três cenários, com ajustes opcionais: por dívida, `totalReais`, `entradaReais` e `parcelas`), `contraproposta` (aceitar ou recusar), `credor_responde`, `nova_proposta`, `consultar_cnpj`, `fechar_acordos`, `pagamento` (pago ou não pago, pela conta Serasa ou por fora), `credor_confirma`, `avancar_mes`, `voltar_ao_plano`. As ações que não usam modelo funcionam mesmo sem chave de modelo |
 | `GET /api/saude` | Mostra os provedores configurados e se os modelos existem na conta. Com `?token=`, roda uma sonda que gasta cota |
 | `GET /api/evals?teste=4\|5\|6&token=` | Roda os testes de qualidade com modelo real, um por chamada |
 
@@ -248,7 +248,7 @@ Vivem em `src/core/guardian.ts` (G3, G4, G5, G10, G11), `src/core/wave.ts` e `sr
 | Texto do modelo que contradiz o plano ou fura uma regra | Reescrita uma vez; se persistir, **modo seguro**: o plano e a explicação saem do código |
 | Maestro sem concluir em 6 passos | Para, registra `limite_de_passos` e entra em modo seguro |
 | Banco Central fora do ar ou lento (8 s) | Usa a taxa salva (referência 10/2026) e **avisa na tela** que não é a taxa do dia |
-| BrasilAPI fora do ar (6 s) ou CNPJ de exemplo | A consulta falha com aviso. O cadastro do credor continua, sem inventar razão social |
+| BrasilAPI fora do ar (6 s), CNPJ que a Receita não conhece ou CNPJ de exemplo | A consulta falha com aviso. A conta lançada entra igual, marcada "CNPJ não conferido na Receita", sem inventar razão social. Sem nome digitado e sem resposta, a conta é recusada e pede o nome. Situação cadastral que não é ativa gera aviso antes de pagar |
 | Estado do caso adulterado ou inválido | Recusado pelo esquema com mensagem para começar um novo caso |
 | Ação recusada pelo código (por exemplo, pagamento ao CNPJ errado) | Mensagem em linguagem simples, nada executado, botões com o próximo passo |
 
@@ -260,7 +260,7 @@ Consentimento revogável e RIPD (LGPD), contrato com os provedores de modelo sem
 
 ## Testes
 
-- **Código, sem rede:** `npm test` roda 575 testes em 25 arquivos. Eles cobrem o cálculo (5 casos feitos à mão), as invariantes em 20 cenários, a comparação do plano contra "pagar a maior dívida primeiro" e "pagar quem mais cobra primeiro" (também por persona), o Guardião (G1 a G12), o laço do agente com modelo falso, a troca de provedor, as rotas, a jornada nova (retrato, objetivo, caixa com histórico), o lado do credor, o pagamento nos dois fluxos e a consulta de CNPJ com respostas simuladas.
+- **Código, sem rede:** `npm test` roda 585 testes em 25 arquivos. Eles cobrem o cálculo (5 casos feitos à mão), as invariantes em 20 cenários, a comparação do plano contra "pagar a maior dívida primeiro" e "pagar quem mais cobra primeiro" (também por persona), o Guardião (G1 a G12), o laço do agente com modelo falso, a troca de provedor, as rotas, a jornada nova (retrato, objetivo, caixa com histórico), o lado do credor, o pagamento nos dois fluxos e a consulta de CNPJ com respostas simuladas.
 - **Com modelo real:** `/api/evals?teste=4|5|6` cobre dado faltante ou contraditório, instrução embutida em texto de credor e pedido de promessa. Critérios definidos antes de rodar.
 - **Resultados, defeitos achados e correções:** `docs/EVALS.md`.
 

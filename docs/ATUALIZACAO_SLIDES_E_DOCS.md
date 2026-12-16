@@ -136,3 +136,9 @@ Acrescentar: modelo de taxa em fases e a hipótese do percentual; credor com por
 - Confirmar o edital da PGFN na página oficial.
 - Exportar os slides em PDF e preparar o rascunho do e-mail no Gmail (o dono envia).
 - Depois da entrega, trocar `ADMIN_TOKEN` e as chaves do Gemini e do Groq (só com aprovação explícita do dono).
+
+## Aplicado em 15/12 às 22:39 (taxa de mercado só para banco, BrasilAPI na entrada manual, alerta)
+
+- README: tabela por persona (Dona Maria R$ 308,00 contra R$ 176,00), regra de taxa sem informação, uso das duas APIs reais, tabela de erros, 585 testes.
+- Para atualizar nos slides e documentos (feito nesta data, ver `docs/DECISOES.md` 22:39): slide 5 (Banco Central compara a taxa do banco com a média; BrasilAPI preenche a conta lançada na mão), apêndice A1 (T3 da Dona Maria), documento de produto (seção 7), visão de escala e registro de IA (nova correção do dono: taxa de mercado não se aplica a fiado).
+- Fica de fora até o dono decidir: tirar o botão "Pagar fora da Serasa" da linha do pós-envio.

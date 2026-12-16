@@ -11,6 +11,7 @@ const Resposta = z
   .object({
     razao_social: z.string().nullish(),
     descricao_situacao_cadastral: z.string().nullish(),
+    cnae_fiscal: z.union([z.number(), z.string()]).nullish(),
     cnae_fiscal_descricao: z.string().nullish(),
     municipio: z.string().nullish(),
     uf: z.string().nullish(),
@@ -21,7 +22,7 @@ const Resposta = z
   .passthrough();
 
 export type ConsultaCnpj =
-  | { ok: true; cnpj: string; razaoSocial: string | null; nomeOmitido: boolean; situacao: string | null; atividade: string | null; local: string | null; fonte: string }
+  | { ok: true; cnpj: string; razaoSocial: string | null; nomeOmitido: boolean; situacao: string | null; atividade: string | null; cnae: string | null; local: string | null; fonte: string }
   | { ok: false; motivo: 'cnpj_invalido' | 'nao_encontrado' | 'indisponivel'; detalhe: string };
 
 const FONTE = 'BrasilAPI (dados públicos da Receita Federal)';
@@ -54,7 +55,36 @@ export async function consultarCnpjBrasilApi(cnpjBruto: string, deps: Pick<Deps,
     nomeOmitido: individual,
     situacao: dados.descricao_situacao_cadastral ?? null,
     atividade: dados.cnae_fiscal_descricao ?? null,
+    cnae: dados.cnae_fiscal === null || dados.cnae_fiscal === undefined ? null : String(dados.cnae_fiscal).replace(/\D/g, '').padStart(7, '0').slice(0, 7) || null,
     local,
     fonte: FONTE,
   };
+}
+
+// O que a atividade principal (CNAE) diz sobre o tipo do credor. Só reconhece o que muda o tratamento da dívida:
+// instituição financeira (divisão 64) conta como banco, e a média de mercado do Banco Central passa a valer como referência;
+// energia (351) e água/esgoto (36, 37) ganham o tipo de serviço. O resto fica sem palpite: quem decide é o dono.
+export function tipoCredorPelaAtividade(cnae: string | null): 'banco' | 'energia' | 'agua' | null {
+  if (!cnae) return null;
+  if (cnae.startsWith('64')) return 'banco';
+  if (cnae.startsWith('351')) return 'energia';
+  if (cnae.startsWith('36') || cnae.startsWith('37')) return 'agua';
+  return null;
+}
+
+// Razão social vem em CAIXA ALTA e pode ser longa: vira nome de cartão (Title Case, até 60 caracteres).
+const PEQUENAS = new Set(['de', 'da', 'do', 'das', 'dos', 'e']);
+const SIGLAS: Record<string, string> = { 's.a.': 'S.A.', 's/a': 'S/A', 'ltda': 'Ltda', 'ltda.': 'Ltda', 'me': 'ME', 'epp': 'EPP', 'eireli': 'Eireli' };
+export function nomeDoCredorPelaRazaoSocial(razao: string): string {
+  const nome = razao
+    .trim()
+    .split(/\s+/)
+    .map((w, i) => {
+      const b = w.toLowerCase();
+      if (SIGLAS[b]) return SIGLAS[b];
+      if (i > 0 && PEQUENAS.has(b)) return b;
+      return b.charAt(0).toUpperCase() + b.slice(1);
+    })
+    .join(' ');
+  return nome.length <= 60 ? nome : `${nome.slice(0, 59).trimEnd()}…`;
 }

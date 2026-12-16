@@ -275,3 +275,12 @@ Percorri no navegador, com o modelo real: caso da Dona Maria, plano em 3 cenári
 - W4. **Registro de IA:** as três frases novas "nas palavras dele" são citações das mensagens do dono de 15/12 (21:26). As linhas novas da tabela "Onde o Israel corrigiu a IA" resumem pedidos dele (20:50, 20:55 e 21:26), sem aspas.
 - W5. **README:** as afirmações sobre erros (tempos de 45 s, 8 s e 6 s; uma refeita; 6 passos; modo seguro) foram conferidas no código nesta data. "Em produção" no README é desenho, não está construído.
 
+## X. Taxa de mercado, BrasilAPI na entrada manual e alerta (15/12, 22:39)
+
+- X1. **Fiado sem taxa conta zero na comparação de custo.** É hipótese de cálculo, não fato: fiado costuma não cobrar juros, mas ninguém confirmou com o Sr. João. Se houver juros, o custo desse item está subestimado. A taxa segue "desconhecida" no estado e o G11 continua barrando "sem juros".
+- X2. **Só `banco` usa a média do Banco Central.** A série 25444 é de capital de giro de pessoa jurídica (crédito bancário). Para dívida de loja, fornecedor, serviço ou imposto não há série equivalente no projeto, então ficam sem estimativa. A União (Selic e multa) também fica fora, por falta de série.
+- X3. **"Acima da média" = taxa informada mais de 10% acima da média do BCB.** O corte de 10% é meu (HIPÓTESE), só muda a frase da tela. A série de cheque especial é escolhida pela palavra "cheque especial" na descrição da dívida; nas demais de banco vale a de capital de giro.
+- X4. **Tipo do credor pelo CNAE:** divisão 64 (serviços financeiros) vira `banco`; 351 vira `energia`; 36 e 37 viram `agua`. A lista é mínima e é HIPÓTESE (cooperativa de crédito e fintech entram em 64). O resto fica como `fornecedor`, o padrão de quem tem CNPJ.
+- X5. **Campos da BrasilAPI:** `cnae_fiscal` (número de 7 dígitos) foi acrescentado ao que já era lido. O formato vem da documentação pública e de testes com resposta simulada. **Nunca visto ao vivo pelo assistente** (o ambiente bloqueia o domínio); a primeira prova é no app publicado, com o CNPJ de uma empresa real.
+- X6. **"concordo destacado"** foi lido como "contorno destacado" (pedido de alerta só com ícone e contorno, sem fundo). Se o dono quis outra coisa, é uma linha de CSS (`.alerta-chat`).
+- X7. **Números do T3 mudaram** com a regra X1: Dona Maria R$ 308,00 contra R$ 176,00; custo igual ou menor em 15 de 20 contra as duas regras simples (critério fixado: 14 de 20). Os 20 cenários são sintéticos e a diferença de 2 e 1 cenários não é conclusiva; é o que a regra mais honesta produz.

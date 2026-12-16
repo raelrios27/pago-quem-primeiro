@@ -25,7 +25,7 @@ import type { ClienteLLM } from './llm';
 import type { Deps } from './ferramentas';
 import type { CtxAgente } from './loop';
 import { redigirCartas, descreverOfertaNoIdioma } from './redator';
-import { consultarCnpjBrasilApi } from './receita';
+import { consultarCnpjBrasilApi, nomeDoCredorPelaRazaoSocial, tipoCredorPelaAtividade, type ConsultaCnpj } from './receita';
 import { lerDocumentos } from './importacao';
 import { mesmoCredor, slug } from './leitor';
 import { usarFerramenta } from './loop';
@@ -97,7 +97,8 @@ export const AcaoSchema = z.discriminatedUnion('tipo', [
   z.object({
     tipo: z.literal('adicionar_conta'),
     indice: z.number().int().min(0).max(9).optional(),
-    credorNome: z.string().trim().min(1).max(80),
+    // Sem nome, vale o CNPJ: o nome vem da Receita (BrasilAPI). Sem os dois, a conta é recusada.
+    credorNome: z.string().trim().min(1).max(80).optional(),
     descricao: z.string().trim().max(120).optional(),
     valorReais: z.number().positive().max(10_000_000),
     vencimento: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
@@ -426,7 +427,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       pt: [
         `**${propostas.length === 1 ? 'Mandei a proposta' : 'Mandei as propostas'} (simulado)**`,
         `• ${listaE(nomesEnviados)} ${nomesEnviados.length === 1 ? 'recebeu' : 'receberam'} a proposta agora.`,
-        ...(nomesDiretos.length > 0 ? ['', '**Sem proposta (fora da Serasa)**', `• ${listaE(nomesDiretos)}. ${nomesDiretos.length === 1 ? 'Esse credor não está na Serasa' : 'Esses credores não estão na Serasa'}, então **não mandei nada**. Você paga direto, e o valor fica reservado no seu caixa.`] : []),
+        ...(nomesDiretos.length > 0 ? ['', '!! **Sem proposta (fora da Serasa)**', `!! ${listaE(nomesDiretos)}. ${nomesDiretos.length === 1 ? 'Esse credor não está na Serasa' : 'Esses credores não estão na Serasa'}, então **não mandei nada**.`, '!! Você paga direto, e o valor fica reservado no seu caixa.'] : []),
         '',
         '**E agora?**',
         '• Os credores respondem depois, não na hora.',
@@ -864,11 +865,23 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     const imp = estado.importacao;
     const inc = acao.indice !== undefined ? imp?.incompletas[acao.indice] : undefined;
     if (acao.indice !== undefined && !inc) throw new AcaoRecusada('Essa conta não está mais esperando ser completada.');
-    const nome = acao.credorNome;
     const principal = reais(acao.valorReais);
-    if (estado.dividas.some((x) => x.principal === principal && mesmoCredor(x.credorNome, nome))) throw new AcaoRecusada(`${nome} com esse valor já está na sua lista.`);
     const doc = acao.credorDoc?.trim() || null;
     if (doc && !cnpjValido(doc)) throw new AcaoRecusada('Esse CNPJ não parece válido. Confira os 14 números ou deixe em branco.');
+    if (!acao.credorNome && !doc) throw new AcaoRecusada('Diga quem você deve ou informe o CNPJ do credor.');
+    // CNPJ digitado: consulta a BrasilAPI (dados públicos da Receita, API real). Só entra na dívida o que ela precisa:
+    // nome (se você não digitou), situação cadastral, atividade e cidade. Sócios nunca são lidos. Se a API falhar, a conta entra igual, sem conferência.
+    let receita: ConsultaCnpj | null = null;
+    if (doc) {
+      trilha.emitir({ tipo: 'tool_call', agente: 'maestro', ferramenta: 'consultar_cnpj', args: { cnpj: formatarCnpj(doc.replace(/\D/g, '')) } });
+      receita = await consultarCnpjBrasilApi(doc, d.deps);
+      trilha.emitir({ tipo: 'tool_result', agente: 'maestro', ferramenta: 'consultar_cnpj', resultado: receita, origem: receita.ok ? 'real' : 'simulada', ms: 0 });
+    }
+    const nome = acao.credorNome ?? (receita?.ok && receita.razaoSocial ? nomeDoCredorPelaRazaoSocial(receita.razaoSocial) : undefined);
+    if (!nome) throw new AcaoRecusada(receita?.ok ? 'Esse CNPJ é de empresa individual e o nome fica omitido por privacidade. Digite o nome do credor.' : 'Não consegui o nome pelo CNPJ agora. Digite o nome do credor.');
+    if (estado.dividas.some((x) => x.principal === principal && mesmoCredor(x.credorNome, nome))) throw new AcaoRecusada(`${nome} com esse valor já está na sua lista.`);
+    const tipoPelaReceita = receita?.ok ? tipoCredorPelaAtividade(receita.cnae) : null;
+    const conferencia = !receita ? '' : receita.ok ? `Receita (BrasilAPI): ${[receita.situacao, receita.atividade, receita.local].filter(Boolean).join(', ')}.` : 'CNPJ não conferido na Receita.';
     const vencimento = acao.vencimento !== undefined ? acao.vencimento : (inc?.vencimento ?? null);
     const taxa = acao.taxaMesPct !== undefined ? acao.taxaMesPct : (inc?.taxaMesPct ?? null);
     const descricao = acao.descricao ?? inc?.descricao ?? '';
@@ -881,7 +894,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       credorId: id,
       credorNome: nome,
       // Com CNPJ o credor pode entrar na rede; sem CNPJ (fiado, vizinho) o acordo é combinado por fora.
-      tipoCredor: acao.tipoCredor ?? inc?.tipoCredor ?? (doc ? 'fornecedor' : 'informal'),
+      tipoCredor: acao.tipoCredor ?? inc?.tipoCredor ?? tipoPelaReceita ?? (doc ? 'fornecedor' : 'informal'),
       descricao,
       principal,
       taxaMes: taxa === null ? null : taxa / 100,
@@ -891,7 +904,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       vencimento,
       credorDoc: doc ?? inc?.credorDoc ?? null,
       fonte: inc ? inc.fonte : 'declarada',
-      origemDetalhe: (inc ? `${inc.origemDetalhe.replace(/\.$/, '')}. O valor foi informado por você.` : 'Lançada por você, na mão.').slice(0, 160),
+      origemDetalhe: ((t) => (t.length > 160 ? `${t.slice(0, 159).trimEnd()}…` : t))([inc ? `${inc.origemDetalhe.replace(/\.$/, '')}. O valor foi informado por você.` : 'Lançada por você, na mão.', conferencia].filter(Boolean).join(' ')),
       recorrente: (acao.recorrente ?? inc?.recorrente) === true ? true : undefined,
     });
     if (!nova.success) throw new AcaoRecusada('Não consegui validar essa conta. Confira os campos.');
@@ -903,10 +916,11 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     }
     const descartou = estado.plano !== null;
     estado.plano = null;
-    trilha.emitir({ tipo: 'tool_result', agente: 'dono', ferramenta: 'adicionar_conta', resultado: { credor: nome, valor: formatarBRL(principal), completou: !!inc, recorrente: nova.data.recorrente === true, comCnpj: !!doc }, origem: 'codigo', ms: 0 });
+    trilha.emitir({ tipo: 'tool_result', agente: 'dono', ferramenta: 'adicionar_conta', resultado: { credor: nome, valor: formatarBRL(principal), completou: !!inc, recorrente: nova.data.recorrente === true, comCnpj: !!doc, receita: receita ? (receita.ok ? 'conferido' : receita.motivo) : null }, origem: 'codigo', ms: 0 });
     const total = estado.dividas.reduce((t, x) => t + x.principal, 0);
     resposta = [
       `Adicionei ${nome}: ${formatarBRL(principal)}${vencimento ? `, com vencimento em ${dataBR(vencimento)}` : ''}.`,
+      ...linhasDaReceita(receita, nova.data.tipoCredor, nova.data.taxaMes === null, !acao.credorNome),
       nova.data.recorrente ? 'Ela se repete todo mês: no mês seguinte eu trago de volta para você só conferir o valor.' : '',
       `Agora são ${estado.dividas.length} dívidas, ${formatarBRL(total)} no total.`,
       descartou ? 'Como as dívidas mudaram, o plano anterior caiu.' : '',
@@ -1009,7 +1023,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       '',
       pelaSerasa.length > 0 ? `**Negocio pela Serasa** (${pelaSerasa.length}, ${somar(pelaSerasa)})\n${nomes(pelaSerasa)}. A proposta vai para a fila de cada credor parceiro.` : '',
       pelaSerasa.length > 0 && foraDela.length > 0 ? '' : '',
-      foraDela.length > 0 ? `**Fora da Serasa** (${foraDela.length}, ${somar(foraDela)})\n${nomes(foraDela)}.\n**${foraDela.length === 1 ? 'Não mando proposta a esse credor.' : 'Não mando proposta a esses credores.'}** Você paga direto, no seu tempo.` : '',
+      foraDela.length > 0 ? `!! **Fora da Serasa** (${foraDela.length}, ${somar(foraDela)})\n!! ${nomes(foraDela)}.\n!! **${foraDela.length === 1 ? 'Não mando proposta a esse credor.' : 'Não mando proposta a esses credores.'}** Você paga direto, no seu tempo.` : '',
       '',
       '**Por onde começamos?** O que você escolher pesa mais para decidir quem recebe primeiro:',
       `• ${ROTULO_OBJETIVO.evitar_corte}: ${DETALHE_OBJETIVO.evitar_corte.toLowerCase()}`,
@@ -1295,4 +1309,19 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
   const resumo = trilha.resumo();
   trilha.emitir({ tipo: 'done', resumo });
   return { estado, resposta, botoes, plano: estado.plano, eventos: trilha.eventos, resumo };
+}
+
+
+// O que a consulta do CNPJ mostra no chat quando uma conta é lançada na mão. Só fatos da Receita e o que mudou por causa deles.
+function linhasDaReceita(r: ConsultaCnpj | null, tipo: string, semTaxa: boolean, nomeVeioDaReceita: boolean): string[] {
+  if (!r) return [];
+  if (!r.ok) {
+    if (r.motivo === 'nao_encontrado') return ['A Receita não achou esse CNPJ (BrasilAPI). Mantive a conta, mas confira os números antes de pagar: o pagamento só vale para o CNPJ do credor de origem.'];
+    return [`Não consegui conferir o CNPJ na Receita agora (${r.detalhe}). Mantive a conta com o CNPJ que você digitou, sem conferência.`];
+  }
+  const dados = [r.situacao ? `situação ${r.situacao.toLowerCase()}` : null, r.atividade, r.local].filter(Boolean).join(', ');
+  const linhas = [`Conferi o CNPJ ${r.cnpj} na Receita (BrasilAPI)${nomeVeioDaReceita ? ' e peguei o nome de lá' : ''}: ${dados || 'sem outros dados'}.`];
+  if (r.situacao && !/^ativa$/i.test(r.situacao)) linhas.push('Atenção: a situação cadastral não é ativa. Confirme com o credor antes de pagar qualquer valor.');
+  if (tipo === 'banco' && semTaxa) linhas.push('Pela atividade, tratei como banco. Sem taxa informada, uso a média de mercado do Banco Central só como estimativa.');
+  return linhas;
 }

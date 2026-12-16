@@ -363,10 +363,10 @@ export default function Pagina() {
             ocupado={carregando}
             enviar={(d: DadosDaConta) => {
               setSheet(null);
-              agir(`Lanço ${d.credorNome}: ${brl(Math.round(d.valorReais * 100))}`, {
+              agir(`Lanço ${d.credorNome ?? `a conta do CNPJ ${d.credorDoc ?? ''}`.trim()}: ${brl(Math.round(d.valorReais * 100))}`, {
                 tipo: 'adicionar_conta',
                 ...(d.indice !== undefined ? { indice: d.indice } : {}),
-                credorNome: d.credorNome,
+                ...(d.credorNome ? { credorNome: d.credorNome } : {}),
                 descricao: d.descricao,
                 valorReais: d.valorReais,
                 vencimento: d.vencimento,

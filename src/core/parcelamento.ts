@@ -2,6 +2,7 @@ import { cascata, prazoMaximoPorTaxa, type BaseOferta } from './cenarios';
 import { formatarBRL, type Cents } from './money';
 import { ehCamada1, type Cenario } from './order';
 import { ordenarComDesempate } from './parceiros';
+import { taxaEstimada } from './taxaEstimada';
 import type { Divida, Oferta } from './types';
 import { cabeNoLimite, desembolsoPorMes } from './wave';
 
@@ -20,7 +21,7 @@ export interface Cadeia {
   limite: Cents;
 }
 
-const taxaDe = (c: Pick<Cadeia, 'taxaMercado'>) => (d: Divida) => d.taxaMes ?? c.taxaMercado;
+const taxaDe = (c: Pick<Cadeia, 'taxaMercado'>) => (d: Divida) => taxaEstimada(d, c.taxaMercado);
 
 export interface ResultadoCadeia {
   entram: Oferta[]; // na ordem do cenário
@@ -127,5 +128,5 @@ export function contextoDaDivida(c: Cadeia, divida: Divida, total: Cents, fixasD
     .slice(i + 1)
     .filter((d) => ehCamada1(d) && !jaFixas.has(d.id))
     .map((d) => comoOferta(d.id, d.principal, 0, 0));
-  return { dividaId: divida.id, total, limite: c.limite, antes, reservaDasProximas, taxaMes: divida.taxaMes ?? c.taxaMercado };
+  return { dividaId: divida.id, total, limite: c.limite, antes, reservaDasProximas, taxaMes: taxaEstimada(divida, c.taxaMercado) };
 }
