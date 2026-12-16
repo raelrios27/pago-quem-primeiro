@@ -122,6 +122,13 @@ Acrescentar: modelo de taxa em fases e a hipótese do percentual; credor com por
 - Documento de produto e registro de IA: o boleto e o Pix são de exemplo, sem rede; o agente não paga nada. Em produção o boleto vem do credor (ou do DDA) e o Pix, do cadastro do credor; a baixa viria do Open Finance, como já está desenhado.
 - Visão de escala: a conferência por extrato é sinal, não prova (SPEC, seção 13). Dizer isso no slide 7 se houver pergunta.
 
+## Aplicado em 15/12 às 21:47 (o dono declarou a POC fechada e pediu a atualização)
+
+- Slides publicados no deck: capa (subtítulo Meza e nota das personas), slide 2 (referência ao apêndice), 4 (solução com 4 telas, QR e 5 passos), 5 (como foi construído, com arquitetura, o que a IA fez e o que o dono fez, onde o dono corrigiu a IA), 6 (hipótese, métrica e o que não funcionou), 7 (limites da IA, segurança e erros, o que muda em produção, riscos), 8 (próximos passos, com proposta de 4 semanas) e apêndice A1 (escolha da solução e 3 personas).
+- Removido ao reescrever (também em `docs/DECISOES.md`, 21:47): barras de notas e "Já existe / Novo" do slide 4 (agora no A1); quatro princípios do slide 5 (condensados no 7); "Só a Serasa tem estas respostas" e a tabela de riscos do slide 7 (ficam nas notas do orador); blocos de rascunho.
+- Documentos: produto (2 páginas), escala (1 página) e registro de IA atualizados. README reescrito.
+- Falta, do lado do dono: testar o app no ar, dizer se publica `jornada-15dez` na `main`, rodar os evals 4, 5 e 6, exportar os slides em PDF e enviar o e-mail.
+
 ## Antes de entregar (lembrete)
 
 - Rodar os evals 4, 5 e 6 uma vez, no fim, na produção, e colar só o JSON. Atualizar `docs/EVALS.md` com o resultado.

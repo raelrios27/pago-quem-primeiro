@@ -267,3 +267,11 @@ Percorri no navegador, com o modelo real: caso da Dona Maria, plano em 3 cenári
 - V5. **Credor de palavra só tem Pix por celular.** Não inventei boleto para fiado.
 - V6. **Não testado:** download do PDF no iPhone/Safari (testei só no Chrome); copiar para a área de transferência em navegador sem permissão cai no aviso "Não consegui copiar".
 
+## W. Fechamento dos materiais (15/12, 21:47)
+
+- W1. **"Próximas 4 semanas" (slide 8) é proposta minha:** semana 1 mostrar a 5 donos e 2 credores, semana 2 medir quem aprova, semanas 3 e 4 piloto com 1 credor parceiro. HIPÓTESE; o rodapé do slide diz isso.
+- W2. **Contagem de páginas** (produto 2, escala 1) medida no PDF exportado pelo próprio Docs, em A4. Em outro tamanho de papel ou fonte pode variar uma linha ou duas; se o dono exportar em Letter, conferir de novo.
+- W3. **Resultado por persona (T3):** "custo" é o juros do mês seguinte sobre o saldo em aberto, no mesmo limite de caixa. O plano paga mais nesse número na Dona Maria e na Renata porque as regras simples deixam de pagar o prazo duro. É a troca que o produto faz de propósito; não é uma vitória de custo.
+- W4. **Registro de IA:** as três frases novas "nas palavras dele" são citações das mensagens do dono de 15/12 (21:26). As linhas novas da tabela "Onde o Israel corrigiu a IA" resumem pedidos dele (20:50, 20:55 e 21:26), sem aspas.
+- W5. **README:** as afirmações sobre erros (tempos de 45 s, 8 s e 6 s; uma refeita; 6 passos; modo seguro) foram conferidas no código nesta data. "Em produção" no README é desenho, não está construído.
+
