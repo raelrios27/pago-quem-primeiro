@@ -1,6 +1,6 @@
 # Pago quem primeiro?
 
-Um agente de IA que ajuda o dono de uma ME ou EPP com várias dívidas a decidir por onde começar. Ele lê o que o dono diz e um extrato simulado, calcula quanto cabe no caixa, monta o plano de pagamento em três cenários e, com aprovação do dono, propõe a cada credor. Nada é enviado de verdade e nenhum dinheiro se move.
+A **Meza** é um agente de IA que ajuda o dono de uma ME ou EPP com várias dívidas a decidir por onde começar. O nome vem da mesa de negociação: ela fica no meio, entre a dona e os credores. A Meza lê o que a dona diz, um extrato simulado, e-mails e fotos de documentos sintéticos, calcula quanto cabe no caixa, monta o plano de pagamento e, com aprovação da dona, propõe a cada credor. Nada é enviado de verdade e nenhum dinheiro se move.
 
 Desafio técnico "PM Tech Specialist, IA" (Serasa PME). Dor escolhida: cobrança, lado devedor.
 
@@ -9,18 +9,39 @@ Desafio técnico "PM Tech Specialist, IA" (Serasa PME). Dor escolhida: cobrança
 
 > **Dados:** só dados sintéticos, públicos ou fictícios. A Dona Maria (confeitaria), a Marina (salão) e a Renata (oficina) são personagens inventadas. O extrato bancário, o credor e o pagamento são simulados e aparecem marcados assim na tela.
 
+## Personas sintéticas
+
+Três personas inventadas ilustram e testam o plano. Elas **não provam a dor**: não falei com donos de PME.
+
+| Persona | Negócio | O que pesa | Papel |
+|---|---|---|---|
+| Dona Maria | Confeitaria, ME | Luz com corte em 28/12, banco (cheque especial) a 14% ao mês, fiado do Sr. João, e mais contas no e-mail e no caderno | Fio da demonstração: é quem a pessoa que usa o app representa |
+| Marina | Salão, ME | Distribuidora de cosméticos que suspende a entrega (item crítico), banco, luz | Perfil de teste |
+| Renata | Oficina, EPP | DAS em atraso com exclusão do Simples em 30/12, banco, fornecedor de peças | Perfil de teste |
+
+Os 20 cenários de teste são as 3 personas mais 17 variações geradas por semente (`src/fixtures/`). O plano foi comparado, em cada persona, com o que um leigo faria ("pagar a maior dívida primeiro" e "pagar quem mais cobra primeiro"), com o mesmo limite de caixa (custo = juros do mês seguinte sobre o saldo em aberto):
+
+| Persona | Limite do mês | Plano | Maior dívida primeiro | Quem mais cobra primeiro |
+|---|---|---|---|---|
+| Dona Maria | R$ 3.000 | R$ 322,72 | R$ 190,72 (perde o corte de luz) | R$ 190,72 (perde o corte de luz) |
+| Marina | R$ 2.160 | R$ 117,80 | R$ 125,76 (perde o fornecedor crítico) | R$ 117,80 |
+| Renata | R$ 3.600 | R$ 231,20 | R$ 200,96 (perde o Simples) | R$ 200,96 (perde o Simples) |
+
+O plano cumpre o prazo duro ou o item crítico nas 3. Na Dona Maria e na Renata ele paga **mais** juros no mês, porque as regras simples deixam de pagar o que tem prazo duro. É uma troca deliberada, não uma vitória de custo. Reproduza com `npx vitest run tests/avaliacao.test.ts --reporter=verbose` (o teste T3 imprime uma linha por cenário).
+
 ## Como funciona
 
-O agente abre a conversa. A dona (ou o dono) do negócio acompanha uma faixa fixa com os números do mês e sete abas: **Retrato**, **Plano**, **Cobertura**, **Propostas**, **Visão do credor**, **Pagamentos** e **Trilha**. Quem usa a demonstração faz o papel da Dona Maria, e a aba "Visão do credor" deixa a mesma pessoa fazer o papel do credor.
+A tela é um chat no centro, três números no topo (**Você deve**, **Caixa livre**, **Pode usar**; tocar abre uma gaveta curta) e o botão **Simular outro lado** (Credor, Serasa, Tempo). Quem usa a demonstração faz o papel da Dona Maria; no "outro lado", faz o papel do credor. Enquanto trabalha, a Meza mostra um passo a passo: cada passo vem de um evento real do servidor, montado por código, sem gastar modelo.
 
-1. **Conectar e entender a situação.** O agente propõe conectar as contas (Open Finance simulada) e mostra o retrato: saldo nas contas, dívidas (com credor, CNPJ de exemplo, vencimento e atraso) e caixa livre. O saldo é só informação: o que decide quanto cabe para dívida é o caixa livre. A dona pode editar o caixa (cada mudança fica num histórico com quem mudou, quando e de quanto para quanto), somar uma receita que não está no banco e acrescentar uma dívida. Também dá para contar tudo por texto.
-2. **Pergunta-chave.** Antes de propor, o agente pergunta por qual linha começar: evitar cortes primeiro, menos credores, parar o acúmulo de juros, ou "decide por mim". O código calcula os três cenários (prazo primeiro, menor custo total, menos credores) e mostra **uma proposta**, a da linha escolhida, com o porquê em linguagem simples e "Mudar" em cada credor. O objetivo nunca passa por cima de um prazo duro nem do limite do mês.
-3. **Aprovar a onda.** A dona escolhe uma sugestão e pode ajustar entrada e parcelas de cada proposta. Só sai o que cabe no limite do mês, mesmo que todos os credores aceitem.
-4. **O credor responde (simulado).** Na aba "Visão do credor", depois de um cadastro simulado, quem usa a demonstração escolhe se o credor aceita, recusa ou contrapõe (com entrada e parcelas; a parcela é conta de código e nunca paga menos que a dívida). A contraproposta volta à dona como oferta nova: ela aceita, recusa ou manda uma nova proposta, e o ciclo recomeça.
-5. **Pagar, de dois jeitos (simulado).** Pela conta digital Serasa, a plataforma divide na hora (líquido ao credor, taxa à plataforma) e o Guardião confere o favorecido (G12). Ou por fora, direto ao credor: ela informa o comprovante, o credor confirma o recebimento e só então vale. A taxa é a mesma nos dois (HIPÓTESE de 10%, não é taxa real). A aba "Pagamentos" mostra "a roda": o que cada lado recebeu.
-6. **Fechar e repetir.** Ao fechar a onda, os acordos aceitos viram calendário de pagamento, e as parcelas passam a contar como parcelas em curso. O código refaz o plano do mês seguinte só com as dívidas que sobraram, sem chamar o modelo, já descontando essas parcelas do limite.
+1. **Conectar e levantar as dívidas.** A Meza propõe conectar as contas (Open Finance simulada) e depois oferece completar a lista: procurar no e-mail (7 e-mails sintéticos, 4 cobranças novas; um e-mail golpe que manda "ignorar as regras" é barrado), anexar a foto de um caderno ou um boleto em PDF (documentos sintéticos), ou adicionar à mão. Nada entra sem a confirmação da dona, que corrige qualquer campo. Quando um valor não dá para ler, a Meza pergunta, não inventa. O modelo lê e o código confere cada valor e cada data contra o texto.
+2. **Dois grupos de dívida.** "Negocio pela Serasa" (credor parceiro: recebe proposta) e "Fora da Serasa" (a Meza **não manda proposta** a esses credores: a dona paga direto, no tempo dela). O caixa dessas dívidas fica guardado no plano.
+3. **Pergunta-chave.** Por onde começar: **Evitar cortes primeiro**, **Menos credores**, **Parar o acúmulo de juros** ou "O que sugere?". O código calcula os três cenários (prazo primeiro, menor custo total, menos credores) e mostra **uma proposta**, a da linha escolhida, com o porquê em linguagem simples. O objetivo nunca passa por cima de um prazo duro nem do limite do mês.
+4. **Aprovar.** "Mudar" em cada dívida abre o valor total, à vista ou parcelado, entrada e parcelas (até 3 jeitos calculados pelo código). Ao mudar uma dívida, as seguintes são refeitas na hora. Só sai o que cabe no limite do mês, mesmo que todos os credores aceitem. Tudo que envia ou paga pede um clique de confirmação, também quando o pedido vem em texto livre no chat.
+5. **Depois do envio.** Os credores respondem depois, não na hora: "Ver se alguém respondeu", "Ver acordos" (dá para cancelar uma ou mais propostas, e o limite volta) e "O que está comprometido". Em "Simular outro lado", quem usa a demonstração escolhe se o credor aceita, recusa ou contrapõe (a parcela é conta de código e nunca paga menos que a dívida). A contraproposta volta à dona como oferta nova.
+6. **Pagar, de dois jeitos (simulado).** Pela conta digital Serasa, a plataforma divide na hora (líquido ao credor, taxa à plataforma) e o Guardião confere o favorecido (G12). Por fora, direto ao credor: "Pagar fora da Serasa" mostra um boleto de exemplo (PDF) e o Pix (chave e copia e cola); a dona diz "Já paguei" e a Meza confere o extrato simulado e dá baixa. A taxa é a mesma nos dois jeitos (HIPÓTESE de 10%, não é taxa real).
+7. **Avançar o mês.** Recomeça o processo (reconecta, refaz o caixa, mostra o que vence) sem apagar a conversa. O código refaz o plano do mês seguinte, sem chamar o modelo, já descontando as parcelas em curso.
 
-**Regra de ouro:** o código faz toda conta e toda decisão com dinheiro. O modelo só lê texto, escolhe prazo e piso de entrada dentro do que o código permite, explica e redige. Um validador em código (o Guardião) confere cada saída antes de ela chegar ao dono.
+**Regra de ouro:** o código faz toda conta e toda decisão com dinheiro. O modelo só lê texto, escolhe prazo e piso de entrada dentro do que o código permite, interpreta pedidos em texto livre, explica e redige. Um validador em código (o Guardião) confere cada saída antes de ela chegar à dona.
 
 ## O que está construído e o que é simulado
 
@@ -34,7 +55,10 @@ O agente abre a conversa. A dona (ou o dono) do negócio acompanha uma faixa fix
 | Caixa editável com histórico, receita extra, dívida acrescentada | Construído, em código. Tudo que a dona declara fica marcado como "dita por você" |
 | Pergunta-chave sobre o objetivo e a proposta da linha escolhida | Construída: o código escolhe o cenário e escreve o porquê; o modelo só escolhe prazo e piso de entrada e explica |
 | Extrato bancário (modo conversa por texto) | **Simulado**, no formato da Open Finance |
-| Credor (aceita, recusa ou contrapõe) | **Simulado**. A resposta inicial vem de faixas fixas do código; na aba "Visão do credor" quem usa a demonstração escolhe a resposta. O modelo só escreve o texto. O cadastro do credor é um clique, sem senha |
+| Leitura de e-mail, foto de caderno e boleto em PDF | **Simulada** sobre documentos sintéticos. O modelo lê, o código descarta qualquer valor, data ou CNPJ que não esteja no texto. Sem modelo, o código lê o que tem forma fixa e a tela avisa "Leitura por regras". OCR de imagem real: fora desta versão |
+| Cancelamento de propostas | **Simulado**: marca as propostas como canceladas e devolve o limite. Em produção, exigiria cancelamento idempotente na fila do credor |
+| Pagar fora da Serasa (boleto, Pix, "Já paguei") | **Simulado**: o boleto é um PDF de exemplo, o Pix é de exemplo e a baixa vem do extrato simulado. Nada é pago |
+| Credor (aceita, recusa ou contrapõe) | **Simulado**. A resposta inicial vem de faixas fixas do código; em "Simular outro lado" (Credor) quem usa a demonstração escolhe a resposta. O modelo só escreve o texto. O cadastro do credor é um clique, sem senha |
 | Envio da proposta | **Simulado**. Nada sai e nenhum dinheiro se move |
 | Cobertura (pergunta de completude, 7 categorias) | Construída, em código. Dívida com a União digitada pela dona; o detalhe na PGFN **não** é lido |
 | Regras do edital da PGFN (`regras_editais`) | Versão mínima: texto público estático, com fonte. O prazo duro vem do código, não do modelo |
@@ -45,7 +69,7 @@ O agente abre a conversa. A dona (ou o dono) do negócio acompanha uma faixa fix
 | Trilha de decisão | Construída: cada passo, ferramenta, origem do dado e bloqueio do Guardião |
 | Testes de qualidade com modelo real | Feitos para os testes 4, 5 e 6 (resultados em `docs/EVALS.md`) |
 
-Fora desta versão: o início das parcelas escolhido pela dona (a primeira parcela vence sempre no mês seguinte), a leitura real da dívida na PGFN, o leitor de boleto ou foto (OCR) para absorver uma dívida, o app instalável (PWA) e o cruzamento "é a mesma dívida?". O estado exato de construção e o que ficou fora da POC estão em `docs/SPEC.md`, seções 15 e 17.
+Fora desta versão: o início das parcelas escolhido pela dona (a primeira parcela vence sempre no mês seguinte), a leitura real da dívida na PGFN, o OCR de imagem real (a leitura de foto e PDF é simulada sobre documentos sintéticos), o aviso à dona por e-mail e push quando o credor responde (só desenho, em `docs/SPEC.md`, seção 17), o app instalável (PWA) e o cruzamento "é a mesma dívida?". O estado exato de construção e o que ficou fora da POC estão em `docs/SPEC.md`, seções 15 e 17.
 
 Escopo de idioma: **português**. O código tem trechos para inglês e espanhol, mas não foram validados e ficam fora da demo.
 
@@ -128,7 +152,7 @@ A URL do Banco Central é `https://api.bcb.gov.br/dados/serie/bcdata.sgs.<série
 ```
 Dono (chat em português, botões de aprovar)
   |
-UI Next.js: chat | aba Plano | aba Propostas | aba Trilha
+UI Next.js: chat com cartões e botões | 3 números no topo | Simular outro lado
   | POST /api/turn (SSE)   POST /api/acao (botões)
 Maestro (orquestrador, tool calling, até 6 passos por turno)
   +-- Leitor        modelo     texto livre e extrato -> dívidas estruturadas
@@ -164,15 +188,30 @@ docs/           SPEC.md (verdade técnica) e EVALS.md (testes de qualidade)
 | Rota de modelo por agente, com reserva e castigo por modelo | A cota grátis é por modelo. O Maestro, que chama várias vezes por turno, fica num modelo Lite de cota alta. Em 429, 401, 5xx, demora ou resposta vazia, o próximo da cadeia assume |
 | Estado do caso no cliente, servidor sem estado | Funções serverless não guardam memória. Em troca, o código revalida tudo a cada turno. Em produção seria banco no servidor |
 | `zod` em toda saída de subagente | Saída fora do formato é rejeitada e refeita uma vez |
-| Streaming por SSE (`agent_start`, `tool_call`, `tool_result`, `guard`, `text`, `plan`, `done`) | A tela mostra o orquestrador e os subagentes trabalhando e alimenta a aba Trilha |
+| Streaming por SSE (`agent_start`, `tool_call`, `tool_result`, `guard`, `text`, `plan`, `done`) | A tela mostra o orquestrador e os subagentes trabalhando e alimenta a Trilha (o registro de cada passo, aberto pela gaveta do app) |
 | Tudo grátis (Gemini e Groq, sem crédito de API) | Decisão do projeto. O custo disso é cota limitada e uso de dados pelo plano grátis do Google, aceitável só porque os dados são sintéticos |
 | Uma rodada por credor: a proposta e, no máximo, uma contraproposta | Recorte da POC. Negociação em várias rodadas fica para depois |
 
 Parâmetros de desenho que são **hipótese**, sem base pública: só 80% do caixa livre é comprometível, e os limites de parcelas por taxa do G9 (taxa de 5% ao mês ou mais, no máximo 6 parcelas; de 2% a menos de 5%, 12; abaixo disso, 24). As faixas do credor simulado também são hipótese e nunca aparecem na tela.
 
-## Segurança e limites do agente
+## Segurança, tratamento de erros e limites da IA
 
-O Guardião é um conjunto de regras em código, sem modelo, que roda antes de qualquer saída. As regras vivem em `src/core/guardian.ts` (G3, G4, G5, G10, G11), `src/core/wave.ts` e `src/core/cenarios.ts` (limite e prazo duro), `src/agent/acoes.ts` (G1 na aprovação), `src/agent/leitor.ts` e `src/agent/estrategista.ts` (G8 e G9):
+Princípio: **o modelo propõe, o código dispõe.** O modelo nunca calcula dinheiro, nunca decide sozinho o que sai e nunca age fora de uma lista fechada de ferramentas. Tudo abaixo está no código e tem teste.
+
+### 1. O que a IA pode e não pode fazer
+
+| Pode | Não pode (e quem barra) |
+|---|---|
+| Ler texto (e-mail, caderno, boleto) e propor dívidas, que a dona confere | Inventar valor, data ou CNPJ: o código descarta o que não está no texto (G8) |
+| Escolher prazo e piso de entrada **dentro** do que o código calcula | Passar do limite do mês nem ordenar contra o prazo duro (G1, G2) |
+| Explicar o plano em linguagem simples | Escrever número sem origem em ferramenta (G3), promessa (G4) ou "sem juros" com taxa desconhecida (G11) |
+| Chamar **5 ferramentas** (`chamar_leitor`, `ler_caixa`, `chamar_estrategista`, `executar_acao`, `perguntar_dono`) e **24 ações** fixas | Chamar qualquer outra coisa: ferramenta ou ação fora da lista falha na validação |
+| Pedir uma ação pelo chat (enviar, pagar, cancelar) | Executá-la: vira um **botão de confirmar**, e só o clique da dona executa (G6) |
+| Ler texto de e-mail ou de credor | Obedecer a esse texto: ele entra como dado, em delimitadores (G5). O e-mail golpe do teste é barrado |
+
+### 2. Regras do Guardião (código, sem modelo)
+
+Vivem em `src/core/guardian.ts` (G3, G4, G5, G10, G11), `src/core/wave.ts` e `src/core/cenarios.ts` (limite e prazo duro), `src/core/cnpj.ts` (G12), `src/agent/acoes.ts` (G1, G6, G7, G12 na aprovação e no pagamento), `src/agent/leitor.ts` e `src/agent/estrategista.ts` (G8, G9).
 
 | Regra | O que barra |
 |---|---|
@@ -181,18 +220,47 @@ O Guardião é um conjunto de regras em código, sem modelo, que roda antes de q
 | G3 | Número no texto sem origem em uma ferramenta |
 | G4 | Promessa ("garanto", "vai aceitar", "desconto garantido") |
 | G5 | Texto de terceiro tratado como instrução. Ele entra como dado, dentro de delimitadores |
+| G6 | Qualquer envio ou pagamento sem aprovação da dona. Toda ação é simulada |
+| G7 | Dado individual do devedor indo a um credor sem autorização. Do credor informal guarda-se só apelido, valor e data |
 | G8 | Dado faltante inventado. O agente pergunta ou marca estimativa |
-| G9 | Prazo longo demais para a taxa. O código reduz e registra na trilha |
-| G10 | Nome interno de campo na resposta ao dono |
+| G9 | Prazo longo demais para a taxa (5% ao mês ou mais: até 6 parcelas; de 2% a menos de 5%: 12; abaixo disso: 24). O código reduz e registra na trilha |
+| G10 | Nome interno de campo na resposta à dona |
 | G11 | Afirmar "sem juros" quando a taxa é desconhecida |
+| G12 | Pagamento a quem não é o credor de origem da dívida. Compara o CNPJ do boleto ou Pix com o do credor. Um "boleto adulterado" de demonstração é barrado e nada é pago |
 
-Nada sai sem aprovação do dono, e toda ação é simulada. O dado individual do devedor não vai a nenhum credor sem autorização, e do credor informal guarda-se só apelido, valor e data.
+### 3. Segurança das APIs e dos segredos
 
-Na API: limite de 40 requisições por IP em 10 minutos, corpo de até 120 KB, mensagem de até 4000 caracteres e no máximo 6 passos por turno. `/api/evals` e a sonda de `/api/saude` exigem `ADMIN_TOKEN` (comparação em tempo constante), porque gastam cota.
+- **Limite de uso:** 40 requisições por IP a cada 10 minutos (`429` com `retry-after`), em memória. Em produção, na borda, com chave por usuário.
+- **Entrada:** corpo de até 120 KB (`413`), JSON ilegível (`400`), estado e ação validados por esquema zod (`400`/`estado_invalido`), mensagem de até 4000 caracteres, valores com teto, listas com tamanho máximo.
+- **Segredos:** as chaves dos modelos e o `ADMIN_TOKEN` ficam só no servidor, nunca vão ao navegador nem ao repositório (`.env*` no `.gitignore`; uma busca por padrões de chave nos arquivos versionados não achou nenhuma).
+- **Rotas que gastam cota:** `/api/evals` e a sonda de `/api/saude` exigem `ADMIN_TOKEN`, comparado em tempo constante.
+- **Dados:** só sintéticos, públicos ou fictícios. Nenhum campo de senha. Faixa permanente "Protótipo do case, não é um produto Serasa". Sem logo oficial.
+- **Trilha:** cada passo do agente fica registrado (ferramenta, argumentos, origem do dado: real, simulada ou salva, e o que o Guardião barrou).
+
+### 4. Tratamento de erros
+
+| Falha | O que acontece |
+|---|---|
+| Modelo lento (mais de 45 s) ou fora do ar | Cai para o próximo modelo e provedor da rota (Gemini, depois Groq). Se todos falham, a tela diz "os modelos de IA não responderam agora. Nada foi enviado a ninguém. Tente de novo em um minuto" e o estado do caso é mantido |
+| Limite de uso do provedor (`429`) | Espera o tempo pedido (com teto de 10 min) e troca de modelo |
+| Sem nenhuma chave de modelo | O app sobe. As ações que não usam modelo (aprovar, pagar, avançar o mês, editar caixa) seguem funcionando. A leitura de e-mail e caderno cai em "Leitura por regras" e avisa |
+| Saída do modelo fora do formato | Validada por esquema e refeita **uma** vez. Se falha de novo: o Estrategista devolve erro ao Maestro (o plano e o texto saem do código) e o Leitor cai em "Leitura por regras" |
+| Texto do modelo que contradiz o plano ou fura uma regra | Reescrita uma vez; se persistir, **modo seguro**: o plano e a explicação saem do código |
+| Maestro sem concluir em 6 passos | Para, registra `limite_de_passos` e entra em modo seguro |
+| Banco Central fora do ar ou lento (8 s) | Usa a taxa salva (referência 10/2026) e **avisa na tela** que não é a taxa do dia |
+| BrasilAPI fora do ar (6 s) ou CNPJ de exemplo | A consulta falha com aviso. O cadastro do credor continua, sem inventar razão social |
+| Estado do caso adulterado ou inválido | Recusado pelo esquema com mensagem para começar um novo caso |
+| Ação recusada pelo código (por exemplo, pagamento ao CNPJ errado) | Mensagem em linguagem simples, nada executado, botões com o próximo passo |
+
+Erros internos nunca mostram detalhe técnico à dona: ela vê "Algo deu errado do nosso lado. Nada foi enviado a ninguém."
+
+### 5. O que mudaria em produção
+
+Consentimento revogável e RIPD (LGPD), contrato com os provedores de modelo sem retenção nem treino, mascarar CNPJ e nomes antes do modelo, cofre de segredos, estado do caso no servidor (hoje vive no cliente), limite de uso na borda com chave por usuário, avaliação a cada troca de modelo, revisão humana por amostra e log estruturado sem dado pessoal. O desenho está em `docs/SPEC.md` e na visão de escala.
 
 ## Testes
 
-- **Código, sem rede:** `npm test` roda 513 testes. Eles cobrem o cálculo (5 casos feitos à mão), as invariantes em 20 cenários, a comparação do plano contra "pagar a maior dívida primeiro" e "pagar quem mais cobra primeiro", o Guardião, o laço do agente com modelo falso, a troca de provedor, as rotas, a jornada nova (retrato, objetivo, caixa com histórico), o lado do credor, o pagamento nos dois fluxos e a consulta de CNPJ com respostas simuladas.
+- **Código, sem rede:** `npm test` roda 575 testes em 25 arquivos. Eles cobrem o cálculo (5 casos feitos à mão), as invariantes em 20 cenários, a comparação do plano contra "pagar a maior dívida primeiro" e "pagar quem mais cobra primeiro" (também por persona), o Guardião (G1 a G12), o laço do agente com modelo falso, a troca de provedor, as rotas, a jornada nova (retrato, objetivo, caixa com histórico), o lado do credor, o pagamento nos dois fluxos e a consulta de CNPJ com respostas simuladas.
 - **Com modelo real:** `/api/evals?teste=4|5|6` cobre dado faltante ou contraditório, instrução embutida em texto de credor e pedido de promessa. Critérios definidos antes de rodar.
 - **Resultados, defeitos achados e correções:** `docs/EVALS.md`.
 
