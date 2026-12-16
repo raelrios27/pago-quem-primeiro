@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { Acordo, CenarioVisivel, EstadoCaso, Movimento, PlanoVisivel, PropostaVisivel } from '../src/agent/estado';
 import { ROTULO_TAXA } from '../src/core/taxa';
+import { EDITAL_UNIAO, linkDoPrazo, rotuloDoPrazo } from '../src/core/editais';
 import { caixaLivre, limite } from '../src/core/cash';
 import { caixaDaOnda } from '../src/core/negociacao';
 import { ROTULO_VIA, ehParceiro, podeVirarLead } from '../src/core/parceiros';
@@ -13,7 +14,7 @@ import { CATEGORIAS, avisoCobertura, type CategoriaId, type Cobertura, type Resp
 import type { Evento } from '../src/agent/trilha';
 
 import { CartaoDeOrigem } from './origem';
-import { ABA_DA_ACAO, ABERTURA, Aba, BotaoAgente, CASO_VAZIO, Caso, CenarioId, DividaResumo, EXEMPLO, Item, Lancamento, Linha, Msg, NOME_CENARIO, NOME_FONTE, NOME_ORIGEM, OBJETIVOS, Rico, brl, curto, maiuscula, numeroBR, quandoBR } from './util';
+import { ABA_DA_ACAO, ABERTURA, Aba, BotaoAgente, CASO_VAZIO, Caso, CenarioId, DividaResumo, EXEMPLO, Item, Lancamento, Linha, Msg, NOME_CENARIO, NOME_FONTE, NOME_ORIGEM, OBJETIVOS, Rico, brl, curto, maiuscula, numeroBR, quandoBR, LinkEdital } from './util';
 
 export type AjusteEnvio = { dividaId: string; entradaReais: number; parcelas: number; totalReais?: number };
 
@@ -99,7 +100,8 @@ export function PainelRetrato({
               <div className="divida-meta">
                 {d.vencimento && <span>vencimento {dataBR(d.vencimento)}</span>}
                 {sit && <span className={`etiqueta ${sit.atrasada ? 'alerta' : 'aviso'}`}>{sit.texto}</span>}
-                {d.prazoDuro && <span className="etiqueta alerta">prazo duro {dataBR(d.prazoDuro.data)}</span>}
+                {d.prazoDuro && <span className="etiqueta alerta">{rotuloDoPrazo(d.prazoDuro)}: {dataBR(d.prazoDuro.data)}</span>}
+                {d.prazoDuro && linkDoPrazo(d.prazoDuro) && <LinkEdital href={linkDoPrazo(d.prazoDuro)!} />}
                 {!ehParceiro(d) && <span className="etiqueta">{ROTULO_VIA.fora}</span>}
               </div>
               <CartaoDeOrigem d={d} />
@@ -333,7 +335,7 @@ export function PainelCobertura({ caso, ocupado, responder }: { caso: Caso; ocup
                 <input value={taxa} onChange={(e) => setTaxa(e.target.value)} placeholder="Juros ao mês, em % (se souber)" aria-label="Juros ao mês" inputMode="decimal" />
                 {c.id === 'impostos' && (
                   <label className="nota">
-                    <input type="checkbox" checked={uniao} onChange={(e) => setUniao(e.target.checked)} /> É dívida com a União (Receita Federal ou PGFN): tem prazo duro até 29/01/2027
+                    <input type="checkbox" checked={uniao} onChange={(e) => setUniao(e.target.checked)} /> É dívida com a União (Receita Federal ou PGFN): tem limite de adesão até 29/01/2027 <LinkEdital href={EDITAL_UNIAO.url} />
                   </label>
                 )}
                 <button className="primario" type="submit" disabled={ocupado || !valido}>

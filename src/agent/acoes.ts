@@ -567,7 +567,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       const descartou = estado.plano !== null;
       estado.plano = null;
       resposta = T(i, {
-        pt: `Anotei a dívida com ${nova.credorNome} (${formatarBRL(nova.principal)}). Ela vem de você, então eu não consigo conferir.${nova.prazoDuro ? `\nTem prazo duro: ${nova.prazoDuro.motivo}.` : ''}${descartou ? '\nComo as dívidas mudaram, o plano anterior caiu. Me diga de novo o que pesa mais.' : ''}`,
+        pt: `Anotei a dívida com ${nova.credorNome} (${formatarBRL(nova.principal)}). Ela vem de você, então eu não consigo conferir.${nova.prazoDuro ? `\nTem data crítica: ${nova.prazoDuro.motivo}.` : ''}${descartou ? '\nComo as dívidas mudaram, o plano anterior caiu. Me diga de novo o que pesa mais.' : ''}`,
         en: `Logged the debt with ${nova.credorNome} (${formatarBRL(nova.principal)}), marked as stated by you.${descartou ? ' The previous plan was discarded because the debts changed.' : ''}`,
         es: `Registré la deuda con ${nova.credorNome} (${formatarBRL(nova.principal)}), marcada como dicha por ti.${descartou ? ' El plan anterior se descartó porque las deudas cambiaron.' : ''}`,
       });
@@ -994,7 +994,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
     const urgente = novas.find((x) => x.prazoDuro);
     resposta = [
       `Adicionei ${nContas(novas.length)}. Agora são ${estado.dividas.length} dívidas, ${formatarBRL(total)} no total.`,
-      urgente?.prazoDuro ? `${urgente.credorNome} tem prazo duro: ${urgente.prazoDuro.motivo} em ${dataBR(urgente.prazoDuro.data)}.` : '',
+      urgente?.prazoDuro ? `${urgente.credorNome} tem data crítica: ${urgente.prazoDuro.motivo} em ${dataBR(urgente.prazoDuro.data)}.` : '',
       naoMarcadas > 0 ? `${naoMarcadas === 1 ? 'Uma conta que você não marcou ficou' : `${naoMarcadas} contas que você não marcou ficaram`} de fora.` : '',
       descartou ? 'Como as dívidas mudaram, o plano anterior caiu.' : '',
       estado.importacao ? 'Falta completar o valor de ' + estado.importacao.incompletas.map((x) => x.credorNome).join(', ') + '.' : 'Quer complementar de outro jeito?',
@@ -1031,7 +1031,7 @@ export async function executarAcao(entrada: EntradaAcao, d: DepsAcao): Promise<R
       `• ${ROTULO_OBJETIVO.menor_custo}: ${DETALHE_OBJETIVO.menor_custo.toLowerCase()}`,
       `• Na dúvida, toque em "${ROTULO_OBJETIVO.decidir_por_mim}": ${DETALHE_OBJETIVO.decidir_por_mim.toLowerCase()}`,
       '',
-      'Prazo duro e limite do mês valem em qualquer escolha. Ser parceiro da Serasa não muda o critério: só facilita a negociação e desempata quando duas dívidas ficam quase iguais.',
+      'Data crítica (corte ou limite de adesão) e limite do mês valem em qualquer escolha. Ser parceiro da Serasa não muda o critério: só facilita a negociação e desempata quando duas dívidas ficam quase iguais.',
     ].join('\n');
     botoes = BOTOES_OBJETIVO;
   } else if (acao.tipo === 'como_pagar') {

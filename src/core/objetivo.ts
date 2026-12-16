@@ -100,7 +100,7 @@ export function motivosDasSugestoes(
     const frase = FRASE_OBJETIVO[objetivo];
     saida[rec.id] = sel.atendido
       ? `Como você quer ${frase}, este plano ${clausula(rec)} e cabe no limite do mês.`
-      : `Você quer ${frase}, mas esse caminho perderia um prazo duro. Por isso recomendo este, que ${clausula(rec)} e cabe no limite do mês.`;
+      : `Você quer ${frase}, mas esse caminho deixaria passar uma data crítica (corte ou limite de adesão). Por isso recomendo este, que ${clausula(rec)} e cabe no limite do mês.`;
   } else {
     saida[rec.id] = `Este plano ${clausula(rec)} e cabe no limite do mês.`;
   }

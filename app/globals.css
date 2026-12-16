@@ -403,3 +403,5 @@ input, select, textarea { background: var(--papel); }
 .linha-proposta label.marca .chip { flex: none; align-self: flex-start; margin-top: 1px; }
 .confirma { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--aviso-claro); }
 .confirma p { margin: 0; font-size: 14px; line-height: 1.4; }
+
+.link-edital { color: var(--acento-forte); font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; padding: 4px 2px; }

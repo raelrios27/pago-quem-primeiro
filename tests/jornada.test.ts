@@ -70,7 +70,7 @@ describe('objetivo do dono e as 2 sugestões', () => {
     expect(s.atendido).toBe(false);
     expect(s.sugestoes).not.toContain('menor_custo'); // quem perde prazo duro não é oferecido como alternativa
     const m = motivosDasSugestoes(violando, s, 'menor_custo', []);
-    expect(m[s.recomendado]).toContain('perderia um prazo duro');
+    expect(m[s.recomendado]).toContain('deixaria passar uma data crítica');
   });
 
   it('cenários iguais não viram duas sugestões: sobra uma só', () => {

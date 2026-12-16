@@ -110,8 +110,8 @@ export function recomendarParcelas(c: ContextoDaDivida, entrada: Cents): Recomen
   const nome = `${escolhida.parcelas} ${escolhida.parcelas === 1 ? 'parcela' : 'parcelas'} de ${formatarBRL(escolhida.valorParcela)}`;
   const reserva = c.reservaDasProximas.length > 0;
   const motivo = comReserva
-    ? `${nome}: é o menor número de parcelas que cabe no seu limite todo mês${reserva ? ' e ainda deixa o que a próxima dívida com prazo duro precisa' : ''}. Menos parcelas, menos juros correndo.`
-    : `${nome}: é o menor que cabe no seu limite, mas deixa pouco para a próxima dívida com prazo duro. Se puder, aumente a entrada.`;
+    ? `${nome}: é o menor número de parcelas que cabe no seu limite todo mês${reserva ? ' e ainda deixa o que a próxima dívida com data crítica precisa' : ''}. Menos parcelas, menos juros correndo.`
+    : `${nome}: é o menor que cabe no seu limite, mas deixa pouco para a próxima dívida com data crítica. Se puder, aumente a entrada.`;
   return { parcelas: escolhida.parcelas, motivo };
 }
 

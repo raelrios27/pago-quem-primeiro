@@ -284,3 +284,9 @@ Percorri no navegador, com o modelo real: caso da Dona Maria, plano em 3 cenári
 - X5. **Campos da BrasilAPI:** `cnae_fiscal` (número de 7 dígitos) foi acrescentado ao que já era lido. O formato vem da documentação pública e de testes com resposta simulada. **Nunca visto ao vivo pelo assistente** (o ambiente bloqueia o domínio); a primeira prova é no app publicado, com o CNPJ de uma empresa real.
 - X6. **"concordo destacado"** foi lido como "contorno destacado" (pedido de alerta só com ícone e contorno, sem fundo). Se o dono quis outra coisa, é uma linha de CSS (`.alerta-chat`).
 - X7. **Números do T3 mudaram** com a regra X1: Dona Maria R$ 308,00 contra R$ 176,00; custo igual ou menor em 15 de 20 contra as duas regras simples (critério fixado: 14 de 20). Os 20 cenários são sintéticos e a diferença de 2 e 1 cenários não é conclusiva; é o que a regra mais honesta produz.
+
+## Y. Data crítica e rótulos (16/12, 10:45)
+
+- Y1. **FATO (conferido em 16/12/2026 na página oficial da PGFN).** O Edital nº 6/2026 foi prorrogado pelo Edital PGDAU nº 10/2026: adesão até as 19h (Brasília) de 29/01/2027. O link do app aponta para essa página (`EDITAL_UNIAO.url`).
+- Y2. **INFERÊNCIA.** O rótulo ("Sensível a corte", "Limite de adesão", "Exclusão do Simples", "Data crítica") é derivado do texto do motivo por regras simples (`tipoDoPrazo`). Um motivo novo, lido de e-mail ou boleto, cai em "Data crítica", que é um rótulo seguro. O rótulo só muda a tela; o plano segue a data.
+- Y3. **HIPÓTESE (não testada com usuária).** "Data crítica" e "Limite de adesão" são entendidos de primeira, sem confusão com vencimento. Medir no piloto.

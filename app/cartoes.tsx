@@ -12,12 +12,13 @@ import { totalDaProposta, type OfertaDaDona } from '../src/core/proposta';
 import { contextoDaDivida, refazerCenario, type Cadeia } from '../src/core/parcelamento';
 import { descreverOferta } from '../src/core/resumo';
 import { semTaxaEstimada, usaTaxaDeMercado } from '../src/core/taxaEstimada';
+import { linkDoPrazo, rotuloCurtoDoPrazo } from '../src/core/editais';
 import type { Oferta } from '../src/core/types';
 import { ROTULO_ESTADO, type AjusteEnvio, type OpcoesPagamento } from './paineis';
 import { OrigemMini } from './origem';
 import { EditorDaProposta, comoOferta, textoDaOferta } from './proposta';
 import { valoresDosNumeros } from './ui';
-import { AlertaChat, NOME_CENARIO, OBJETIVOS, brl, maiuscula, type Caso, type CenarioId } from './util';
+import { AlertaChat, NOME_CENARIO, OBJETIVOS, brl, maiuscula, type Caso, type CenarioId, LinkEdital } from './util';
 
 // Cartões que aparecem dentro do chat, no momento certo. Cada um mostra o essencial; o resto fica recolhido.
 
@@ -31,7 +32,8 @@ export function CartaoRetrato({ e, ajustar }: { e: EstadoCaso; ajustar: () => vo
           <strong>{maiuscula(d.credorNome)}</strong>
           <div className="chips">
             {s && <span className={`chip ${s.atrasada ? 'alerta' : ''}`}>{s.atrasada ? `Atrasada há ${s.dias} d` : maiuscula(s.texto)}</span>}
-            {dias !== null && dias >= 0 && <span className="chip aviso">Prazo duro em {dias} d</span>}
+            {dias !== null && dias >= 0 && d.prazoDuro && <span className="chip aviso">{rotuloCurtoDoPrazo(d.prazoDuro)} em {dias} d</span>}
+            {d.prazoDuro && linkDoPrazo(d.prazoDuro) && <LinkEdital href={linkDoPrazo(d.prazoDuro)!} />}
           </div>
           <OrigemMini d={d} />
         </div>
@@ -136,7 +138,7 @@ export function CartoesSugestoes({
   const viaDe = (id: string) => { const d = e?.dividas.find((x) => x.id === id); return d ? ehParceiro(d) : true; };
   return (
     <>
-      {plano.objetivoAtendido === false && <p className="aviso-linha">Esse objetivo faria você perder um prazo duro. Por isso recomendo outro caminho.</p>}
+      {plano.objetivoAtendido === false && <p className="aviso-linha">Esse objetivo deixaria passar uma data crítica, como um corte ou um limite de adesão. Por isso recomendo outro caminho.</p>}
       {mostrados.map((c) => {
         const rec = c.id === plano.recomendado;
         return (
@@ -145,7 +147,7 @@ export function CartoesSugestoes({
               <h3>{NOME_CENARIO[c.id]}</h3>
               {rec && <span className="etiqueta">Recomendado</span>}
               {c.impossivel && <span className="etiqueta alerta">Não cabe no limite</span>}
-              {c.violaPrazoDuro && <span className="etiqueta alerta">Perde um prazo duro</span>}
+              {c.violaPrazoDuro && <span className="etiqueta alerta">Deixa passar uma data crítica</span>}
             </div>
             {plano.motivos[c.id] && <p className="porque">{plano.motivos[c.id]}</p>}
             <ul className="paga">

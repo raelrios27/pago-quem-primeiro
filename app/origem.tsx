@@ -3,10 +3,11 @@
 import { useEffect, useState } from 'react';
 import type { ContaIncompleta, ImportacaoPendente, OrigemImportacao } from '../src/agent/estado';
 import { cnpjValido, formatarCnpj } from '../src/core/cnpj';
+import { linkDoPrazo, rotuloDoPrazo, tipoDoPrazo } from '../src/core/editais';
 import { dataBR, situacaoDoVencimento } from '../src/core/retrato';
 import type { Divida } from '../src/core/types';
 import { mascaraMoeda } from './proposta';
-import { NOME_FONTE, brl, maiuscula, numeroBR } from './util';
+import { NOME_FONTE, brl, maiuscula, numeroBR, LinkEdital } from './util';
 
 // De onde cada conta veio. A origem é parte da confiança: uma conta do banco, uma lida de e-mail e uma anotada
 // no caderno não têm o mesmo peso, e a dona precisa ver isso sem abrir nada.
@@ -89,7 +90,7 @@ function Ficha({ nome, descricao, doc, valor, vencimento, taxaMesPct, prazoDuro,
         <Campo nome="Vencimento" vazio={!v}>{v ?? 'Não informado'}</Campo>
         <Campo nome="Falta pagar" vazio={valor === null}>{valor === null ? 'Não consegui ler' : <strong>{brl(Math.round(valor * 100))}</strong>}</Campo>
         <Campo nome="Juros" vazio={taxaMesPct === null}>{taxaMesPct === null ? 'Não informado' : `${String(taxaMesPct).replace('.', ',')}% ao mês`}</Campo>
-        <Campo nome="Prazo duro" vazio={!prazoDuro}>{prazoDuro ? `${maiuscula(prazoDuro.motivo)} em ${dataBR(prazoDuro.data)}` : 'Nenhum'}</Campo>
+        <Campo nome={prazoDuro ? rotuloDoPrazo(prazoDuro) : 'Data crítica'} vazio={!prazoDuro}>{prazoDuro ? <>{tipoDoPrazo(prazoDuro) === 'adesao' ? maiuscula(prazoDuro.motivo) : `${maiuscula(prazoDuro.motivo)} em ${dataBR(prazoDuro.data)}`}{linkDoPrazo(prazoDuro) && <> <LinkEdital href={linkDoPrazo(prazoDuro)!} /></>}</> : 'Nenhum'}</Campo>
       </dl>
       {aviso && <p className="aviso-linha">{aviso}</p>}
       {acao}

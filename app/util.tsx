@@ -110,3 +110,8 @@ export function pedeReiniciar(texto: string): boolean {
   const objeto = /\b(chat|conversa|tudo|caso|zero|de novo)\b/.test(t);
   return (sozinho && (objeto || t.split(' ').length <= 4)) || (verbo && objeto) || t === 'novo caso';
 }
+
+// Link oficial do edital. O endereço é fixo no código (nunca vem do modelo) e abre em outra aba.
+export function LinkEdital({ href }: { href: string }) {
+  return <a className="link-edital" href={href} target="_blank" rel="noopener noreferrer">Ver edital</a>;
+}

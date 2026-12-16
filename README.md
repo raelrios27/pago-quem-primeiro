@@ -27,7 +27,9 @@ Os 20 cenários de teste são as 3 personas mais 17 variações geradas por seme
 | Marina | R$ 2.160 | R$ 117,80 | R$ 125,76 (perde o fornecedor crítico) | R$ 117,80 |
 | Renata | R$ 3.600 | R$ 231,20 | R$ 200,96 (perde o Simples) | R$ 200,96 (perde o Simples) |
 
-O plano cumpre o prazo duro ou o item crítico nas 3. Na Dona Maria e na Renata ele paga **mais** juros no mês, porque as regras simples deixam de pagar o que tem prazo duro. É uma troca deliberada, não uma vitória de custo. Reproduza com `npx vitest run tests/avaliacao.test.ts --reporter=verbose` (o teste T3 imprime uma linha por cenário). Na conta, dívida sem taxa informada segue a regra: banco usa a média do Banco Central como estimativa, e o fiado e as demais ficam sem juros estimados (a tela avisa). Por isso o juro do mês da Dona Maria é R$ 308,00.
+**Data crítica** é a data em que algo acontece se a dona não pagar: o corte da luz (na tela, "Sensível a corte"), a exclusão do Simples ou o fim do prazo de adesão ao edital de transação da União ("Limite de adesão", com link para o edital oficial da PGFN). O código decide o plano pela data; o rótulo só muda o que a dona lê.
+
+O plano cumpre a data crítica ou o item crítico nas 3. Na Dona Maria e na Renata ele paga **mais** juros no mês, porque as regras simples deixam de pagar o que tem data crítica. É uma troca deliberada, não uma vitória de custo. Reproduza com `npx vitest run tests/avaliacao.test.ts --reporter=verbose` (o teste T3 imprime uma linha por cenário). Na conta, dívida sem taxa informada segue a regra: banco usa a média do Banco Central como estimativa, e o fiado e as demais ficam sem juros estimados (a tela avisa). Por isso o juro do mês da Dona Maria é R$ 308,00.
 
 ## Como funciona
 
@@ -35,7 +37,7 @@ A tela é um chat no centro, três números no topo (**Você deve**, **Caixa liv
 
 1. **Conectar e levantar as dívidas.** A Meza propõe conectar as contas (Open Finance simulada) e depois oferece completar a lista: procurar no e-mail (7 e-mails sintéticos, 4 cobranças novas; um e-mail golpe que manda "ignorar as regras" é barrado), anexar a foto de um caderno ou um boleto em PDF (documentos sintéticos), ou adicionar à mão. Nada entra sem a confirmação da dona, que corrige qualquer campo. Quando um valor não dá para ler, a Meza pergunta, não inventa. O modelo lê e o código confere cada valor e cada data contra o texto.
 2. **Dois grupos de dívida.** "Negocio pela Serasa" (credor parceiro: recebe proposta) e "Fora da Serasa" (a Meza **não manda proposta** a esses credores: a dona paga direto, no tempo dela). O caixa dessas dívidas fica guardado no plano.
-3. **Pergunta-chave.** Por onde começar: **Evitar cortes primeiro**, **Menos credores**, **Parar o acúmulo de juros** ou "O que sugere?". O código calcula os três cenários (prazo primeiro, menor custo total, menos credores) e mostra **uma proposta**, a da linha escolhida, com o porquê em linguagem simples. O objetivo nunca passa por cima de um prazo duro nem do limite do mês.
+3. **Pergunta-chave.** Por onde começar: **Evitar cortes primeiro**, **Menos credores**, **Parar o acúmulo de juros** ou "O que sugere?". O código calcula os três cenários (prazo primeiro, menor custo total, menos credores) e mostra **uma proposta**, a da linha escolhida, com o porquê em linguagem simples. O objetivo nunca passa por cima de uma data crítica nem do limite do mês.
 4. **Aprovar.** "Mudar" em cada dívida abre o valor total, à vista ou parcelado, entrada e parcelas (até 3 jeitos calculados pelo código). Ao mudar uma dívida, as seguintes são refeitas na hora. Só sai o que cabe no limite do mês, mesmo que todos os credores aceitem. Tudo que envia ou paga pede um clique de confirmação, também quando o pedido vem em texto livre no chat.
 5. **Depois do envio.** Os credores respondem depois, não na hora: "Ver se alguém respondeu", "Ver acordos" (dá para cancelar uma ou mais propostas, e o limite volta) e "O que está comprometido". Em "Simular outro lado", quem usa a demonstração escolhe se o credor aceita, recusa ou contrapõe (a parcela é conta de código e nunca paga menos que a dívida). A contraproposta volta à dona como oferta nova.
 6. **Pagar, de dois jeitos (simulado).** Pela conta digital Serasa, a plataforma divide na hora (líquido ao credor, taxa à plataforma) e o Guardião confere o favorecido (G12). Por fora, direto ao credor: "Pagar fora da Serasa" mostra um boleto de exemplo (PDF) e o Pix (chave e copia e cola); a dona diz "Já paguei" e a Meza confere o extrato simulado e dá baixa. A taxa é a mesma nos dois jeitos (HIPÓTESE de 10%, não é taxa real).
@@ -61,7 +63,7 @@ A tela é um chat no centro, três números no topo (**Você deve**, **Caixa liv
 | Credor (aceita, recusa ou contrapõe) | **Simulado**. A resposta inicial vem de faixas fixas do código; em "Simular outro lado" (Credor) quem usa a demonstração escolhe a resposta. O modelo só escreve o texto. O cadastro do credor é um clique, sem senha |
 | Envio da proposta | **Simulado**. Nada sai e nenhum dinheiro se move |
 | Cobertura (pergunta de completude, 7 categorias) | Construída, em código. Dívida com a União digitada pela dona; o detalhe na PGFN **não** é lido |
-| Regras do edital da PGFN (`regras_editais`) | Versão mínima: texto público estático, com fonte. O prazo duro vem do código, não do modelo |
+| Regras do edital da PGFN (`regras_editais`) | Versão mínima: texto público estático, com fonte. A data crítica vem do código, não do modelo |
 | Ajuste de cada proposta | Construído: a dona escolhe entrada e parcelas; a parcela é conta de código. Mostra se cabe no limite e "aceite provável" ou "será analisada" |
 | Pagamento (aguardando pagamento, pago ou não pago, avançar o mês, queda do acordo e plano refeito) | **Simulado** de ponta a ponta. Nenhum dinheiro se move |
 | Pagamento pela conta Serasa e por fora, com taxa, confirmação dos dois lados e a "roda" | **Simulado**. O percentual da taxa é HIPÓTESE de demonstração |
@@ -203,7 +205,7 @@ Princípio: **o modelo propõe, o código dispõe.** O modelo nunca calcula dinh
 | Pode | Não pode (e quem barra) |
 |---|---|
 | Ler texto (e-mail, caderno, boleto) e propor dívidas, que a dona confere | Inventar valor, data ou CNPJ: o código descarta o que não está no texto (G8) |
-| Escolher prazo e piso de entrada **dentro** do que o código calcula | Passar do limite do mês nem ordenar contra o prazo duro (G1, G2) |
+| Escolher prazo e piso de entrada **dentro** do que o código calcula | Passar do limite do mês nem ordenar contra a data crítica (G1, G2) |
 | Explicar o plano em linguagem simples | Escrever número sem origem em ferramenta (G3), promessa (G4) ou "sem juros" com taxa desconhecida (G11) |
 | Chamar **5 ferramentas** (`chamar_leitor`, `ler_caixa`, `chamar_estrategista`, `executar_acao`, `perguntar_dono`) e **24 ações** fixas | Chamar qualquer outra coisa: ferramenta ou ação fora da lista falha na validação |
 | Pedir uma ação pelo chat (enviar, pagar, cancelar) | Executá-la: vira um **botão de confirmar**, e só o clique da dona executa (G6) |
@@ -211,12 +213,12 @@ Princípio: **o modelo propõe, o código dispõe.** O modelo nunca calcula dinh
 
 ### 2. Regras do Guardião (código, sem modelo)
 
-Vivem em `src/core/guardian.ts` (G3, G4, G5, G10, G11), `src/core/wave.ts` e `src/core/cenarios.ts` (limite e prazo duro), `src/core/cnpj.ts` (G12), `src/agent/acoes.ts` (G1, G6, G7, G12 na aprovação e no pagamento), `src/agent/leitor.ts` e `src/agent/estrategista.ts` (G8, G9).
+Vivem em `src/core/guardian.ts` (G3, G4, G5, G10, G11), `src/core/wave.ts` e `src/core/cenarios.ts` (limite e data crítica), `src/core/cnpj.ts` (G12), `src/agent/acoes.ts` (G1, G6, G7, G12 na aprovação e no pagamento), `src/agent/leitor.ts` e `src/agent/estrategista.ts` (G8, G9).
 
 | Regra | O que barra |
 |---|---|
 | G1 | A soma das ofertas abertas passar do limite, mesmo que todos aceitem |
-| G2 | Prazo duro não vir primeiro. Se ele não cabe sozinho no caixa, o plano é declarado impossível |
+| G2 | Data crítica não vir primeiro. Se ele não cabe sozinho no caixa, o plano é declarado impossível |
 | G3 | Número no texto sem origem em uma ferramenta |
 | G4 | Promessa ("garanto", "vai aceitar", "desconto garantido") |
 | G5 | Texto de terceiro tratado como instrução. Ele entra como dado, dentro de delimitadores |

@@ -343,8 +343,8 @@ describe('Maestro', () => {
   it('o porquê do plano é escrito pelo código; o texto do modelo vai separado, como preferência', async () => {
     const r = await executarTurno({ estado: {}, mensagem: TEXTO_DONA }, { llm: new LLMFalso(roteiroCompleto(() => RESPOSTA_BOA)), deps: deps() });
     const pl = r.plano!;
-    expect(pl.justificativa).toContain('Prazo primeiro cumpre o prazo duro de Enel');
-    expect(pl.justificativa).toContain('Menor custo deixa de cumprir um prazo duro');
+    expect(pl.justificativa).toContain('Prazo primeiro cumpre a data crítica de Enel');
+    expect(pl.justificativa).toContain('Menor custo deixa de cumprir uma data crítica');
     expect(pl.justificativa).toContain('Ficam para a próxima onda: Mercadinho do Sr. João');
     expect(pl.justificativa).toContain('Este plano considera só as 3 dívidas informadas (Enel, Banco, Mercadinho do Sr. João). Se faltar alguma, conte e eu refaço.');
     expect(pl.preferencias).toContain('O banco é parcelado porque cobra a taxa mais alta');

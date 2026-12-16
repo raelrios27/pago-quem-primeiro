@@ -89,7 +89,7 @@ export function EditorDaProposta({
   else if (invalida && modo === 'parcelado' && total > principal * 2) aviso = { tom: 'alerta', texto: 'Esse valor passa do dobro da dívida. Confira se digitou certo.' };
   else if (modo === 'parcelado' && !escolhida) aviso = { tom: 'alerta', texto: 'Esse valor não cabe no seu limite do mês, nem em mais parcelas. Tente um valor menor ou outra entrada.' };
   else if (oferta && !cabe) aviso = { tom: 'alerta', texto: `Passa do seu limite: o pior mês usa ${brl(piorMes)} e você pode usar ${brl(ctx?.limite ?? 0)}. Tente um valor menor, outra entrada ou mais parcelas.` };
-  else if (efeito && efeito.perdemPrazoDuro.length > 0) aviso = { tom: 'alerta', texto: `Com isso, ${efeito.perdemPrazoDuro.join(' e ')} (prazo duro) deixaria de caber no mês. Pague menos aqui ou parcele em mais vezes.` };
+  else if (efeito && efeito.perdemPrazoDuro.length > 0) aviso = { tom: 'alerta', texto: `Com isso, ${efeito.perdemPrazoDuro.join(' e ')} (data crítica) deixaria de caber no mês. Pague menos aqui ou parcele em mais vezes.` };
   else if (oferta) aviso = { tom: 'ok', texto: efeito && efeito.mudam.length > 0 ? `Cabe no seu limite do mês. Eu refaço a sugestão de ${efeito.mudam.join(', ')} com o que sobrar.` : 'Cabe no seu limite do mês.' };
   else aviso = { tom: 'neutro', texto: '' };
 

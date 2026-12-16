@@ -64,12 +64,12 @@ function explicarRecomendacao(cenarios: PlanoVisivel['cenarios'], recomendado: C
   } else if (rec.violaPrazoDuro || rec.impossivel) {
     partes.push(`${NOME_CENARIO[recomendado]} é o que mais se aproxima de cumprir os prazos duros, mas eles não cabem no limite do mês.`);
   } else if (prazos.length > 0) {
-    partes.push(`${NOME_CENARIO[recomendado]} cumpre o prazo duro de ${prazos.join(', ')} e deixa o menor juros correndo no mês seguinte entre os cenários que cumprem.`);
+    partes.push(`${NOME_CENARIO[recomendado]} cumpre a data crítica de ${prazos.join(', ')} e deixa o menor juros correndo no mês seguinte entre os cenários que cumprem.`);
   } else {
     partes.push(`${NOME_CENARIO[recomendado]} deixa o menor juros correndo no mês seguinte.`);
   }
   const perde = cenarios.filter((c) => c.id !== recomendado && (c.violaPrazoDuro || c.impossivel)).map((c) => NOME_CENARIO[c.id]);
-  if (perde.length > 0) partes.push(`${perde.join(' e ')} ${perde.length > 1 ? 'deixam' : 'deixa'} de cumprir um prazo duro.`);
+  if (perde.length > 0) partes.push(`${perde.join(' e ')} ${perde.length > 1 ? 'deixam' : 'deixa'} de cumprir uma data crítica.`);
   if (rec.esperam.length > 0) partes.push(`Ficam para a próxima onda: ${rec.esperam.join(', ')}.`);
   // Sem agente de cobertura, a lista de dívidas é a que o dono informou: o plano diz isso toda vez e pede para avisar se faltar.
   partes.push(`Este plano considera só ${dividas.length === 1 ? 'a dívida informada' : `as ${dividas.length} dívidas informadas`} (${dividas.map((d) => d.credorNome).join(', ')}). Se faltar alguma, conte e eu refaço.`);

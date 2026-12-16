@@ -71,5 +71,5 @@ export function ordenarComDesempate(dividas: Divida[], cenario: Cenario = 'prazo
 export function fraseDoDesempate(desempates: Desempate[]): string {
   if (desempates.length === 0) return '';
   const lista = desempates.map((x) => `${x.subiu} antes de ${x.desceu}`).join('; ');
-  return `Quando duas dívidas ficaram quase iguais para o seu objetivo, deixei na frente a que dá para negociar pela Serasa (${lista}). Nunca passa na frente de prazo duro.`;
+  return `Quando duas dívidas ficaram quase iguais para o seu objetivo, deixei na frente a que dá para negociar pela Serasa (${lista}). Nunca passa na frente de data crítica.`;
 }
