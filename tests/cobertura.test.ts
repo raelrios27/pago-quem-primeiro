@@ -7,7 +7,7 @@ import { planejar } from '../src/agent/estrategista';
 import type { CtxAgente } from '../src/agent/loop';
 import { Trilha } from '../src/agent/trilha';
 import { CATEGORIAS, CategoriaIdSchema, avisoCobertura, categoria, dividaDaCobertura, dividasDaCategoria, lacunas, naoPerguntadas } from '../src/core/cobertura';
-import { EDITAL_UNIAO, prazoDuroUniao, regrasEditais } from '../src/core/editais';
+import { EDITAL_UNIAO, linkDoPrazo, prazoDuroUniao, regrasEditais, rotuloCurtoDoPrazo, rotuloDoPrazo, tipoDoPrazo } from '../src/core/editais';
 import { Proveniencia } from '../src/core/guardian';
 import { reais } from '../src/core/money';
 import { ordenar } from '../src/core/order';
@@ -174,5 +174,30 @@ describe('Cobertura: ação do servidor', () => {
     await expect(rodar(caso(), { tipo: 'cobertura', categoria: 'impostos', resposta: 'tenho', credorNome: 'X', valorReais: -5 })).rejects.toThrow();
     await expect(rodar(caso(), { tipo: 'cobertura', categoria: 'outra', resposta: 'tenho' })).rejects.toThrow();
     expect(categoria('impostos').tipoCredor).toBe('uniao');
+  });
+});
+
+// O rótulo só muda o que a dona lê. O plano continua decidido pela data.
+describe('rótulo da data crítica', () => {
+  const corte = { motivo: 'aviso de corte de energia' };
+  const simples = { motivo: 'Termo de Exclusão do Simples' };
+  const uniao = prazoDuroUniao();
+
+  it('separa corte, limite de adesão e exclusão do Simples', () => {
+    expect(tipoDoPrazo(corte)).toBe('corte');
+    expect(tipoDoPrazo(uniao)).toBe('adesao');
+    expect(tipoDoPrazo(simples)).toBe('exclusao');
+    expect(tipoDoPrazo({ motivo: 'prazo' })).toBe('outro');
+    expect(rotuloDoPrazo(corte)).toBe('Sensível a corte');
+    expect(rotuloCurtoDoPrazo(corte)).toBe('Corte');
+    expect(rotuloDoPrazo(uniao)).toBe('Limite de adesão');
+    expect(rotuloDoPrazo({ motivo: 'prazo' })).toBe('Data crítica');
+  });
+
+  it('só o limite de adesão da União leva o link do edital, e o endereço é o fixo do código', () => {
+    expect(linkDoPrazo(uniao)).toBe(EDITAL_UNIAO.url);
+    expect(EDITAL_UNIAO.url.startsWith('https://www.gov.br/pgfn/')).toBe(true);
+    expect(linkDoPrazo(corte)).toBeNull();
+    expect(linkDoPrazo(simples)).toBeNull();
   });
 });
