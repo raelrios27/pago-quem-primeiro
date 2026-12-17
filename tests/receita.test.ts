@@ -35,6 +35,13 @@ describe('consulta de CNPJ na BrasilAPI', () => {
     expect(JSON.stringify(r)).not.toContain('NOME DE PESSOA');
   });
 
+  it('a chamada leva um User-Agent próprio, porque sem ele a BrasilAPI respondeu 403 ao servidor do app', async () => {
+    let cabecalhos: Record<string, string> = {};
+    await consultarCnpjBrasilApi(CNPJ, dep((async (_u: unknown, init?: { headers?: Record<string, string> }) => ((cabecalhos = init?.headers ?? {}), resposta(EMPRESA)())) as unknown as typeof fetch));
+    expect(cabecalhos['user-agent']).toMatch(/^pago-quem-primeiro\//);
+    expect(cabecalhos.accept).toBe('application/json');
+  });
+
   it('empresa individual (MEI ou empresário individual) tem o nome omitido', async () => {
     for (const extra of [{ opcao_pelo_mei: true }, { codigo_natureza_juridica: 2135 }, { natureza_juridica: 'Empresário (Individual)' }]) {
       const r = await consultarCnpjBrasilApi(CNPJ, dep(resposta({ ...EMPRESA, razao_social: 'FULANO DE TAL 12345678900', ...extra }) as unknown as typeof fetch));

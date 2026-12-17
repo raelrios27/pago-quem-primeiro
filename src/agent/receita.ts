@@ -26,13 +26,15 @@ export type ConsultaCnpj =
   | { ok: false; motivo: 'cnpj_invalido' | 'nao_encontrado' | 'indisponivel'; detalhe: string };
 
 const FONTE = 'BrasilAPI (dados públicos da Receita Federal)';
+// A chamada sai do servidor do app. Sem identificação própria ela leva o User-Agent genérico do Node, e a BrasilAPI respondeu 403 ao vivo (17/12).
+const USER_AGENT = 'pago-quem-primeiro/1.0 (prototipo de case; +https://pago-quem-primeiro.vercel.app)';
 
 export async function consultarCnpjBrasilApi(cnpjBruto: string, deps: Pick<Deps, 'fetch'>, esperaMs = 6000): Promise<ConsultaCnpj> {
   const cnpj = soDigitos(cnpjBruto);
   if (!cnpjValido(cnpj)) return { ok: false, motivo: 'cnpj_invalido', detalhe: 'o CNPJ não tem 14 dígitos válidos' };
   let resp: Response;
   try {
-    resp = await deps.fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`, { signal: AbortSignal.timeout(esperaMs), headers: { accept: 'application/json' } });
+    resp = await deps.fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`, { signal: AbortSignal.timeout(esperaMs), headers: { accept: 'application/json', 'user-agent': USER_AGENT } });
   } catch (e) {
     return { ok: false, motivo: 'indisponivel', detalhe: e instanceof Error && e.name === 'TimeoutError' ? 'a consulta demorou demais' : 'sem resposta da BrasilAPI' };
   }
