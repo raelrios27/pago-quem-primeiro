@@ -163,5 +163,7 @@ describe('conta lançada na mão com CNPJ: a BrasilAPI preenche a dívida', () =
     expect(tipoCredorPelaAtividade('4711302')).toBeNull();
     expect(tipoCredorPelaAtividade(null)).toBeNull();
     expect(nomeDoCredorPelaRazaoSocial('PADARIA DO ZE E FILHOS LTDA')).toBe('Padaria do Ze e Filhos Ltda');
+    expect(nomeDoCredorPelaRazaoSocial('BANCO DO BRASIL SA')).toBe('Banco do Brasil SA');
+    expect(nomeDoCredorPelaRazaoSocial('SA CARNEIRO COMERCIO LTDA')).toBe('Sa Carneiro Comercio Ltda');
   });
 });

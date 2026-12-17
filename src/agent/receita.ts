@@ -81,9 +81,11 @@ export function nomeDoCredorPelaRazaoSocial(razao: string): string {
   const nome = razao
     .trim()
     .split(/\s+/)
-    .map((w, i) => {
+    .map((w, i, todas) => {
       const b = w.toLowerCase();
       if (SIGLAS[b]) return SIGLAS[b];
+      // "SA" sem pontos é sigla de sociedade anônima só no fim da razão social (BANCO DO BRASIL SA). No começo ou no meio pode ser sobrenome.
+      if (b === 'sa' && i === todas.length - 1) return 'SA';
       if (i > 0 && PEQUENAS.has(b)) return b;
       return b.charAt(0).toUpperCase() + b.slice(1);
     })
