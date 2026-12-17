@@ -62,7 +62,7 @@ Legenda da coluna Tipo: **Código** é lógica própria, testada. **Modelo** é 
 | Pagamento (aguardando pagamento, pago ou não pago, avançar o mês, queda do acordo e plano refeito) | Simulado | De ponta a ponta. Nenhum dinheiro se move |
 | Pagamento pela conta Serasa e por fora, com taxa, confirmação dos dois lados e a "roda" | Simulado | O percentual da taxa é HIPÓTESE de demonstração |
 | CNPJ do credor e conferência do favorecido | Simulado | CNPJs de exemplo **sintéticos**, gerados pelo código (não existem na Receita) |
-| Consulta de CNPJ na BrasilAPI | API real | Roda quando a dona **lança uma conta na mão com CNPJ** e no painel do credor, em "Simular outro lado". Preenche o nome do credor (se ela não digitou), a situação cadastral e o tipo pela atividade (instituição financeira vira banco). Tempo limite de 6 s e plano B: se falhar, a conta entra igual, sem conferência. Lê só razão social, situação, atividade e cidade, e omite o nome de empresa individual. Testada com resposta simulada; a prova ao vivo é no app publicado, digitando o CNPJ de uma empresa real |
+| Consulta de CNPJ na BrasilAPI | API real | Roda quando a dona **lança uma conta na mão com CNPJ** e no painel do credor, em "Simular outro lado". Preenche o nome do credor (se ela não digitou), a situação cadastral e o tipo pela atividade (instituição financeira vira banco). Tempo limite de 6 s e plano B: se falhar, a conta entra igual, sem conferência. Lê só razão social, situação, atividade e cidade, e omite o nome de empresa individual. Testada com resposta simulada e conferida ao vivo em 17/12, com o CNPJ de um banco |
 | Trilha de decisão | Código | Cada passo, ferramenta, origem do dado e bloqueio do Guardião |
 | Testes de qualidade com modelo real | Feitos | Testes 4, 5 e 6 (resultados em `docs/EVALS.md`) |
 
@@ -260,7 +260,7 @@ Duas APIs públicas reais, sem chave, e dois provedores de modelo.
 | API | Para quê | Se falhar |
 |---|---|---|
 | **Banco Central** (séries SGS 25444 e 20727) | Ferramenta `taxa_mercado`, só para **dívida de banco**: compara a taxa informada com a média e, se o banco não traz taxa, a média entra como estimativa sinalizada (HIPÓTESE). Fiado, serviço, imposto e fornecedor sem taxa **não** ganham taxa de mercado, e a tela diz isso | Usa a última taxa salva e avisa na tela (limite de 8 s) |
-| **BrasilAPI** (`GET /api/cnpj/v1/<cnpj>`) | Conta lançada na mão com CNPJ (nome, situação cadastral e tipo do credor) e cadastro do credor em "Simular outro lado" (HIPÓTESE sobre os campos da resposta, a confirmar no primeiro teste ao vivo) | A conta entra igual, sem conferência (limite de 6 s) |
+| **BrasilAPI** (`GET /api/cnpj/v1/<cnpj>`) | Conta lançada na mão com CNPJ (nome, situação cadastral e tipo do credor) e cadastro do credor em "Simular outro lado" (campos da resposta conferidos ao vivo em 17/12) | A conta entra igual, sem conferência (limite de 6 s) |
 | **Gemini** (API compatível com OpenAI, `generativelanguage.googleapis.com/v1beta/openai`) | Maestro, Estrategista, Leitor e Redator, com tool calling. Dentro da cota do provedor | Passa para o Groq |
 | **Groq** (`api.groq.com/openai/v1`) | Reserva dos mesmos agentes. Dentro da cota do provedor | A tela avisa que os modelos não responderam e mantém o caso |
 
